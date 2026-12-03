@@ -1,0 +1,44 @@
+# 仅供 promote-github.yml 的最终任务引用。不得加入自动触发流水线。
+name: "晋级审计快照到 GitHub"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 20m
+envs:
+  SOURCE_SHA: "${{git.commitId}}"
+  SOURCE_BRANCH: "${{git.branch}}"
+  AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+  AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
+  AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
+  GITHUB_REPOSITORY: "${{params.github_repository}}"
+  ALLOW_INITIAL_IMPORT: "${{params.allow_initial_import}}"
+  GITHUB_APP_ID: "${{secrets.WUYING_GITHUB_APP_ID}}"
+  GITHUB_APP_INSTALLATION_ID: "${{secrets.WUYING_GITHUB_APP_INSTALLATION_ID}}"
+  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"
+steps:
+  - name: "检出已通过准入的提交"
+    uses: checkout@1.0.43
+  - name: "安装晋级脚本依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      yum -y install curl git jq openssl tar
+  - name: "快照 tree 等值预检"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      PROMOTION_DRY_RUN=true bash scripts/ci/promote-github.sh
+  - name: "创建公开晋级分支与 PR"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      PROMOTION_DRY_RUN=false bash scripts/ci/promote-github.sh
+  - name: "上传内外提交映射"
+    uses: upload-artifact@1.1.4
+    when: ${{always()}}
+    inputs:
+      name: github-promotion-mapping
+      path: .ci-results/promotion/**
+      retention-days: 365
+      if-no-files-found: error

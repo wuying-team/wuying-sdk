@@ -1,0 +1,3135 @@
+{
+  "schema": "execution-activity-tool-snapshots/v1",
+  "baseFixture": "generated Gateway metadata only; synthetic optional input/output cases are explicit and are not live evidence",
+  "cases": [
+    {
+      "name": "frozen21-missing-status-does-not-prove-running",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "explicit-running-named-metadata",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "frozen21-terminal-without-start-proof",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "corrected22-exact-terminal",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 2
+      }
+    },
+    {
+      "name": "optional-real-input-field",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "input": {
+                "synthetic": "original-input"
+              }
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": true,
+        "resultPresent": false,
+        "textJSON": {
+          "synthetic": "original-input"
+        },
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "same-tool-explicit-output-terminal",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "input": {
+                "synthetic": "original-input"
+              }
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "output": "synthetic-result"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": true,
+        "resultPresent": true,
+        "textJSON": {
+          "synthetic": "original-input"
+        },
+        "frameCount": 2
+      }
+    },
+    {
+      "name": "terminal-does-not-reopen",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "input": {
+                "synthetic": "original-input"
+              }
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "output": "synthetic-result"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "3",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": true,
+        "resultPresent": true,
+        "frameCount": 3
+      }
+    },
+    {
+      "name": "status-failed",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "failed",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-cancelled",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "cancelled",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-interrupted",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "interrupted",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-streaming",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "streaming",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-pending",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "pending",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-unknown",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "unknown",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-None",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": null,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "status-17",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": 17,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unknown-or-nested-formal-other",
+      "frames": [
+        {
+          "body": {
+            "activityType": "other",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "activityType": "agent-gateway.tool-activity.v1"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unknown-or-nested-formal-agent-gateway.tool-activity.v2",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v2",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "activityType": "agent-gateway.tool-activity.v1"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "legacy-snapshot",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "legacy-nested",
+      "frames": [
+        {
+          "body": {
+            "activityType": "other",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT",
+            "metadata": {
+              "activityType": "agent-gateway.tool.v1"
+            }
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "snake-formal",
+      "frames": [
+        {
+          "body": {
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT",
+            "activity_type": "agent-gateway.tool-activity.v1"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "legacy-custom",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "CUSTOM",
+            "name": "agent-gateway.tool.v1",
+            "value": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            }
+          },
+          "conversation_id": "child",
+          "frame_type": "CUSTOM",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-private",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "private"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-root",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "foreign",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-run",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "foreign",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-turn",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "foreign",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-missing-id",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-conflicting-id",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "other",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-control-id",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "bad\u0001",
+              "tool_call_id": "bad\u0001",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-user",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "user",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "reject-redacted",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT",
+            "contentRedacted": true
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "explicit-running-no-name-no-body",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "expectedName": ""
+      }
+    },
+    {
+      "name": "terminal-only-no-name",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "expectedName": ""
+      }
+    },
+    {
+      "name": "running-then-unproven-absent",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unproven-then-explicit-absent",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "3",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 3
+      }
+    },
+    {
+      "name": "running-then-unproven-unknown",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "unknown",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unproven-then-explicit-unknown",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "unknown",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "3",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 3
+      }
+    },
+    {
+      "name": "running-then-unproven-None",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": null,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unproven-then-explicit-None",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": null,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "3",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 3
+      }
+    },
+    {
+      "name": "explicit-null-status-does-not-fall-through",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": null,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "toolStatus": "running"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false
+      }
+    },
+    {
+      "name": "unknown-prototype-status-constructor",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "constructor",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "unknown-prototype-status-__proto__",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "__proto__",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-array-running",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": [
+                "running"
+              ]
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-array-completed",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": [
+                "completed"
+              ]
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-array-failed",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": [
+                "failed"
+              ]
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-array-empty",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": []
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-object-toString",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": {
+                "toString": "running"
+              }
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-object-empty",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": {}
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-boolean-true",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": true
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-boolean-false",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": false
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-number-zero",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": 0
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-number-one",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "status": 1
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-alias-toolStatus-array",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "toolStatus": [
+                "running"
+              ]
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-nested-state-array",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command",
+              "state": {
+                "status": [
+                  "running"
+                ]
+              }
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-running-then-array-cannot-retain-running",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        },
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": [
+                "running"
+              ],
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "2",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 0,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-running",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "running",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-streaming",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "streaming",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "running",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-complete",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "complete",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-completed",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "completed",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-done",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "done",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-success",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "success",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-succeeded",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "succeeded",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-ok",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "ok",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "completed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-error",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "error",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-failed",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "failed",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-failure",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "failure",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-errored",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "errored",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-cancelled",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "cancelled",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-canceled",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "canceled",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-aborted",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "aborted",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-cancel",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "cancel",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-abort",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "abort",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    },
+    {
+      "name": "json-status-legal-string-interrupted",
+      "frames": [
+        {
+          "body": {
+            "activityType": "agent-gateway.tool-activity.v1",
+            "content": {
+              "name": "exec_command",
+              "schemaVersion": 1,
+              "status": "interrupted",
+              "toolCallId": "functions.exec_command:0",
+              "tool_call_id": "functions.exec_command:0",
+              "tool_name": "exec_command"
+            },
+            "entityId": "tool_activity:functions.exec_command:0",
+            "id": "tool_activity:functions.exec_command:0",
+            "replace": true,
+            "role": "activity",
+            "runId": "run",
+            "type": "ACTIVITY_SNAPSHOT"
+          },
+          "conversation_id": "child",
+          "frame_type": "ACTIVITY_SNAPSHOT",
+          "message_id": "msg_tool_activity:functions.exec_command:0",
+          "presentation_conversation_id": "root",
+          "run_id": "run",
+          "sequence": "1",
+          "visibility": "public"
+        }
+      ],
+      "expected": {
+        "toolCount": 1,
+        "state": "failed",
+        "textPresent": false,
+        "resultPresent": false,
+        "frameCount": 1
+      }
+    }
+  ]
+}

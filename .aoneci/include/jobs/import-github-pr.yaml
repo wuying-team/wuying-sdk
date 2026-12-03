@@ -1,0 +1,40 @@
+# 仅供 import-github-pr.yml 引用。不得加入自动触发流水线。
+name: "校验并导入 GitHub PR"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 20m
+envs:
+  SOURCE_SHA: "${{git.commitId}}"
+  SOURCE_BRANCH: "${{git.branch}}"
+  AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+  AONE_TRIGGER_USER: "${{pipeline.inst.creatorName}}"
+  AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
+  AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
+  GITHUB_REPOSITORY: "wuying-team/wuying-sdk"
+  GITHUB_PR_NUMBER: "${{params.github_pr_number}}"
+  GITHUB_PR_HEAD_SHA: "${{params.github_pr_head_sha}}"
+  CODE_PROJECT_ID: "ytz%2Fwuying-sdk"
+  WUYING_CODE_USERNAME: "${{secrets.WUYING_CODE_USERNAME}}"
+  WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"
+steps:
+  - name: "检出所选内网 master 提交"
+    uses: checkout@1.0.43
+  - name: "安装导入脚本依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      yum -y install curl git jq
+  - name: "校验、导入并创建内网 MR"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/import-github-pr.sh
+  - name: "上传导入审计结果"
+    uses: upload-artifact@1.1.4
+    when: ${{always()}}
+    inputs:
+      name: github-pr-import
+      path: .ci-results/github-pr-import/**
+      retention-days: 365
+      if-no-files-found: error

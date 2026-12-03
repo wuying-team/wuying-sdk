@@ -1,0 +1,54 @@
+[
+  {
+    "body": {
+      "activityType": "agent-gateway.tool-activity.v1",
+      "content": {
+        "name": "exec_command",
+        "schemaVersion": 1,
+        "status": "running",
+        "toolCallId": "functions.exec_command:0",
+        "tool_call_id": "functions.exec_command:0",
+        "tool_name": "exec_command"
+      },
+      "entityId": "tool_activity:functions.exec_command:0",
+      "id": "tool_activity:functions.exec_command:0",
+      "replace": true,
+      "role": "activity",
+      "runId": "run",
+      "type": "ACTIVITY_SNAPSHOT"
+    },
+    "conversation_id": "child",
+    "frame_type": "ACTIVITY_SNAPSHOT",
+    "message_id": "msg_tool_activity:functions.exec_command:0",
+    "presentation_conversation_id": "root",
+    "run_id": "run",
+    "sequence": "1",
+    "visibility": "public"
+  },
+  {
+    "body": {
+      "activityType": "agent-gateway.tool-activity.v1",
+      "content": {
+        "name": "exec_command",
+        "schemaVersion": 1,
+        "status": "succeeded",
+        "toolCallId": "functions.exec_command:0",
+        "tool_call_id": "functions.exec_command:0",
+        "tool_name": "exec_command"
+      },
+      "entityId": "tool_activity:functions.exec_command:0",
+      "id": "tool_activity:functions.exec_command:0",
+      "replace": true,
+      "role": "activity",
+      "runId": "run",
+      "type": "ACTIVITY_SNAPSHOT"
+    },
+    "conversation_id": "child",
+    "frame_type": "ACTIVITY_SNAPSHOT",
+    "message_id": "msg_tool_activity:functions.exec_command:0",
+    "presentation_conversation_id": "root",
+    "run_id": "run",
+    "sequence": "2",
+    "visibility": "public"
+  }
+]

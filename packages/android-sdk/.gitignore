@@ -1,0 +1,5 @@
+.gradle/
+**/build/
+Artifacts/
+local.properties
+.tools/

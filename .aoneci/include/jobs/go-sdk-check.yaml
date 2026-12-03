@@ -1,0 +1,77 @@
+# Job 属性片段，不是独立流水线入口。
+name: "Go SDK 构建与测试"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+envs:
+  # 本地 Node/Go 桥接由 local-contract-check 强制执行。
+  WUYING_DEMO_NODE: ""
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/go-sdk-check
+      git rev-parse HEAD > .ci-results/go-sdk-check/revision.txt
+  - <<: !include steps/guard-local-only.yaml
+  - name: "安装 Go"
+    uses: setup-env@2.0.8
+    inputs:
+      go-version: "1.24.3"
+      python-version: "3.11"
+      go-mod-cache: true
+      go-cache: true
+  - name: "依赖校验与整洁检查"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/go-sdk"
+      {
+        go version
+        command -v cc
+        go mod download
+        go mod verify
+        go mod tidy -diff
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/go-sdk-check/dependencies.log"
+  - name: "构建与静态检查"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/package-artifacts.sh begin go --platform aone --run-id "${{pipeline.inst.id}}"
+      cd packages/go-sdk
+      {
+        go build ./...
+        go vet ./...
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/go-sdk-check/build.log"
+  - name: "Go 单元与竞态测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/go-sdk"
+      CGO_ENABLED=1 go test -race -count=1 -timeout=20m ./... \
+        2>&1 | tee "$AONE_CI_SOURCE/.ci-results/go-sdk-check/test.log"
+  - name: "导出提交源码并验证独立 Go module 消费者"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/package-artifacts.sh collect go --platform aone --run-id "${{pipeline.inst.id}}"
+  - name: "归档 Go 模块源码包、来源与校验"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: go-sdk-source
+      path: _output/ci-artifacts/go/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "上传 Go 检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: go-sdk-check-logs
+      path: .ci-results/go-sdk-check/**
+      retention-days: 7
+      if-no-files-found: error

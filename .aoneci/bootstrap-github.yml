@@ -1,0 +1,73 @@
+# 无 triggers：一次性文档仓迁移仅允许人工选择已准入 master 提交运行。
+name: "wuying-sdk 首次迁移 GitHub 文档仓"
+params:
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+  expected_source_sha:
+    name: 确认过的内网准入提交
+    description: 必须是完整 SHA，且等于本次选择的 master 提交。
+    default: ""
+  expected_public_sha:
+    name: 确认过的公开 main 提交
+    description: 必须先回读 GitHub；main 前进后停止，不自动接受最新提交。
+    default: ""
+  execute_bootstrap:
+    name: 创建迁移分支与 PR
+    description: 默认仅预演；只有另行授权远端写入后才选择 true。
+    type: boolean
+    default: false
+  publication_approved:
+    name: 许可及全仓公开审核已完成
+    description: 维护者确认全仓源码与第三方再分发许可、敏感信息审核后才能选择 true。
+    type: boolean
+    default: false
+  docs_site_ready:
+    name: 文档站点切换已安排完成
+    description: 负责人确认发布根目录 docs-site/docs 可用后才能选择 true。
+    type: boolean
+    default: false
+strategy:
+  fast-fail: false
+  concurrency:
+    group: github-promotion
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  node-sdk-check:
+    <<: !include jobs/node-sdk-check.yaml
+  go-sdk-check:
+    <<: !include jobs/go-sdk-check.yaml
+  java-sdk-check:
+    <<: !include jobs/java-sdk-check.yaml
+  cli-check:
+    <<: !include jobs/cli-check.yaml
+  android-host-check:
+    <<: !include jobs/android-host-check.yaml
+  local-contract-check:
+    <<: !include jobs/local-contract-check.yaml
+  docs-check:
+    <<: !include jobs/docs-check.yaml
+  docs-site-check:
+    <<: !include jobs/docs-site-check.yaml
+  changelog-check:
+    <<: !include jobs/changelog-check.yaml
+  yy-sensitive-scan:
+    <<: !include jobs/yy-sensitive-scan.yaml
+  admission-gate:
+    needs:
+      - node-sdk-check
+      - go-sdk-check
+      - java-sdk-check
+      - cli-check
+      - android-host-check
+      - local-contract-check
+      - docs-check
+      - docs-site-check
+      - changelog-check
+      - yy-sensitive-scan
+    <<: !include jobs/admission-gate.yaml
+  bootstrap-github:
+    needs: [admission-gate]
+    <<: !include jobs/bootstrap-github.yaml

@@ -1,0 +1,46 @@
+name: Reusable docs site checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-site:
+    name: Mintlify build, links and generated pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Install locked docs site dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          python3 --version
+          npm ci --include=dev --prefix docs-site
+      # 四项检查相互独立，依赖安装成功后全部执行。
+      # API 检查对照已提交的声明快照，不能替代 make check-parity。
+      - name: Check generated API pages
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run --prefix docs-site docs:check-api
+      - name: Check example language coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run --prefix docs-site docs:check-examples
+      - name: Validate Mintlify build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run --prefix docs-site docs:validate
+      - name: Check site links
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run --prefix docs-site docs:links
+      - name: Require a clean docs site snapshot
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          git status --porcelain=v1 -- docs-site
+          test -z "$(git status --porcelain=v1 -- docs-site)"

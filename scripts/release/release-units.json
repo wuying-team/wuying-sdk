@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "repository": "wuying-team/wuying-sdk",
+  "units": {
+    "js-sdk": {
+      "name": "@wuying-team/wuying-sdk",
+      "kind": "npm",
+      "directory": "packages/js-sdk",
+      "versionFile": "packages/js-sdk/package.json",
+      "channels": ["npm", "githubRelease"],
+      "initialVersion": "1.0.0"
+    },
+    "cli": {
+      "name": "@wuying-team/wuying-cli",
+      "kind": "npm",
+      "directory": "packages/cli",
+      "versionFile": "packages/cli/package.json",
+      "channels": ["githubRelease"],
+      "initialVersion": "0.1.0"
+    },
+    "java-sdk": {
+      "name": "com.aliyun:wuying-sdk-java",
+      "kind": "maven",
+      "directory": "packages/java-sdk",
+      "versionFile": "packages/java-sdk/pom.xml",
+      "channels": ["githubRelease"],
+      "initialVersion": "0.1.0"
+    },
+    "go-mobile": {
+      "name": "github.com/aliyun/wuying-sdk-go",
+      "kind": "source",
+      "directory": "packages/go-sdk",
+      "versionFile": "packages/go-sdk/VERSION",
+      "channels": ["githubRelease"],
+      "initialVersion": null
+    }
+  }
+}

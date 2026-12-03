@@ -1,0 +1,40 @@
+{
+  "name": "@wuying-team/wuying-cli",
+  "version": "0.1.0",
+  "description": "Agent-friendly CLI for Wuying remote desktop Agents, powered by the official Node SDK",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "wuying": "bin/wuying.mjs"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "scripts/patch-idb.mjs",
+    "scripts/patch-credentials.mjs",
+    "README.md",
+    "CONTRACT.md"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/patch-idb.mjs && node scripts/patch-credentials.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "ci:build-native-sqlite": "node scripts/build-native-sqlite.mjs",
+    "build:sdk": "node scripts/build-sdk.mjs",
+    "pack:release": "npm run build:sdk && npm pack",
+    "install:codex": "node bin/wuying.mjs codex install"
+  },
+  "dependencies": {
+    "@alicloud/credentials": "2.4.7",
+    "@wuying-team/wuying-sdk": "file:../js-sdk",
+    "commander": "15.0.0",
+    "debug": "4.4.3",
+    "indexeddbshim": "19.0.7"
+  },
+  "bundleDependencies": [
+    "@wuying-team/wuying-sdk"
+  ]
+}

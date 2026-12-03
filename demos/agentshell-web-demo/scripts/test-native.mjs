@@ -1,0 +1,12 @@
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildNative} from './build-native.mjs';
+import {selectedBackend} from './native-backend-server.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),backend=selectedBackend();
+if(!['go','java'].includes(backend))throw Error('Choose --sdk=go|java');
+await buildNative(backend);
+const launch=JSON.parse(readFileSync(path.join(root,'.cache/native',backend,'launch.json'),'utf8'));
+const result=backend==='go'?spawnSync('go',['test','./internal/business','./manager','./cmd/agentshell-demo-host'],{cwd:launch.cwd,stdio:'inherit'}):spawnSync('./mvnw',['-B','-ntp','-t','.toolchains.xml','-Dtest=NativeContractTest,NativeWireTest,NativeStreamBudgetTest,NativeRuntimeHeartbeatTest','test'],{cwd:launch.cwd,stdio:'inherit',env:{...process.env,JAVA_HOME:path.resolve(launch.command,'../..')}});
+process.exitCode=result.status??1;

@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "forbidden-fields.json",
+  "title": "fields that must never appear on a frame",
+  "description": "Machine-readable summary of the top-level field whitelists. The authoritative form is each frame schema with additionalProperties=false; this file is what reviewers and SDK decoders cross-check. A receiver rejects any listed field with PROTOCOL_ERROR.",
+  "rules": [
+    {
+      "rule": "auth-only-in-hello",
+      "fields": [
+        "auth"
+      ],
+      "allowedIn": [
+        "hello"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Only hello may carry credentials; no later frame can replace the identity of a connection."
+    },
+    {
+      "rule": "identity-from-session",
+      "fields": [
+        "senderUserId",
+        "requesterUserId",
+        "opUserId",
+        "platformId",
+        "token"
+      ],
+      "allowedIn": [
+        "delivery",
+        "response"
+      ],
+      "errorCode": "FORBIDDEN",
+      "why": "senderUserId on response/delivery is filled by IM from the authenticated session. A client-supplied identity is rejected, not merged, so a client can never send on behalf of another user."
+    },
+    {
+      "rule": "no-acceptance-fields-on-request",
+      "fields": [
+        "acceptedAt",
+        "dedupExpiresAt",
+        "deliveryId",
+        "deadlineAt"
+      ],
+      "allowedIn": [
+        "ack",
+        "delivery",
+        "response"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Admission, deadline and delivery facts are assigned by IM; an SDK cannot preset them."
+    },
+    {
+      "rule": "no-server-session-fields",
+      "fields": [
+        "sessionId",
+        "serverTime",
+        "dedupEpoch",
+        "limits",
+        "nodeId"
+      ],
+      "allowedIn": [
+        "welcome"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Session identity and server clock facts come only from the server welcome frame. dedupEpoch is echoed by the SDK inside request/delivery as a plain string but never as a server field."
+    },
+    {
+      "rule": "no-frameid-on-correlated-frames",
+      "fields": [
+        "frameId"
+      ],
+      "allowedIn": [
+        "hello",
+        "welcome",
+        "ping",
+        "pong",
+        "cancel",
+        "cancel_ack",
+        "request_get",
+        "request_state",
+        "history_get",
+        "history_page",
+        "presence_get",
+        "presence_state",
+        "error"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Frames correlated by requestId or deliveryId must not carry a control frameId; two correlation keys would allow parser-dependent routing."
+    },
+    {
+      "rule": "no-error-on-non-result-frames",
+      "fields": [
+        "error"
+      ],
+      "allowedIn": [
+        "ack",
+        "response",
+        "request_state",
+        "history_page",
+        "error"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Errors travel either in the dedicated error frame or inside a result frame whose payload may fail. Control frames stay data-null/data-free."
+    },
+    {
+      "rule": "no-business-data-on-control-frames",
+      "fields": [
+        "data"
+      ],
+      "allowedIn": [
+        "request",
+        "delivery",
+        "response",
+        "error",
+        "request_state",
+        "history_page",
+        "hello",
+        "welcome",
+        "ping",
+        "pong",
+        "ack",
+        "response_ack",
+        "delivery_release",
+        "cancel",
+        "cancel_ack",
+        "cancel_result",
+        "request_get",
+        "history_get",
+        "presence_get",
+        "presence_state"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "Every frame carries data, but control frames require data=null (see required-data.json); only request/response data, structured query answers and error detail may hold a JSON value."
+    },
+    {
+      "rule": "request-fence-only-on-request-delivery",
+      "fields": [
+        "requestFence"
+      ],
+      "allowedIn": [
+        "request",
+        "delivery"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "源会话重试凭据仅由 SDK 冻结在 request；delivery 仅在 IM 验证后且目标支持时携带。它不进入业务 data，也不能替代连接鉴权。"
+    },
+    {
+      "rule": "request-fence-mode-only-in-handshake",
+      "fields": [
+        "requestFenceMode",
+        "deliveryDedupMode"
+      ],
+      "allowedIn": [
+        "hello",
+        "welcome"
+      ],
+      "errorCode": "PROTOCOL_ERROR",
+      "why": "能力只在握手协商；连接双模式确认仍不能替代每条 delivery 的 fence 检查。"
+    }
+  ]
+}

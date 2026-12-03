@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cancel_result.json",
+  "title": "cancel_result",
+  "description": "Target SDK reports the execution fact for a cancellation to IM. cancelled means the handler observed the cancel signal and stopped (side effects already performed are not rolled back); too_late means the business result was already produced; unknown means the SDK cannot tell. IM derives the published cancel/execution facts from these frames only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "deliveryId", "cancelState", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "cancel_result" },
+    "deliveryId": { "$ref": "common.json#/$defs/DeliveryId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "cancelState": { "type": "string", "enum": ["cancelled", "too_late", "unknown"] },
+    "data": { "type": "null" }
+  }
+}

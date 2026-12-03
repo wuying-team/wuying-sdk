@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pong.json",
+  "title": "pong",
+  "description": "Heartbeat reply to ping. Mirrors the ping frameId. Control frames never reach a business handler.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "pong" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "data": { "type": "null" }
+  }
+}

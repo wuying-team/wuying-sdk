@@ -1,0 +1,40 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { Client } from '../client';
+import { RuntimeManager } from './runtime-manager';
+import { AgentManager } from './agent-manager';
+import type { Service } from '../internal/service/business/service';
+import type { ServiceContainer } from '../internal/container/container';
+import { AnonymousClient } from '../internal/integrate/cloudapi/anonymous-client';
+let client: Client | undefined;
+afterEach(async () => { await client?.close(); client = undefined; vi.restoreAllMocks(); });
+it('returns a Runtime page and preserves observation projection and subscription', async () => {
+    const projection = {phase:'ready',coverage:'partial',generation:'g',viewVersion:'1',statusVersion:'1'};
+    const snapshot = {data:[{runtimeId:'runtime'}],projection};
+    const observer = {onSnapshot: vi.fn(),onError:vi.fn()};
+    const subscription = {unsubscribe:vi.fn()};
+    const service = {runtimes:vi.fn().mockResolvedValue(snapshot),subscribeRuntimes:vi.fn().mockResolvedValue(subscription),catalogQuery:vi.fn(async (_ctx: unknown, _ref: unknown, read: (view: unknown, projection: unknown) => unknown) => ({data:read({},projection),projection}))} as unknown as Service;
+    const runtimes = new RuntimeManager(undefined, () => {}, () => service);
+    const agents = new AgentManager(service);
+    expect(await runtimes.listRuntimes({})).toEqual({items:snapshot.data,nextCursor:null});
+    expect(await runtimes.subscribeRuntimes({},observer)).toBe(subscription);
+    expect((await runtimes.getHostCapabilities({}, {runtimeId:'runtime'})).projection).toBe(projection);
+    for (const name of ['listRuntimes','subscribeRuntimes','getHostCapabilities']) expect(name in agents).toBe(false);
+});
+it('constructs cloud runtime management without opening IM or a second credential lifetime', async () => {
+    const actions:string[]=[];
+    vi.spyOn(AnonymousClient.prototype,'doAnonymousRPC').mockImplementation(async (_ctx,action) => {
+        actions.push(action);
+        if(action==='ApproveFotaUpdate') return {RequestId:'fixture-approval-receipt'};
+        throw new Error('Unexpected IM/auth action: '+action);
+    });
+    client=Client.create({loginToken:'fixture-token',sessionId:'fixture-session',endUserId:'fixture-user'});
+    const runtimes=await client.buildRuntimeManager({});
+    await runtimes.approveFotaUpdate({}, {resourceId:'fixture-desktop',appVersion:'2'});
+    expect(actions).toEqual(['ApproveFotaUpdate']);
+    expect('listAgentInstances' in runtimes).toBe(false);
+    expect('buildCloudAgentManager' in client).toBe(false);
+    expect((client as unknown as {gatewayService?:unknown}).gatewayService).toBeUndefined();
+    await client.close();
+    await expect(runtimes.approveFotaUpdate({}, {resourceId:'fixture-desktop',appVersion:'2'})).rejects.toMatchObject({code:'CLIENT_CLOSED'});
+    await expect(async () => runtimes.listRuntimes({})).rejects.toMatchObject({code:'CLIENT_CLOSED'});
+});

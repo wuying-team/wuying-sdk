@@ -1,0 +1,59 @@
+# 无 triggers：只能在 Aone 中人工选择 master 的具体提交运行。
+# 同一运行重新执行全部准入和 YY 扫描；最终任务只在所有依赖成功后启动。
+name: "wuying-sdk 晋级 GitHub"
+params:
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+  github_repository:
+    name: GitHub owner/repository
+    default: "wuying-team/wuying-sdk"
+  allow_initial_import:
+    name: 允许首次空仓 root commit 导入
+    description: 仅在 GitHub 仓库完全为空时选择 true；后续晋级必须保持 false。
+    type: boolean
+    default: false
+strategy:
+  fast-fail: false
+  concurrency:
+    group: github-promotion
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  node-sdk-check:
+    <<: !include jobs/node-sdk-check.yaml
+  go-sdk-check:
+    <<: !include jobs/go-sdk-check.yaml
+  java-sdk-check:
+    <<: !include jobs/java-sdk-check.yaml
+  cli-check:
+    <<: !include jobs/cli-check.yaml
+  android-host-check:
+    <<: !include jobs/android-host-check.yaml
+  local-contract-check:
+    <<: !include jobs/local-contract-check.yaml
+  docs-check:
+    <<: !include jobs/docs-check.yaml
+  docs-site-check:
+    <<: !include jobs/docs-site-check.yaml
+  changelog-check:
+    <<: !include jobs/changelog-check.yaml
+  yy-sensitive-scan:
+    <<: !include jobs/yy-sensitive-scan.yaml
+  admission-gate:
+    needs:
+      - node-sdk-check
+      - go-sdk-check
+      - java-sdk-check
+      - cli-check
+      - android-host-check
+      - local-contract-check
+      - docs-check
+      - docs-site-check
+      - changelog-check
+      - yy-sensitive-scan
+    <<: !include jobs/admission-gate.yaml
+  promote-github:
+    needs: [admission-gate]
+    <<: !include jobs/promote-github.yaml

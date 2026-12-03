@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.json",
+  "title": "relay protocol common type definitions",
+  "$defs": {
+    "JSONValue": {
+      "description": "Any legal JSON value. data is either a business JSON value or null; missing data is rejected.",
+      "type": ["object", "array", "string", "number", "boolean", "null"]
+    },
+    "Version": {
+      "type": "integer",
+      "const": 1
+    },
+    "FrameId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "UserId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "GroupId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "DeliveryId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "SessionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Epoch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "RequestFence": {
+      "description": "SDK 自动冻结的内部重试凭据。sessionId 来自已验签的 welcome，sequence 是该源会话的安全正整数序号；不进入业务 data 或原 ImmutableHash。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sessionId", "sequence"],
+      "properties": {
+        "sessionId": { "$ref": "#/$defs/SessionId" },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "UnixMillis": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "SeqString": {
+      "description": "Decimal string, used whenever a value may exceed the JS safe integer range.",
+      "type": "string",
+      "pattern": "^[0-9]{1,20}$"
+    },
+    "Mode": {
+      "type": "string",
+      "enum": ["sync", "async"]
+    },
+    "TimeoutPolicy": {
+      "type": "string",
+      "enum": ["continue", "cancel"]
+    },
+    "PeerKind": {
+      "type": "string",
+      "enum": ["human", "desktop"]
+    },
+    "Acceptance": {
+      "type": "string",
+      "enum": ["not_accepted", "accepted", "unknown"]
+    },
+    "Execution": {
+      "type": "string",
+      "enum": ["not_started", "succeeded", "failed", "cancelled", "unknown"]
+    },
+    "WaiterState": {
+      "type": "string",
+      "enum": ["waiting", "completed", "failed", "timed_out", "cancelled", "disconnected"]
+    },
+    "CancelState": {
+      "type": "string",
+      "enum": ["none", "requested", "confirmed", "too_late", "unknown"]
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "LOCAL_OFFLINE",
+        "PEER_OFFLINE",
+        "UNAUTHORIZED",
+        "INVALID_ARGUMENT",
+        "DATA_TOO_LARGE",
+        "REQUEST_CONFLICT",
+        "BUSY",
+        "ACCEPT_TIMEOUT",
+        "RESPONSE_TIMEOUT",
+        "CONNECTION_LOST",
+        "REMOTE_HANDLER_NOT_FOUND",
+        "REMOTE_ERROR",
+        "INTERNAL_ERROR",
+        "UNSUPPORTED_VERSION",
+        "PROTOCOL_ERROR",
+        "TARGET_NOT_FOUND",
+        "FORBIDDEN",
+        "REQUEST_EXPIRED",
+        "REQUEST_STATE_LOST",
+        "REQUEST_IN_PROGRESS",
+        "CANCELLED",
+        "CLIENT_CLOSED",
+        "STORAGE_UNAVAILABLE"
+      ]
+    },
+    "ErrorObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "message": { "type": ["string", "null"], "maxLength": 512 },
+        "remoteCode": { "type": ["string", "null"], "maxLength": 128 },
+        "acceptance": { "$ref": "#/$defs/Acceptance" },
+        "execution": { "$ref": "#/$defs/Execution" },
+        "data": { "$ref": "#/$defs/JSONValue" }
+      }
+    },
+    "HelloAuth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "properties": {
+        "userId": { "$ref": "#/$defs/UserId" },
+        "platformId": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "token": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      }
+    },
+    "WelcomeLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataBytes", "frameBytes", "maxSyncTimeoutMs"],
+      "properties": {
+        "dataBytes": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+        "frameBytes": { "type": "integer", "minimum": 1, "maximum": 21233664 },
+        "maxSyncTimeoutMs": { "type": "integer", "const": 120000 }
+      }
+    },
+    "HistoryRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "direction", "recordType", "requestId", "createdAt", "allowHistoryPull", "data"],
+      "properties": {
+        "seq": { "$ref": "#/$defs/SeqString" },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming"] },
+        "recordType": { "type": "string", "enum": ["request", "response"] },
+        "requestId": { "$ref": "#/$defs/RequestId" },
+        "senderUserId": { "$ref": "#/$defs/UserId" },
+        "createdAt": { "$ref": "#/$defs/UnixMillis" },
+        "expiresAt": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+        "allowHistoryPull": { "type": "boolean" },
+        "persisted": { "type": "boolean" },
+        "status": { "type": ["string", "null"], "enum": ["completed", "failed", null] },
+        "error": { "oneOf": [{ "$ref": "#/$defs/ErrorObject" }, { "type": "null" }] },
+        "data": { "$ref": "#/$defs/JSONValue" }
+      }
+    },
+    "ResponsePayload": {
+      "description": "A recorded business response as returned by a state query. It mirrors the response frame fields exactly, so a caller that lost the original response can recover status, data and error from one payload. status=failed requires error.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "deliveryId", "groupId", "senderUserId", "status", "persisted", "data"],
+      "properties": {
+        "requestId": { "$ref": "#/$defs/RequestId" },
+        "deliveryId": { "$ref": "#/$defs/DeliveryId" },
+        "groupId": { "$ref": "#/$defs/GroupId" },
+        "senderUserId": { "$ref": "#/$defs/UserId" },
+        "status": { "type": "string", "enum": ["completed", "failed"] },
+        "persisted": { "type": "boolean" },
+        "acceptedAt": { "$ref": "#/$defs/UnixMillis" },
+        "data": { "$ref": "#/$defs/JSONValue" },
+        "error": { "oneOf": [{ "$ref": "#/$defs/ErrorObject" }, { "type": "null" }] }
+      }
+    },
+    "RequestStateData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lookup", "acceptance", "execution", "waiterState", "cancelState", "dedupExpiresAt", "result"],
+      "properties": {
+        "lookup": { "type": "string", "enum": ["found", "unknown_or_expired"] },
+        "acceptance": { "$ref": "#/$defs/Acceptance" },
+        "execution": { "$ref": "#/$defs/Execution" },
+        "waiterState": { "$ref": "#/$defs/WaiterState" },
+        "cancelState": { "$ref": "#/$defs/CancelState" },
+        "dedupExpiresAt": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+        "result": {
+          "description": "The recorded business response in full, or null when nothing was recorded. Never reduced to an error object alone.",
+          "oneOf": [{ "$ref": "#/$defs/ResponsePayload" }, { "type": "null" }]
+        }
+      }
+    }
+  }
+}

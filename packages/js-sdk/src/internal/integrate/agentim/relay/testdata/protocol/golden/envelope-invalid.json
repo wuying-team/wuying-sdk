@@ -1,0 +1,2349 @@
+{
+  "set": "envelope-invalid",
+  "description": "Decode-stage and field-rule rejections. Vectors that cannot be represented by a parsed object (duplicate keys, malformed JSON, oversized numbers, invalid escapes) use 'raw'; the rest use 'frame'. Every vector must be rejected by all three ends with the declared error code.",
+  "vectors": [
+    {
+      "id": "client-info-wrong_case",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64",
+          "ClientId": "fake-app"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-case_shadow",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64",
+          "SDKName": "shadow"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-null",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": null,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-array",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": [],
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-missing_version",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "app",
+          "sdkName": "go",
+          "sdkBuild": "unknown"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-identity_injection",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64",
+          "userId": "somebody-else"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-control_character",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "sdk\nfake-log",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-space",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "my app",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-too_long",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-null_environment",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": null,
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-empty_environment",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": ""
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-non_ascii",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "中文",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "client-info-wrong_type",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": 1,
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-hello-sync-capability-string",
+      "kind": "invalid",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "cap-hello",
+        "auth": {
+          "token": "test"
+        },
+        "peerKind": "human",
+        "acceptSyncRequests": "false",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-hello-missing-token",
+      "kind": "invalid",
+      "desc": "The token remains mandatory even though identity declarations are optional.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-no-token",
+        "auth": {
+          "userId": "human-001",
+          "platformId": 5
+        },
+        "peerKind": "human",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-hello-empty-optional-user-id",
+      "kind": "invalid",
+      "desc": "An omitted userId is legal; a declared userId must be non-empty.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-empty-user",
+        "auth": {
+          "userId": "",
+          "token": "t"
+        },
+        "peerKind": "human",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-hello-bad-optional-platform",
+      "kind": "invalid",
+      "desc": "An omitted platformId is legal; a declared platform must be a non-negative integer.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-bad-platform",
+        "auth": {
+          "platformId": -1,
+          "token": "t"
+        },
+        "peerKind": "human",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-duplicate-top-level-key",
+      "kind": "invalid",
+      "desc": "Duplicate top-level key must be rejected, never silently last-wins.",
+      "raw": "{\"version\":1,\"type\":\"ping\",\"frameId\":\"p-1\",\"frameId\":\"p-2\",\"data\":null}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-duplicate-key-in-data",
+      "kind": "invalid",
+      "desc": "Duplicate keys are rejected anywhere in the document, including inside business data.",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"r-1\",\"targetUserId\":\"agi-1\",\"mode\":\"sync\",\"issuedAt\":1,\"dedupEpoch\":\"e\",\"data\":{\"a\":1,\"a\":2}}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-unknown-top-level-field",
+      "kind": "invalid",
+      "desc": "Unknown top-level field.",
+      "frame": {
+        "version": 1,
+        "type": "ping",
+        "frameId": "p-1",
+        "data": null,
+        "extra": 1
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-missing-data",
+      "kind": "invalid",
+      "desc": "data key is mandatory on every frame.",
+      "frame": {
+        "version": 1,
+        "type": "ping",
+        "frameId": "p-1"
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-missing-version",
+      "kind": "invalid",
+      "desc": "version is mandatory.",
+      "frame": {
+        "type": "ping",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-unsupported-version",
+      "kind": "invalid",
+      "desc": "Unknown protocol version is rejected with its own code.",
+      "frame": {
+        "version": 2,
+        "type": "ping",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "UNSUPPORTED_VERSION",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-unknown-type",
+      "kind": "invalid",
+      "desc": "Unknown frame type.",
+      "frame": {
+        "version": 1,
+        "type": "not-a-frame",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-non-object-frame",
+      "kind": "invalid",
+      "desc": "Top-level JSON must be an object.",
+      "raw": "[{\"version\":1}]",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-null-frame",
+      "kind": "invalid",
+      "desc": "Top-level null is not a frame.",
+      "raw": "null",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-control-frame-data-non-null",
+      "kind": "invalid",
+      "desc": "ping must carry data=null.",
+      "frame": {
+        "version": 1,
+        "type": "ping",
+        "frameId": "p-1",
+        "data": {}
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-ack-carrying-data",
+      "kind": "invalid",
+      "desc": "ack is a receipt and cannot carry business data.",
+      "frame": {
+        "version": 1,
+        "type": "ack",
+        "requestId": "r-1",
+        "groupId": "rlg_x",
+        "status": "accepted",
+        "acceptedAt": 1,
+        "dedupExpiresAt": 2,
+        "persisted": false,
+        "data": {
+          "x": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-auth-on-request",
+      "kind": "invalid",
+      "desc": "Only hello may carry credentials; a business frame cannot replace the connection identity.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "auth": {
+          "userId": "other",
+          "platformId": 5,
+          "token": "x"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-sender-on-request",
+      "kind": "invalid",
+      "desc": "senderUserId must not be preset by a client; it is derived from the authenticated session.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "senderUserId": "human-999",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "FORBIDDEN",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-frameid-on-ack",
+      "kind": "invalid",
+      "desc": "Frames correlated by requestId must not carry a control frameId.",
+      "frame": {
+        "version": 1,
+        "type": "ack",
+        "frameId": "f-1",
+        "requestId": "r-1",
+        "groupId": "rlg_x",
+        "status": "accepted",
+        "acceptedAt": 1,
+        "dedupExpiresAt": 2,
+        "persisted": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-session-field-on-request",
+      "kind": "invalid",
+      "desc": "Server session facts cannot be echoed back by a client.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "sessionId": "session-other",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-request-id-charset",
+      "kind": "invalid",
+      "desc": "requestId allows only [A-Za-z0-9._:-].",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req/../escape",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-allow-history-without-persist",
+      "kind": "invalid",
+      "desc": "allowHistoryPull=true is only legal together with persist=true.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "persist": false,
+        "allowHistoryPull": true,
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-async-with-timeout",
+      "kind": "invalid",
+      "desc": "Async requests must not carry sync-only timeout fields.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "async",
+        "timeoutMs": 30000,
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-sync-timeout-below-min",
+      "kind": "invalid",
+      "desc": "timeoutMs below 1000 is invalid.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "timeoutMs": 999,
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-sync-timeout-above-max",
+      "kind": "invalid",
+      "desc": "timeoutMs above 120000 is invalid.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "r-1",
+        "targetUserId": "agi-1",
+        "mode": "sync",
+        "timeoutMs": 120001,
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-delivery-without-deadline",
+      "kind": "invalid",
+      "desc": "A sync delivery must carry deadlineAt.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "r-1",
+        "senderUserId": "human-1",
+        "targetUserId": "agi-1",
+        "groupId": "rlg_x",
+        "deliveryId": "d-1",
+        "acceptedAt": 1,
+        "mode": "sync",
+        "issuedAt": 1,
+        "dedupEpoch": "e",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-response-failed-without-error",
+      "kind": "invalid",
+      "desc": "status=failed requires a structured error.",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "r-1",
+        "deliveryId": "d-1",
+        "groupId": "rlg_x",
+        "senderUserId": "agi-1",
+        "status": "failed",
+        "persisted": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-response-unknown-status",
+      "kind": "invalid",
+      "desc": "Only completed/failed are response statuses; accepted is not a business result.",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "r-1",
+        "deliveryId": "d-1",
+        "groupId": "rlg_x",
+        "senderUserId": "agi-1",
+        "status": "accepted",
+        "persisted": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-history-limit-above-max",
+      "kind": "invalid",
+      "desc": "history limit above 100 is invalid.",
+      "frame": {
+        "version": 1,
+        "type": "history_get",
+        "frameId": "h-1",
+        "groupId": "rlg_x",
+        "cursor": null,
+        "limit": 101,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-depth-exceeded",
+      "kind": "invalid",
+      "desc": "Nesting deeper than 64 is rejected at decode.",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"r-1\",\"targetUserId\":\"agi-1\",\"mode\":\"sync\",\"issuedAt\":1,\"dedupEpoch\":\"e\",\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-non-finite-number",
+      "kind": "invalid",
+      "desc": "1e999 overflows to a non-finite double and must be rejected, not silently clamped.",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"r-1\",\"targetUserId\":\"agi-1\",\"mode\":\"sync\",\"issuedAt\":1,\"dedupEpoch\":\"e\",\"data\":1e999}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-oversized-integer",
+      "kind": "invalid",
+      "desc": "Integers beyond the safe range must use decimal strings instead.",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"r-1\",\"targetUserId\":\"agi-1\",\"mode\":\"sync\",\"issuedAt\":1,\"dedupEpoch\":\"e\",\"data\":12345678901234567890}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-lone-surrogate",
+      "kind": "invalid",
+      "desc": "A lone surrogate escape is not valid Unicode text.",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"r-1\",\"targetUserId\":\"agi-1\",\"mode\":\"sync\",\"issuedAt\":1,\"dedupEpoch\":\"e\",\"data\":\"\\ud800\"}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-truncated-json",
+      "kind": "invalid",
+      "desc": "Truncated JSON is rejected.",
+      "raw": "{\"version\":1,\"type\":\"ping\",\"frameId\":\"p-1\",\"data\":nu",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-trailing-content",
+      "kind": "invalid",
+      "desc": "Content after the frame object is rejected.",
+      "raw": "{\"version\":1,\"type\":\"ping\",\"frameId\":\"p-1\",\"data\":null}{\"version\":1}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "decode"
+      }
+    },
+    {
+      "id": "invalid-version-not-integer",
+      "kind": "invalid",
+      "desc": "version=1.0 is not the integer 1 for the envelope contract.",
+      "frame": {
+        "version": 1.5,
+        "type": "ping",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "UNSUPPORTED_VERSION",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "invalid-request-state-result-incomplete",
+      "kind": "invalid",
+      "desc": "A recorded result missing its required fields cannot be treated as a valid response",
+      "frame": {
+        "version": 1,
+        "type": "request_state",
+        "frameId": "q-4",
+        "requestId": "req-001",
+        "data": {
+          "lookup": "found",
+          "acceptance": "accepted",
+          "execution": "succeeded",
+          "waiterState": "completed",
+          "cancelState": "none",
+          "dedupExpiresAt": null,
+          "result": {
+            "code": "REMOTE_ERROR"
+          }
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR",
+        "stage": "field-rule"
+      }
+    },
+    {
+      "id": "hello-data-capability-over-limit",
+      "kind": "invalid",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null,
+        "maxDataBytes": 10485761
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "welcome-data-over-hard-limit",
+      "kind": "invalid",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 10485761,
+          "frameBytes": 21233664,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-hello-dedup-mode-unknown",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v2"
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-hello-dedup-mode-null",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-hello-dedup-mode-boolean",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": true
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-welcome-dedup-mode-unknown",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v2"
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。"
+    },
+    {
+      "id": "invalid-welcome-dedup-mode-null",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。"
+    },
+    {
+      "id": "invalid-welcome-dedup-mode-boolean",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": true
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "防重能力为可选闭集字符串，不能用未知值、null 或其他 JSON 类型。"
+    },
+    {
+      "id": "invalid-response-remote-code-number",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Business failure keeps data and carries the structured error.",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "req-001",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "groupId": "rlg_example",
+        "senderUserId": "agi-xxx",
+        "status": "failed",
+        "persisted": false,
+        "data": {
+          "resourceId": "desktop-001"
+        },
+        "error": {
+          "code": "REMOTE_ERROR",
+          "message": "对端业务处理失败",
+          "remoteCode": 123,
+          "acceptance": "accepted",
+          "execution": "failed"
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-hello-request-fence-mode-unknown",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": "session_seq_v2"
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-hello-request-fence-mode-null",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-hello-request-fence-mode-boolean",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": true
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-welcome-request-fence-mode-unknown",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": "session_seq_v2"
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。"
+    },
+    {
+      "id": "invalid-welcome-request-fence-mode-null",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。"
+    },
+    {
+      "id": "invalid-welcome-request-fence-mode-boolean",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": true
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      },
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。"
+    },
+    {
+      "id": "invalid-request-fence-null",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-array",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": []
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-missing-session",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-missing-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1"
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-unknown-field",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1,
+          "extra": true
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-empty-session",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-request-fence-long-session",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-request-fence-null-session",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": null,
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-null-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": null
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-zero-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 0
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-request-fence-negative-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": -1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-request-fence-fraction-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1.5
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-string-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": "1"
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-unsafe-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 9007199254740992
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-request-fence-boolean-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": true
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-request-fence-duplicate-sequence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "raw": "{\"version\":1,\"type\":\"request\",\"requestId\":\"req-001\",\"targetUserId\":\"agi-xxx\",\"mode\":\"sync\",\"timeoutMs\":30000,\"timeoutPolicy\":\"cancel\",\"persist\":true,\"allowHistoryPull\":true,\"issuedAt\":1790000000000,\"dedupEpoch\":\"epoch-001\",\"data\":{\"action\":\"getStatus\"},\"requestFence\":{\"sessionId\":\"source-session-1\",\"sequence\":1,\"sequence\":2}}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-null",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": null
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-array",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": []
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-missing-session",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-missing-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1"
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-unknown-field",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1,
+          "extra": true
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-empty-session",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-long-session",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-null-session",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": null,
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-null-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": null
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-zero-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 0
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-negative-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": -1
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-fraction-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1.5
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-string-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": "1"
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-unsafe-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 9007199254740992
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-boolean-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": true
+        }
+      },
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "id": "invalid-delivery-fence-duplicate-sequence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "raw": "{\"version\":1,\"type\":\"delivery\",\"requestId\":\"req-001\",\"senderUserId\":\"human-001\",\"targetUserId\":\"agi-xxx\",\"groupId\":\"rlg_example\",\"deliveryId\":\"4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f\",\"acceptedAt\":1790000000000,\"deadlineAt\":1790000030000,\"mode\":\"sync\",\"timeoutMs\":30000,\"timeoutPolicy\":\"cancel\",\"persist\":true,\"allowHistoryPull\":true,\"issuedAt\":1790000000000,\"dedupEpoch\":\"epoch-001\",\"data\":{\"action\":\"getStatus\"},\"requestFence\":{\"sessionId\":\"source-session-1\",\"sequence\":1,\"sequence\":2}}",
+      "expect": {
+        "verdict": "reject",
+        "errorCode": "PROTOCOL_ERROR"
+      }
+    }
+  ]
+}

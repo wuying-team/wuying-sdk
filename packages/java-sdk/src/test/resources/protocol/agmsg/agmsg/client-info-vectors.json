@@ -1,0 +1,180 @@
+{
+  "contract": "connection-client-info/v1",
+  "cases": [
+    {
+      "name": "full",
+      "valid": true,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "no_environment",
+      "valid": true,
+      "value": {
+        "clientId": "unknown",
+        "sdkName": "custom-sdk",
+        "sdkVersion": "devel",
+        "sdkBuild": "unknown"
+      }
+    },
+    {
+      "name": "max_length",
+      "valid": true,
+      "value": {
+        "clientId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "null",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "array",
+      "valid": false,
+      "value": []
+    },
+    {
+      "name": "missing_version",
+      "valid": false,
+      "value": {
+        "clientId": "app",
+        "sdkName": "go",
+        "sdkBuild": "unknown"
+      }
+    },
+    {
+      "name": "identity_injection",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64",
+        "userId": "somebody-else"
+      }
+    },
+    {
+      "name": "control_character",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "sdk\nfake-log",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "space",
+      "valid": false,
+      "value": {
+        "clientId": "my app",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "too_long",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "null_environment",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": null,
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "empty_environment",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": ""
+      }
+    },
+    {
+      "name": "non_ascii",
+      "valid": false,
+      "value": {
+        "clientId": "中文",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "wrong_type",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": 1,
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
+      "name": "wrong_case",
+      "valid": false,
+      "value": {
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64",
+        "ClientId": "fake-app"
+      }
+    },
+    {
+      "name": "case_shadow",
+      "valid": false,
+      "value": {
+        "clientId": "mindcenter",
+        "sdkName": "wuying-sdk-go",
+        "sdkVersion": "v1.2.0",
+        "sdkBuild": "0123456789ab",
+        "os": "android",
+        "arch": "arm64",
+        "SDKName": "shadow"
+      }
+    }
+  ]
+}

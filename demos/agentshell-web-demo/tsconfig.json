@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [".cache/shell/src/*"],
+      "@agenticcomputer/plugin-agent-contract": [".cache/shell/packages/plugin-agent-contract/src/index.ts"],
+      "@agenticcomputer/suite-contracts": [".cache/shell/packages/suite-contracts/src/index.ts"],
+      "@aliyun/wuying-sdk": [".cache/sdk-compat/wuying-sdk-nodejs/src/index.ts"]
+    },
+    "types": ["vitest/globals", "node"]
+  },
+  "include": ["src", "rsbuild.config.ts", "vitest.config.ts"]
+}

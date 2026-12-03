@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cancel_ack.json",
+  "title": "cancel_ack",
+  "description": "IM reply to a cancel intent, correlated by frameId. requested means the intent was recorded and forwarded (or is pending forward); not_started means proof that the delivery never started; already_finished means the request was already terminal; unknown means no reliable evidence exists. Only cancel_result=cancelled is proof that execution stopped.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "requestId", "cancelState", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "cancel_ack" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "cancelState": { "type": "string", "enum": ["requested", "not_started", "already_finished", "unknown"] },
+    "data": { "type": "null" }
+  }
+}

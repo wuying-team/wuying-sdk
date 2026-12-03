@@ -1,0 +1,1271 @@
+{
+  "set": "envelope-valid",
+  "description": "One legal instance per frame type plus data variants. Every vector must be accepted by all three ends and map to the declared type and direction.",
+  "vectors": [
+    {
+      "id": "client-info-full",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "client-info-no_environment",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "unknown",
+          "sdkName": "custom-sdk",
+          "sdkVersion": "devel",
+          "sdkBuild": "unknown"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "client-info-max_length",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-hello-no-sync-handler",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "cap-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "acceptSyncRequests": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-welcome-no-sync-handler",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "welcome"
+      }
+    },
+    {
+      "id": "valid-hello",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "First frame with credentials; data is null.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "8603a19e-9301-4a13-8b5c-a8374211493a",
+        "auth": {
+          "userId": "human-001",
+          "platformId": 5,
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "sdk-instance-001",
+        "handlerCapacity": 8,
+        "inboundCapacity": 64,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-hello-token-only",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "IM derives user and platform from the verified token; older declarations remain optional.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-hello-desktop-minimal",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "Optional sizing fields omitted; peerKind=desktop remains legal.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-1",
+        "auth": {
+          "userId": "agi-001",
+          "platformId": 7,
+          "token": "t"
+        },
+        "peerKind": "desktop",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-hello-platform-zero-declaration",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "An older client may declare platform zero without declaring a userId; IM still checks it against the verified token.",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-platform-zero",
+        "auth": {
+          "platformId": 0,
+          "token": "t"
+        },
+        "peerKind": "desktop",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-welcome",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Server acceptance with limits and dedup epoch.",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "8603a19e-9301-4a13-8b5c-a8374211493a",
+        "sessionId": "session-001",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "welcome"
+      }
+    },
+    {
+      "id": "valid-ping",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Heartbeat ping.",
+      "frame": {
+        "version": 1,
+        "type": "ping",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "ping"
+      }
+    },
+    {
+      "id": "valid-pong",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Heartbeat reply.",
+      "frame": {
+        "version": 1,
+        "type": "pong",
+        "frameId": "p-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "pong"
+      }
+    },
+    {
+      "id": "valid-request-sync",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request"
+      }
+    },
+    {
+      "id": "valid-request-async-minimal",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "Async request omits sync-only fields; policy flags may be absent and default to false.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-002",
+        "targetUserId": "human-001",
+        "mode": "async",
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request"
+      }
+    },
+    {
+      "id": "valid-ack",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Admission receipt for an async send.",
+      "frame": {
+        "version": 1,
+        "type": "ack",
+        "requestId": "req-002",
+        "groupId": "rlg_example",
+        "status": "accepted",
+        "acceptedAt": 1790000000000,
+        "dedupExpiresAt": 1790003600000,
+        "persisted": false,
+        "data": null,
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "ack"
+      }
+    },
+    {
+      "id": "valid-delivery-sync",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Inbound sync delivery carrying the frozen deadline.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "delivery"
+      }
+    },
+    {
+      "id": "valid-delivery-async",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "Inbound async delivery has no deadline and no timeout fields.",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-002",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "d-1",
+        "acceptedAt": 1790000000000,
+        "mode": "async",
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": "refresh"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "delivery"
+      }
+    },
+    {
+      "id": "valid-response-completed",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Successful business result forwarded to the originator.",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "req-001",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "groupId": "rlg_example",
+        "senderUserId": "agi-xxx",
+        "status": "completed",
+        "persisted": false,
+        "acceptedAt": 1790000000000,
+        "data": {
+          "status": "running"
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "response"
+      }
+    },
+    {
+      "id": "valid-response-failed",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Business failure keeps data and carries the structured error.",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "req-001",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "groupId": "rlg_example",
+        "senderUserId": "agi-xxx",
+        "status": "failed",
+        "persisted": false,
+        "data": {
+          "resourceId": "desktop-001"
+        },
+        "error": {
+          "code": "REMOTE_ERROR",
+          "message": "对端业务处理失败",
+          "remoteCode": "RESOURCE_NOT_READY",
+          "acceptance": "accepted",
+          "execution": "failed"
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "response"
+      }
+    },
+    {
+      "id": "valid-response-ack",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Result recorded confirmation.",
+      "frame": {
+        "version": 1,
+        "type": "response_ack",
+        "deliveryId": "d-1",
+        "requestId": "req-001",
+        "status": "recorded",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "response_ack"
+      }
+    },
+    {
+      "id": "valid-delivery-release",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Inbound credit returned.",
+      "frame": {
+        "version": 1,
+        "type": "delivery_release",
+        "deliveryId": "d-1",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "delivery_release"
+      }
+    },
+    {
+      "id": "valid-cancel-from-sdk",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Caller initiated cancel intent.",
+      "frame": {
+        "version": 1,
+        "type": "cancel",
+        "frameId": "c-1",
+        "requestId": "req-001",
+        "reason": "caller",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "cancel"
+      }
+    },
+    {
+      "id": "valid-cancel-to-target",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Timeout cancel forwarded with the frozen delivery id.",
+      "frame": {
+        "version": 1,
+        "type": "cancel",
+        "frameId": "c-2",
+        "requestId": "req-001",
+        "deliveryId": "d-1",
+        "reason": "timeout",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "cancel"
+      }
+    },
+    {
+      "id": "valid-cancel-ack",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Cancel intent recorded.",
+      "frame": {
+        "version": 1,
+        "type": "cancel_ack",
+        "frameId": "c-1",
+        "requestId": "req-001",
+        "cancelState": "requested",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "cancel_ack"
+      }
+    },
+    {
+      "id": "valid-cancel-result",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Handler stopped after observing the cancel signal.",
+      "frame": {
+        "version": 1,
+        "type": "cancel_result",
+        "deliveryId": "d-1",
+        "requestId": "req-001",
+        "cancelState": "cancelled",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "cancel_result"
+      }
+    },
+    {
+      "id": "valid-request-get",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "State query for an own request.",
+      "frame": {
+        "version": 1,
+        "type": "request_get",
+        "frameId": "q-1",
+        "requestId": "req-001",
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request_get"
+      }
+    },
+    {
+      "id": "valid-request-state-unknown",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "Lookup miss is a successful query with unknown facts and result=null",
+      "frame": {
+        "version": 1,
+        "type": "request_state",
+        "frameId": "q-1",
+        "requestId": "req-001",
+        "groupId": null,
+        "data": {
+          "lookup": "unknown_or_expired",
+          "acceptance": "unknown",
+          "execution": "unknown",
+          "waiterState": "disconnected",
+          "cancelState": "unknown",
+          "dedupExpiresAt": null,
+          "result": null
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request_state"
+      }
+    },
+    {
+      "id": "valid-request-state-found",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Timeout plus late business success: the recorded response travels in full, data included",
+      "frame": {
+        "version": 1,
+        "type": "request_state",
+        "frameId": "q-2",
+        "requestId": "req-001",
+        "groupId": "rlg_example",
+        "data": {
+          "lookup": "found",
+          "acceptance": "accepted",
+          "execution": "succeeded",
+          "waiterState": "timed_out",
+          "cancelState": "none",
+          "dedupExpiresAt": 1790086400000,
+          "result": {
+            "requestId": "req-001",
+            "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+            "groupId": "rlg_example",
+            "senderUserId": "agi-xxx",
+            "status": "completed",
+            "persisted": true,
+            "acceptedAt": 1790000000000,
+            "data": {
+              "status": "running"
+            },
+            "error": null
+          }
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request_state"
+      }
+    },
+    {
+      "id": "valid-history-get-first-page",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "First page request with cursor null.",
+      "frame": {
+        "version": 1,
+        "type": "history_get",
+        "frameId": "h-1",
+        "groupId": "rlg_example",
+        "cursor": null,
+        "limit": 20,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "history_get"
+      }
+    },
+    {
+      "id": "valid-history-page-empty-with-cursor",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "Scan budget exhausted: empty records with a non-null cursor means continue.",
+      "frame": {
+        "version": 1,
+        "type": "history_page",
+        "frameId": "h-1",
+        "groupId": "rlg_example",
+        "data": {
+          "records": [],
+          "nextCursor": "c2lnbmVk",
+          "snapshotMaxSeq": "42"
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "history_page"
+      }
+    },
+    {
+      "id": "valid-history-page-final",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Last page with records and nextCursor null.",
+      "frame": {
+        "version": 1,
+        "type": "history_page",
+        "frameId": "h-2",
+        "groupId": "rlg_example",
+        "data": {
+          "records": [
+            {
+              "seq": "41",
+              "direction": "outgoing",
+              "recordType": "request",
+              "requestId": "req-001",
+              "senderUserId": "human-001",
+              "createdAt": 1790000000000,
+              "expiresAt": 1790604800000,
+              "allowHistoryPull": true,
+              "persisted": true,
+              "status": null,
+              "error": null,
+              "data": {
+                "action": "getStatus"
+              }
+            }
+          ],
+          "nextCursor": null,
+          "snapshotMaxSeq": "42"
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "history_page"
+      }
+    },
+    {
+      "id": "valid-error-with-frame-id",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Failed hello is correlated by frameId only, since no requestId exists yet.",
+      "frame": {
+        "version": 1,
+        "type": "error",
+        "frameId": "8603a19e-9301-4a13-8b5c-a8374211493a",
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "token verify failed",
+          "acceptance": "not_accepted",
+          "execution": "not_started"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "error"
+      }
+    },
+    {
+      "id": "valid-error-undecodable",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "Undecodable frame: no fabricated frameId/requestId.",
+      "frame": {
+        "version": 1,
+        "type": "error",
+        "error": {
+          "code": "PROTOCOL_ERROR",
+          "message": "duplicate json key"
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "error"
+      }
+    },
+    {
+      "id": "valid-request-state-failed-result",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "A recorded business failure travels in full: status=failed with its error object and failure data",
+      "frame": {
+        "version": 1,
+        "type": "request_state",
+        "frameId": "q-3",
+        "requestId": "req-002",
+        "groupId": "rlg_example",
+        "data": {
+          "lookup": "found",
+          "acceptance": "accepted",
+          "execution": "failed",
+          "waiterState": "failed",
+          "cancelState": "none",
+          "dedupExpiresAt": 1790086400000,
+          "result": {
+            "requestId": "req-002",
+            "deliveryId": "d-2",
+            "groupId": "rlg_example",
+            "senderUserId": "agi-xxx",
+            "status": "failed",
+            "persisted": false,
+            "data": {
+              "resourceId": "desktop-001"
+            },
+            "error": {
+              "code": "REMOTE_ERROR",
+              "message": "对端业务处理失败",
+              "remoteCode": "RESOURCE_NOT_READY",
+              "acceptance": "accepted",
+              "execution": "failed"
+            }
+          }
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request_state"
+      }
+    },
+    {
+      "id": "valid-presence-get-batch",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Read-only owner-scoped batch uses verified session identity, never a caller-supplied owner.",
+      "frame": {
+        "version": 1,
+        "type": "presence_get",
+        "frameId": "p-1",
+        "targetUserIds": [
+          "agi-1",
+          "r-local"
+        ],
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "presence_get"
+      }
+    },
+    {
+      "id": "valid-presence-state-batch",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "Presence state contains no session or node details.",
+      "frame": {
+        "version": 1,
+        "type": "presence_state",
+        "frameId": "p-1",
+        "checkedAtMs": 1790000000000,
+        "states": [
+          {
+            "userId": "agi-1",
+            "state": "online"
+          },
+          {
+            "userId": "r-local",
+            "state": "unknown"
+          }
+        ],
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "presence_state"
+      }
+    },
+    {
+      "id": "hello-large-data-capability",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "meta-hello",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "clientInstanceId": "same-install",
+        "clientInfo": {
+          "clientId": "mindcenter",
+          "sdkName": "wuying-sdk-go",
+          "sdkVersion": "v1.2.0",
+          "sdkBuild": "0123456789ab",
+          "os": "android",
+          "arch": "arm64"
+        },
+        "data": null,
+        "maxDataBytes": 10485760
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "welcome-large-data-limits",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 10485760,
+          "frameBytes": 21233664,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "welcome"
+      }
+    },
+    {
+      "id": "valid-hello-server-once",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v1"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-welcome-server-once",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v1"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "welcome"
+      },
+      "desc": "旧单模式帧保持编解码兼容；缺少 requestFenceMode 双模式确认时不能启用新完成回收。"
+    },
+    {
+      "id": "valid-response-busy-null-error-strings",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "接收端 BUSY 响应的可选错误字符串允许 null，IM 必须接受而非等待发送方超时。",
+      "frame": {
+        "version": 1,
+        "type": "response",
+        "requestId": "req-001",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "groupId": "rlg_example",
+        "senderUserId": "agi-xxx",
+        "status": "failed",
+        "persisted": false,
+        "data": null,
+        "error": {
+          "code": "BUSY",
+          "message": null,
+          "remoteCode": null,
+          "acceptance": "accepted",
+          "execution": "unknown",
+          "data": null
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "response"
+      }
+    },
+    {
+      "id": "valid-error-null-optional-strings",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "传输错误的可选 message 和 remoteCode 允许 null。",
+      "frame": {
+        "version": 1,
+        "type": "error",
+        "error": {
+          "code": "PROTOCOL_ERROR",
+          "message": null,
+          "remoteCode": null
+        },
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "error"
+      }
+    },
+    {
+      "id": "valid-request-state-result-null-error-strings",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "状态查询结果嵌套 ErrorObject 也适用可选字符串 null 规则。",
+      "frame": {
+        "version": 1,
+        "type": "request_state",
+        "frameId": "q-3",
+        "requestId": "req-002",
+        "groupId": "rlg_example",
+        "data": {
+          "lookup": "found",
+          "acceptance": "accepted",
+          "execution": "failed",
+          "waiterState": "failed",
+          "cancelState": "none",
+          "dedupExpiresAt": 1790086400000,
+          "result": {
+            "requestId": "req-002",
+            "deliveryId": "d-2",
+            "groupId": "rlg_example",
+            "senderUserId": "agi-xxx",
+            "status": "failed",
+            "persisted": false,
+            "data": {
+              "resourceId": "desktop-001"
+            },
+            "error": {
+              "code": "REMOTE_ERROR",
+              "message": null,
+              "remoteCode": null,
+              "acceptance": "accepted",
+              "execution": "failed"
+            }
+          }
+        },
+        "error": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request_state"
+      }
+    },
+    {
+      "id": "valid-hello-session-sequence-fence",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "新接收 GC 双模式协商；只有握手双模式确认并且该条 delivery 含合法 fence 才可启用完成回收。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": "session_seq_v1"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-welcome-session-sequence-fence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "welcome",
+        "frameId": "cap-hello",
+        "sessionId": "cap-session",
+        "userId": "human-001",
+        "serverTime": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "limits": {
+          "dataBytes": 131072,
+          "frameBytes": 262144,
+          "maxSyncTimeoutMs": 120000
+        },
+        "acceptSyncRequests": false,
+        "data": null,
+        "deliveryDedupMode": "server_once_v1",
+        "requestFenceMode": "session_seq_v1"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "welcome"
+      },
+      "desc": "新接收 GC 双模式协商；只有握手双模式确认并且该条 delivery 含合法 fence 才可启用完成回收。"
+    },
+    {
+      "id": "valid-hello-fence-only-declaration",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "单独声明 fence 模式在编解码层合法，但不能协商接收 GC。",
+      "frame": {
+        "version": 1,
+        "type": "hello",
+        "frameId": "f-token-only",
+        "auth": {
+          "token": "test-token-not-a-real-credential"
+        },
+        "peerKind": "human",
+        "data": null,
+        "requestFenceMode": "session_seq_v1"
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "hello"
+      }
+    },
+    {
+      "id": "valid-request-sync-request-fence",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "内部源会话重试凭据与业务 data 分离；序号覆盖最小值及最大安全整数。",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request"
+      }
+    },
+    {
+      "id": "valid-request-async-request-fence",
+      "kind": "boundary",
+      "direction": "sdk_to_im",
+      "desc": "内部源会话重试凭据与业务 data 分离；序号覆盖最小值及最大安全整数。",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-002",
+        "targetUserId": "human-001",
+        "mode": "async",
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": null,
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 9007199254740991
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request"
+      }
+    },
+    {
+      "id": "valid-delivery-sync-request-fence",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "desc": "内部源会话重试凭据与业务 data 分离；序号覆盖最小值及最大安全整数。",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-001",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "4fb0a1c2-1111-4444-8888-9a1b2c3d4e5f",
+        "acceptedAt": 1790000000000,
+        "deadlineAt": 1790000030000,
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 1
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "delivery"
+      }
+    },
+    {
+      "id": "valid-delivery-async-request-fence",
+      "kind": "boundary",
+      "direction": "im_to_sdk",
+      "desc": "内部源会话重试凭据与业务 data 分离；序号覆盖最小值及最大安全整数。",
+      "frame": {
+        "version": 1,
+        "type": "delivery",
+        "requestId": "req-002",
+        "senderUserId": "human-001",
+        "targetUserId": "agi-xxx",
+        "groupId": "rlg_example",
+        "deliveryId": "d-1",
+        "acceptedAt": 1790000000000,
+        "mode": "async",
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": "refresh",
+        "requestFence": {
+          "sessionId": "source-session-1",
+          "sequence": 9007199254740991
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "delivery"
+      }
+    },
+    {
+      "id": "valid-request-fence-max-session-id",
+      "kind": "normal",
+      "direction": "sdk_to_im",
+      "desc": "Synchronous request with explicit policy and history flags.",
+      "frame": {
+        "version": 1,
+        "type": "request",
+        "requestId": "req-001",
+        "targetUserId": "agi-xxx",
+        "mode": "sync",
+        "timeoutMs": 30000,
+        "timeoutPolicy": "cancel",
+        "persist": true,
+        "allowHistoryPull": true,
+        "issuedAt": 1790000000000,
+        "dedupEpoch": "epoch-001",
+        "data": {
+          "action": "getStatus"
+        },
+        "requestFence": {
+          "sessionId": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "sequence": 42
+        }
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "request"
+      }
+    }
+  ]
+}

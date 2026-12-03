@@ -1,0 +1,60 @@
+# 无发布身份的派生/消费者任务；不复制 SDK 构建流程。
+name: "Node 内网候选派生与消费者验证"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 20m
+steps:
+  - name: "检出同次运行固定提交"
+    uses: checkout@1.0.43
+  - name: "安装 Node 与 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  - name: "下载本次公共基线包"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: node-sdk-package
+      path: _output/ci-artifacts/node
+      run-id: "${{pipeline.inst.id}}"
+  - name: "锁定安装消费者类型工具"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      npm ci --include=dev --prefix packages/js-sdk
+  - name: "准入、派生与真实双模块消费"
+    shell: bash
+    envs:
+      SOURCE_SHA: "${{git.commitId}}"
+      AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
+      SOURCE_BRANCH: "${{git.branch}}"
+      TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+      CHANNEL: "${{params.channel}}"
+      EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+      VERSION: "${{params.version}}"
+      BATCH: "${{params.batch}}"
+      AONE_ADMISSION_STATUSES: >-
+        {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      python3 scripts/release/node-distribution.py prepare-anpm \
+        --commit "$SOURCE_SHA" --branch "$SOURCE_BRANCH" --run-id "${{pipeline.inst.id}}" \
+        --trigger "$TRIGGER_MODE" --channel "$CHANNEL" --expected-source-sha "$EXPECTED_SOURCE_SHA" \
+        --version "$VERSION" --batch "$BATCH"
+  - name: "归档候选包、无脚本目录与派生审计"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: node-anpm-candidate
+      path: _output/node-anpm-candidate/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "始终归档脱敏准备审计"
+    uses: upload-artifact@1.1.4
+    when: ${{always()}}
+    inputs:
+      name: node-anpm-preparation-audit
+      path: .ci-results/node-publish/**
+      retention-days: 365
+      if-no-files-found: error

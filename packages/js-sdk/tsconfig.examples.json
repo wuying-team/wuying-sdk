@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "noEmit": true },
+  "include": ["examples/conversation-workflow.mts"],
+  "exclude": ["node_modules"]
+}

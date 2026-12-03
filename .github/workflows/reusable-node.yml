@@ -1,0 +1,67 @@
+name: Reusable Node SDK checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Node ${{ matrix.node }} compatibility
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['18', '22', '24']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: packages/js-sdk/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --include=dev --prefix packages/js-sdk
+      - name: Typecheck and test
+        run: |
+          npm run typecheck --prefix packages/js-sdk
+          npm test --prefix packages/js-sdk
+
+  build:
+    name: Build and artifact smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: packages/js-sdk/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --include=dev --prefix packages/js-sdk
+      - name: Check generated source
+        working-directory: packages/js-sdk
+        run: |
+          npm run generate:sdk-source
+          git diff --exit-code -- src/internal/integrate/websdk/sdk-source.generated.ts
+      - name: 标记本次 Node 构建
+        run: bash scripts/ci/package-artifacts.sh begin node --platform github --run-id "$GITHUB_RUN_ID"
+      - name: Build, examples and smoke tests
+        working-directory: packages/js-sdk
+        run: |
+          npm run build
+          npm run typecheck:examples
+          npm run test:workflow
+          npm run test:smoke
+      - name: 收集 npm 包并验证独立消费者
+        run: bash scripts/ci/package-artifacts.sh collect node --platform github --run-id "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-sdk-package
+          path: |
+            packages/js-sdk/dist/**
+            packages/js-sdk/dist-browser/**
+            _output/ci-artifacts/node/**
+          retention-days: 7
+          if-no-files-found: error

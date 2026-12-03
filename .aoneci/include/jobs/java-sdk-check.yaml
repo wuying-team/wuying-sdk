@@ -1,0 +1,106 @@
+# 每个矩阵格均安装双 JDK；编译使用 JDK 11，运行时分别验证 8/11。
+name: "Java SDK 构建与测试"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 45m
+matrix:
+  params:
+    - name: runtime
+      value: ["8", "11"]
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化分格日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p ".ci-results/java-sdk-check-${{matrix.runtime}}"
+      git rev-parse HEAD > ".ci-results/java-sdk-check-${{matrix.runtime}}/revision.txt"
+  - name: "安装 JDK 8"
+    uses: setup-env@2.0.8
+    inputs:
+      java-version: "8"
+  - name: "保存 JDK 8 路径"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      test -x "$JAVA_HOME/bin/java"
+      test -x "$JAVA_HOME/bin/javac"
+      echo "WY_JDK8_HOME=$JAVA_HOME" >> "$AONE_CI_ENV"
+  - name: "安装 JDK 11、Python 与 Maven 缓存"
+    uses: setup-env@2.0.8
+    inputs:
+      java-version: "11"
+      python-version: "3.11"
+      maven-version: "3.9"
+      maven-cache: true
+  - name: "保存 JDK 11 路径"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      test -x "$JAVA_HOME/bin/java"
+      test -x "$JAVA_HOME/bin/javac"
+      echo "WY_JDK11_HOME=$JAVA_HOME" >> "$AONE_CI_ENV"
+  - name: "校验双 JDK 与 Python"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      {
+        test "$WY_JDK8_HOME" != "$WY_JDK11_HOME"
+        "$WY_JDK8_HOME/bin/java" -version 2>&1 | grep 'version "1\.8\.'
+        "$WY_JDK8_HOME/bin/javac" -version 2>&1 | grep '^javac 1\.8\.'
+        "$WY_JDK11_HOME/bin/java" -version 2>&1 | grep 'version "11\.'
+        "$WY_JDK11_HOME/bin/javac" -version 2>&1 | grep '^javac 11\.'
+        python3 -c 'import sys; assert sys.version_info[:2] == (3, 11), sys.version; print(sys.version)'
+      } 2>&1 | tee ".ci-results/java-sdk-check-${{matrix.runtime}}/toolchains.log"
+  - name: "编译、单元测试、模拟集成测试、打包与双 JVM 冒烟"
+    shell: bash
+    envs:
+      JAVA_SDK_RUNTIME: "${{matrix.runtime}}"
+      JAVA_SDK_OS: linux
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      export JAVA_HOME="$WY_JDK11_HOME"
+      export PATH="$JAVA_HOME/bin:$PATH"
+      bash scripts/ci/package-artifacts.sh begin java --runtime "${{matrix.runtime}}" --platform aone --run-id "${{pipeline.inst.id}}"
+      python3 packages/java-sdk/scripts/ci-verify.py \
+        2>&1 | tee ".ci-results/java-sdk-check-${{matrix.runtime}}/verify.log"
+  - name: "确认单元与集成报告实际生成"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/java-sdk"
+      for report_dir in target/surefire-reports target/failsafe-reports; do
+        reports=("$report_dir"/TEST-*.xml)
+        test -s "${reports[0]}"
+      done
+  - name: "收集 JAR、POM 并验证独立 Maven 消费者"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/package-artifacts.sh collect java --runtime "${{matrix.runtime}}" --platform aone --run-id "${{pipeline.inst.id}}"
+  # 三类 JAR 与 POM 放入可消费的 tar.gz，保留原生归档名称。
+  - name: "上传 Java JAR"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: "java-sdk-jar-runtime-${{matrix.runtime}}"
+      path: _output/ci-artifacts/java-runtime-${{matrix.runtime}}/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "上传 Java 分格日志与测试报告"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: "java-sdk-check-runtime-${{matrix.runtime}}"
+      path: |
+        .ci-results/java-sdk-check-${{matrix.runtime}}/**
+        packages/java-sdk/target/surefire-reports/**
+        packages/java-sdk/target/failsafe-reports/**
+      retention-days: 7
+      if-no-files-found: error

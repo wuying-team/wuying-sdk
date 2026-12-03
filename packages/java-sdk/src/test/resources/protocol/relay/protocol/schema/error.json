@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "error.json",
+  "title": "error",
+  "description": "Server error frame. frameId is used when correlating a failed control call (including a failed hello); requestId is used when the failure belongs to a decoded business request. When neither can be determined (undecodable frame) the frame carries neither and must not fabricate an id. data stays null for transport errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "error", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "error" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "groupId": { "type": ["string", "null"], "maxLength": 128 },
+    "error": { "$ref": "common.json#/$defs/ErrorObject" },
+    "data": { "type": ["null", "object", "array", "string", "number", "boolean"] }
+  }
+}

@@ -1,0 +1,28 @@
+name: Reusable iOS host checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Swift host and source contracts
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version: 1.24.3
+          cache-dependency-path: |
+            packages/go-sdk/go.sum
+            packages/go-sdk/tools/mobile/go.sum
+      - name: Install fixed mobile tools
+        run: bash packages/go-sdk/scripts/mobile.sh setup
+      - name: Run generated-header host contracts
+        run: bash packages/ios-sdk/scripts/test-host.sh
+      - name: Run source-only Swift package tests
+        env:
+          WUYING_SOURCE_ONLY: '1'
+        run: swift test --package-path packages/ios-sdk

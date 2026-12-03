@@ -1,0 +1,35 @@
+# Job 属性片段；只检查本地文档与确定性合集，不安装额外依赖或访问真实业务服务。
+name: "文档链接与 LLM 合集检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 10m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装 Node"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  - name: "文档脚本测试、链接与生成文件一致性"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/docs-check
+      git rev-parse HEAD > .ci-results/docs-check/revision.txt
+      {
+        node --version
+        node --test scripts/docs.test.mjs
+        node scripts/check-docs.mjs
+        node scripts/build-llms-txt.mjs --check
+        make check-ci
+      } 2>&1 | tee .ci-results/docs-check/check.log
+  - name: "上传文档检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: docs-check-logs
+      path: .ci-results/docs-check/**
+      retention-days: 7
+      if-no-files-found: error

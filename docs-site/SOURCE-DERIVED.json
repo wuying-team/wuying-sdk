@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "originalSource": {
+    "repository": "https://github.com/wuying-team/wuying-sdk",
+    "commit": "b28c47a1cd1e3d3b900f3a516fe7accba7cf9bcf",
+    "tree": "60557ed17b52282ffbc649d575774cb1ee444b56",
+    "manifest": "SOURCE.json",
+    "manifestSha256": "2e8f46bdfac25a34044025c563aabee00c7f95f73a5f377f1610f7df14bec72b"
+  },
+  "transformations": [
+    "首发包名、当前安装示例与公开仓下载路径适配",
+    "同步语言示例分类摘要，不升级原始 API 归档身份"
+  ],
+  "changedFiles": {
+    "docs/domain-model/language-bindings.mdx": {
+      "sourceSha256": "badb694fb7a6a103f98c66500e389811003bcc26eba0710fd82fb725ba0a47db",
+      "currentSha256": "9313dd7b7fd171504e613e770821a1c63ac1c6f6075fcc82f39dc0c7e1265b52"
+    },
+    "docs/downloads/examples/js/conversation-workflow.mts.txt": {
+      "sourceSha256": "f6688cc3626342282fd267583bc37e0cde92fbeb28cdbe972c3273aacc5c8d8e",
+      "currentSha256": "f4c829f3f36e55b8e81a53de99fef2139fbaa313fd94bc28027588ef42ce4ac7"
+    },
+    "docs/downloads/examples/js/package.json.txt": {
+      "sourceSha256": "d6b0be88aadccb1379ccdf47a41e88a5c0ff15b0a07a138a28e583ef59a2f40a",
+      "currentSha256": "fcc5de5b0559b6b67f98454ed54d5f1ed333c5d46ecf3ff0d6524493cc94ed21"
+    },
+    "docs/downloads/examples/js/read-only.mjs.txt": {
+      "sourceSha256": "94acabb21472694ab770d6b319c550904095b48c1d3ba91464e8d4b4c6f37438",
+      "currentSha256": "3305c0dbf6ec1f67979a72d66b216ce0d61d8197b26bd7a18875e0e941a28c3f"
+    },
+    "docs/downloads/examples/js/workflow.mjs.txt": {
+      "sourceSha256": "7f336ad3f7308cb9655ae4a71118643b0e42f692f54354fcfffcf211026117b7",
+      "currentSha256": "14b5ce89dd4b5626484c16f63a3fd3a9be5896ceaf02f409de36dc72351d6cf8"
+    },
+    "docs/examples/index.mdx": {
+      "sourceSha256": "643798beea9c2e329a3de3b633fffee052961ab0f97428d3e298f04834f777e6",
+      "currentSha256": "938d4a9cf3de7658ad79575f781e5b421fc6acaaf4ab34055f1c2296626473e9"
+    },
+    "docs/getting-started/desktop-to-agent.mdx": {
+      "sourceSha256": "1b61e13d9883e158c4b645b847ebd733593b0913525bf9e95804b6fe69c41d33",
+      "currentSha256": "955eea209949ab582c266e720179a88c5b349513515cc1a7800d45e0b69cb95f"
+    },
+    "docs/getting-started/initialize-client.mdx": {
+      "sourceSha256": "2d1efcfe9ec806292b30c368d2964692c985706e2fc698e8e0dec6ad8cbd10dd",
+      "currentSha256": "ce8c3260ad6e32e83ba63dafedf1cd21670cf34fd5e1cd34676a4597df44ab51"
+    },
+    "docs/guides/cli-skills.mdx": {
+      "sourceSha256": "6e396c9fdbe8712ed9caa6fa6d4ff7894e1a85ccd5e25f78ef24b87e05316edb",
+      "currentSha256": "9cb32560799aa515c443b16bbf3dcb0ee659eb033ae01e0419e3fbdf87ecc5bf"
+    },
+    "docs/reference/cli/commands.mdx": {
+      "sourceSha256": "cf2b82e3090ab8007ad305cbec4131f32113652a924203e3799a4567451cc5b1",
+      "currentSha256": "58f33689f210eb5ba2cd180183fd966ed1aef6b77012aeded499ea297f42102e"
+    },
+    "docs/reference/js/api.mdx": {
+      "sourceSha256": "2403d23aef3ca8c61d53eb78a277115f64b00d4ffd6b4b5c4dddf3ae4a59acb6",
+      "currentSha256": "98108050ac79f2ae4c1c3cb73d451d32aa8ff778efd70f3a9fd905ec5dfebdad"
+    },
+    "docs/reference/js/types.mdx": {
+      "sourceSha256": "c9e603907de81c8cc6bcd0622623972cf6ea8ceec1b2cce0a2771126d0449099",
+      "currentSha256": "39bc115a43ba59ecf38454f1e216eb83f7adf9fe4f19ea3ee2b8176d715a5aa8"
+    },
+    "docs/sdk-reference/cli.mdx": {
+      "sourceSha256": "c495d02553e088bbb0507e1075acc4583c636aeac1fac235ca1d2997eafcadfd",
+      "currentSha256": "d4b8dfe69fcf27c9a556ea5945cdcda37a444d5309a342bb14caf6a9d1035d63"
+    },
+    "docs/sdk-reference/go.mdx": {
+      "sourceSha256": "82b4cc4e6d971c939319f45597a8e86a863b8630bebe3ef81c85a3db66e6fc3a",
+      "currentSha256": "e25483568d4276a7c3aae3966d671952fe15c35560e94275832509d4f548c663"
+    },
+    "docs/sdk-reference/java.mdx": {
+      "sourceSha256": "ed527d434432c491bb2fedf74436c5d133260cf066ea901dee710dba6ea07ad7",
+      "currentSha256": "d6d77e13b89f1301c175f9a91959dba7ada1fc7bb4b53f438a985b7c8aa7f16c"
+    },
+    "docs/sdk-reference/js.mdx": {
+      "sourceSha256": "b60393a441f6653c00ddbf8cac62a4002f0a543808c428192e97f60f37a53c7e",
+      "currentSha256": "401b7765e5446e8cce599ec7f9e9018f61d3ebf1195f4f653d42697b8fcdfdf0"
+    },
+    "docs/snippets/authentication-model.mdx": {
+      "sourceSha256": "80393ebdbae3b1f4785ca119f16a28e1066b49b82033246493053803b4bb1d4c",
+      "currentSha256": "f0b8c8de225b92dda379c599251b9283927acd5ecb08ae49ab9055f7ed651b01"
+    },
+    "docs/snippets/client-initialization.mdx": {
+      "sourceSha256": "22e618c617e1fd14ef17e2855d79e83801aed824088cddd913a3214b9f2e68a8",
+      "currentSha256": "fcec848862222c10a7a8dccc1aeca35fc04e7406f5ac3f1fdb2568cc836e4f5a"
+    },
+    "docs/support/migration.mdx": {
+      "sourceSha256": "3e3930c80e21894f8e3eb5bd28df10c79e0a85cfa8dc54c0fbbd10adcf413e17",
+      "currentSha256": "c331438fe69559b38f4bef908268daddfebdc445208bc948dd6d332afc849e99"
+    },
+    "example-language-coverage.json": {
+      "sourceSha256": "11ee234fa4de01363eb557b96aa415e543bb5c2f47d6a04e423c8e5b0a686832",
+      "currentSha256": "c354384c25998634250bbf609f71e9c761156d2db92c59c9a4e2b8d6fe821bbd"
+    },
+    "scripts/example-language-policy.json": {
+      "sourceSha256": "ca9f6a769c24c75e7f260f9fd58e3c1cead362ab7d3f49cb49f6a8ec4944e1c8",
+      "currentSha256": "6e8c8a1cee47ad4ea7bb8bc3af698592e99e55b1768cd79aeeac6c171ebc43d7"
+    }
+  },
+  "legacyScopeExceptions": {
+    "demos/agentshell-web-demo/": "固定旧提交的 Demo，不能只替换 scope 升级其 SDK。",
+    "docs/archive/": "历史归档，不作为当前安装说明。",
+    "packages/js-sdk/docs/mindcenter-development/": "历史设计与验收记录。",
+    "docs-site/SOURCE.json": "原始文档快照的文件名和摘要记录。",
+    "docs-site/api-operation-manifest.json": "原始归档的 API 来源身份，不升级来源。"
+  },
+  "note": "原始来源摘要保持不变；仅记录当前派生文件摘要，不宣称当前 API 已全量重生成或版本已发布。"
+}

@@ -1,0 +1,3660 @@
+{
+  "baseline": "3aa81c2cec4d898d2a4d51f05787b5712f2a4205",
+  "declarationInventorySha256": "81c506bb604d55b3ca7bcc904c6fd225f25480bfcb0a3c4b94674c88060dfec7",
+  "meaning": "Source entry-point mapping only. Runtime semantics and test/real/platform evidence are separate; a DTO mapping is not an integration acceptance. Go compatibility aliases are not separate Java classes.",
+  "counts": {
+    "implemented-dto-or-interface": 146,
+    "language-binding": 144,
+    "implemented-method": 87,
+    "remote-unsupported-as-go": 5
+  },
+  "entries": [
+    {
+      "kind": "type",
+      "name": "ClientOptions",
+      "source": "client.go",
+      "line": 18,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/ClientOptions.java"
+    },
+    {
+      "kind": "type",
+      "name": "Client",
+      "source": "client.go",
+      "line": 27,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewClient",
+      "source": "client.go",
+      "line": 34,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Constructors replace NewClient."
+    },
+    {
+      "kind": "function",
+      "name": "BuildAgentManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 82,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildAgentManager"
+    },
+    {
+      "kind": "function",
+      "name": "BuildConversationManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 88,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildConversationManager"
+    },
+    {
+      "kind": "function",
+      "name": "BuildResourceManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 94,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildResourceManager"
+    },
+    {
+      "kind": "function",
+      "name": "BuildSkillManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 100,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildSkillManager"
+    },
+    {
+      "kind": "function",
+      "name": "BuildModelManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 106,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildModelManager"
+    },
+    {
+      "kind": "function",
+      "name": "Close",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 112,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#close"
+    },
+    {
+      "kind": "function",
+      "name": "BuildCloudAgentManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 126,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildCloudAgentManager"
+    },
+    {
+      "kind": "function",
+      "name": "BuildCreditManager",
+      "receiver": "*Client",
+      "source": "client.go",
+      "line": 132,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildCreditManager"
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncConfig",
+      "source": "config/config.go",
+      "line": 20,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "type",
+      "name": "UserConfig",
+      "source": "config/config.go",
+      "line": 27,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "type",
+      "name": "Config",
+      "source": "config/config.go",
+      "line": 84,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "Timeout",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 140,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "MaxRetries",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 141,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "RetryBaseDelay",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 142,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "RetryMaxDelay",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 143,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "Logger",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 144,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "ClientID",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 145,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "RelayMaxDataBytes",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 146,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "InitialSync",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 149,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "IMDataDir",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 150,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "IMPlatformID",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 151,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "IMLogLevel",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 152,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "IMLogFilePath",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 153,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "AuthCodeRefreshInterval",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 154,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "LoginTokenDefaultExpiry",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 155,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "AppStreamEndpoint",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 156,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "SkillMgmtEndpoint",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 157,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "SalesEndpoint",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 158,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "AccessKeyID",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 159,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "AccessKeySecret",
+      "receiver": "*internalConfig",
+      "source": "config/config.go",
+      "line": 160,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "MergeToInternal",
+      "source": "config/config.go",
+      "line": 164,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "type",
+      "name": "StreamingConfig",
+      "source": "config/streaming.go",
+      "line": 6,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "Streaming",
+      "receiver": "*internalConfig",
+      "source": "config/streaming.go",
+      "line": 11,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "function",
+      "name": "StreamingPolicy",
+      "source": "config/streaming.go",
+      "line": 14,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/config/SdkConfig.java",
+      "note": "Immutable builder; retry/Go logger/internalConfig plumbing is not a second Java public configuration API."
+    },
+    {
+      "kind": "type",
+      "name": "AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 9,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewAgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 11,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildAgentManager"
+    },
+    {
+      "kind": "function",
+      "name": "ListRuntimes",
+      "receiver": "*AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 12,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#listRuntimes"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeRuntimes",
+      "receiver": "*AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 15,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#subscribeRuntimes"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgents",
+      "receiver": "*AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 18,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#listAgents"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeAgents",
+      "receiver": "*AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 21,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#subscribeAgents"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentModels",
+      "receiver": "*AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 24,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#listAgentModels"
+    },
+    {
+      "kind": "function",
+      "name": "Unsubscribe",
+      "receiver": "*subscription",
+      "source": "manager/business_common.go",
+      "line": 40,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Subscription.java#unsubscribe"
+    },
+    {
+      "kind": "type",
+      "name": "CallOption",
+      "source": "manager/call_options.go",
+      "line": 6,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Go callbacks/options use Java interfaces/builders; string enums remain wire strings and Int64 remains a decimal string."
+    },
+    {
+      "kind": "function",
+      "name": "WithAsync",
+      "source": "manager/call_options.go",
+      "line": 25,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "CompletionStage replaces sync/async CallOption overloads."
+    },
+    {
+      "kind": "function",
+      "name": "CallOptionsFrom",
+      "source": "manager/call_options.go",
+      "line": 33,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "CompletionStage replaces sync/async CallOption overloads."
+    },
+    {
+      "kind": "type",
+      "name": "CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 14,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewCloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 16,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildCloudAgentManager"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditPackageAgents",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 40,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#describeCreditPackageAgents"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditUsageInfo",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 83,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#describeCreditUsageInfo"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateAgentInstance",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 130,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#updateAgentInstance"
+    },
+    {
+      "kind": "function",
+      "name": "ApproveFotaUpdate",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 204,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#approveFotaUpdate"
+    },
+    {
+      "kind": "function",
+      "name": "GenerateSceneUrl",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 251,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#generateSceneUrl"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentInstances",
+      "receiver": "*CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 364,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java#listAgentInstances"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeWyDrives",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 13,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#describeWyDrives"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeWyDriveFiles",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 28,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#describeWyDriveFiles"
+    },
+    {
+      "kind": "function",
+      "name": "GetDownloadURL",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 49,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#getDownloadURL"
+    },
+    {
+      "kind": "function",
+      "name": "DeleteWyDriveFile",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 59,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#deleteWyDriveFile"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentKnowledgeSpaces",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 66,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#listAgentKnowledgeSpaces"
+    },
+    {
+      "kind": "function",
+      "name": "ListKnowledgeFiles",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 76,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#listKnowledgeFiles"
+    },
+    {
+      "kind": "function",
+      "name": "DownloadKnowledgeFiles",
+      "receiver": "*AgentManager",
+      "source": "manager/cloud_resources.go",
+      "line": 89,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java#downloadKnowledgeFiles"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 13,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 15,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildConversationManager"
+    },
+    {
+      "kind": "function",
+      "name": "CreateConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 30,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#createConversation"
+    },
+    {
+      "kind": "function",
+      "name": "ListConversations",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 134,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listConversations"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 185,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#getConversation"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversationConfig",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 200,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#getConversationConfig"
+    },
+    {
+      "kind": "function",
+      "name": "RenameConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 214,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#renameConversation"
+    },
+    {
+      "kind": "function",
+      "name": "ArchiveConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 228,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#archiveConversation"
+    },
+    {
+      "kind": "function",
+      "name": "UnarchiveConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 231,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#unarchiveConversation"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateConversationConfig",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 234,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#updateConversationConfig"
+    },
+    {
+      "kind": "function",
+      "name": "SetConversationConfigOption",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 251,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#setConversationConfigOption"
+    },
+    {
+      "kind": "function",
+      "name": "ListMembers",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 263,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listMembers"
+    },
+    {
+      "kind": "function",
+      "name": "AddMember",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 320,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#addMember"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateMember",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 323,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#updateMember"
+    },
+    {
+      "kind": "function",
+      "name": "RemoveMember",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 326,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#removeMember"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessage",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 329,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#sendMessage"
+    },
+    {
+      "kind": "function",
+      "name": "ListMessages",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 368,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listMessages"
+    },
+    {
+      "kind": "function",
+      "name": "GetMessageDetail",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 386,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#getMessageDetail"
+    },
+    {
+      "kind": "function",
+      "name": "GetTurn",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 406,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#getTurn"
+    },
+    {
+      "kind": "function",
+      "name": "CancelTurn",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 421,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#cancelTurn"
+    },
+    {
+      "kind": "function",
+      "name": "ListExecutionActivity",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 436,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listExecutionActivity"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversations",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 8,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeConversations"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversationConfig",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 11,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeConversationConfig"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeMembers",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 14,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeMembers"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeMessages",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 17,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeMessages"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeExecutionActivity",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 20,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeExecutionActivity"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeTurn",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 25,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeTurn"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeInteractions",
+      "receiver": "*ConversationManager",
+      "source": "manager/conversation_observe.go",
+      "line": 28,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeInteractions"
+    },
+    {
+      "kind": "type",
+      "name": "CreditManager",
+      "source": "manager/credit_manager.go",
+      "line": 9,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CreditManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewCreditManager",
+      "source": "manager/credit_manager.go",
+      "line": 11,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildCreditManager"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditPackageAgents",
+      "receiver": "*CreditManager",
+      "source": "manager/credit_manager.go",
+      "line": 14,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CreditManager.java#describeCreditPackageAgents"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditUsageInfo",
+      "receiver": "*CreditManager",
+      "source": "manager/credit_manager.go",
+      "line": 17,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/CreditManager.java#describeCreditUsageInfo"
+    },
+    {
+      "kind": "function",
+      "name": "ListGroupSyncStates",
+      "receiver": "*ConversationManager",
+      "source": "manager/group_sync.go",
+      "line": 15,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listGroupSyncStates"
+    },
+    {
+      "kind": "function",
+      "name": "SyncConversation",
+      "receiver": "*ConversationManager",
+      "source": "manager/group_sync.go",
+      "line": 27,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#syncConversation"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeGroupSyncStates",
+      "receiver": "*ConversationManager",
+      "source": "manager/group_sync.go",
+      "line": 39,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#subscribeGroupSyncStates"
+    },
+    {
+      "kind": "function",
+      "name": "ListInteractions",
+      "receiver": "*ConversationManager",
+      "source": "manager/interactions.go",
+      "line": 8,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#listInteractions"
+    },
+    {
+      "kind": "function",
+      "name": "RespondPermission",
+      "receiver": "*ConversationManager",
+      "source": "manager/interactions.go",
+      "line": 14,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#respondPermission"
+    },
+    {
+      "kind": "function",
+      "name": "RespondQuestion",
+      "receiver": "*ConversationManager",
+      "source": "manager/interactions.go",
+      "line": 20,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#respondQuestion"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessageStream",
+      "receiver": "*ConversationManager",
+      "source": "manager/message_stream.go",
+      "line": 26,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#sendMessageStream"
+    },
+    {
+      "kind": "function",
+      "name": "Accepted",
+      "receiver": "*messageStream",
+      "source": "manager/message_stream.go",
+      "line": 131,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/BusinessMessageStream.java#accepted"
+    },
+    {
+      "kind": "function",
+      "name": "Next",
+      "receiver": "*messageStream",
+      "source": "manager/message_stream.go",
+      "line": 144,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/BusinessMessageStream.java#next"
+    },
+    {
+      "kind": "function",
+      "name": "Result",
+      "receiver": "*messageStream",
+      "source": "manager/message_stream.go",
+      "line": 163,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/BusinessMessageStream.java#result"
+    },
+    {
+      "kind": "function",
+      "name": "Cancel",
+      "receiver": "*messageStream",
+      "source": "manager/message_stream.go",
+      "line": 176,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/BusinessMessageStream.java#cancel"
+    },
+    {
+      "kind": "function",
+      "name": "Close",
+      "receiver": "*messageStream",
+      "source": "manager/message_stream.go",
+      "line": 183,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/BusinessMessageStream.java#close"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessageAndWait",
+      "receiver": "*ConversationManager",
+      "source": "manager/message_stream.go",
+      "line": 184,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java#sendMessageAndWait"
+    },
+    {
+      "kind": "type",
+      "name": "ModelManager",
+      "source": "manager/model_manager.go",
+      "line": 13,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ModelManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "GetAgentInstanceModelConfig",
+      "receiver": "*ModelManager",
+      "source": "manager/model_manager.go",
+      "line": 28,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ModelManager.java#getAgentInstanceModelConfig"
+    },
+    {
+      "kind": "function",
+      "name": "SetChannelGroupModel",
+      "receiver": "*ModelManager",
+      "source": "manager/model_manager.go",
+      "line": 83,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ModelManager.java#setChannelGroupModel"
+    },
+    {
+      "kind": "function",
+      "name": "NewModelManager",
+      "source": "manager/model_manager.go",
+      "line": 130,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildModelManager"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 9,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "NewResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 11,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildResourceManager"
+    },
+    {
+      "kind": "function",
+      "name": "ListResources",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 12,
+      "status": "remote-unsupported-as-go",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#listResources"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeResources",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 21,
+      "status": "remote-unsupported-as-go",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#subscribeResources"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversationResources",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 24,
+      "status": "remote-unsupported-as-go",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#getConversationResources"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversationResources",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 33,
+      "status": "remote-unsupported-as-go",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#subscribeConversationResources"
+    },
+    {
+      "kind": "function",
+      "name": "SetConversationResources",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 38,
+      "status": "remote-unsupported-as-go",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#setConversationResources"
+    },
+    {
+      "kind": "function",
+      "name": "StageAttachment",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 47,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#stageAttachment"
+    },
+    {
+      "kind": "function",
+      "name": "DiscardAttachment",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 53,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#discardAttachment"
+    },
+    {
+      "kind": "function",
+      "name": "GetAttachmentAccess",
+      "receiver": "*ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 59,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java#getAttachmentAccess"
+    },
+    {
+      "kind": "type",
+      "name": "SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 13,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+    },
+    {
+      "kind": "function",
+      "name": "ListCategories",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 28,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#listCategories"
+    },
+    {
+      "kind": "function",
+      "name": "ListInstalledSkills",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 89,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#listInstalledSkills"
+    },
+    {
+      "kind": "function",
+      "name": "SetSkillEnabled",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 132,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#setSkillEnabled"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentAuthedSkills",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 175,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#listAgentAuthedSkills"
+    },
+    {
+      "kind": "function",
+      "name": "EntInstallSkills",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 212,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#entInstallSkills"
+    },
+    {
+      "kind": "function",
+      "name": "EntUninstallSkills",
+      "receiver": "*SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 250,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java#entUninstallSkills"
+    },
+    {
+      "kind": "function",
+      "name": "NewSkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 288,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#buildSkillManager"
+    },
+    {
+      "kind": "type",
+      "name": "GetAgentListRequest",
+      "source": "manager/types.go",
+      "line": 9,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GetAgentListRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "GetAgentStatusRequest",
+      "source": "manager/types.go",
+      "line": 19,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GetAgentStatusRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListCategoriesRequest",
+      "source": "manager/types.go",
+      "line": 25,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListCategoriesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListSkillsRequest",
+      "source": "manager/types.go",
+      "line": 29,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListSkillsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListInstalledSkillsRequest",
+      "source": "manager/types.go",
+      "line": 39,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListInstalledSkillsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "SetSkillEnabledRequest",
+      "source": "manager/types.go",
+      "line": 46,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SetSkillEnabledRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentAuthedSkillsRequest",
+      "source": "manager/types.go",
+      "line": 54,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListAgentAuthedSkillsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "EntInstallSkillsRequest",
+      "source": "manager/types.go",
+      "line": 61,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EntInstallSkillsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "EntUninstallSkillsRequest",
+      "source": "manager/types.go",
+      "line": 67,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EntUninstallSkillsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditPackageAgentsRequest",
+      "source": "manager/types.go",
+      "line": 74,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeCreditPackageAgentsRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditUsageInfoRequest",
+      "source": "manager/types.go",
+      "line": 80,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeCreditUsageInfoRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "GetModelConfigRequest",
+      "source": "manager/types.go",
+      "line": 89,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GetModelConfigRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelRequest",
+      "source": "manager/types.go",
+      "line": 97,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SetChannelGroupModelRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "UpdateAgentInstanceRequest",
+      "source": "manager/types.go",
+      "line": 107,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/UpdateAgentInstanceRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ApproveFotaUpdateRequest",
+      "source": "manager/types.go",
+      "line": 129,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ApproveFotaUpdateRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "GenerateSceneUrlRequest",
+      "source": "manager/types.go",
+      "line": 143,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GenerateSceneUrlRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "GenerateSceneUrlResponse",
+      "source": "manager/types.go",
+      "line": 159,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GenerateSceneUrlResponse.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentList",
+      "source": "manager/types.go",
+      "line": 167,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AgentList.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentStatus",
+      "source": "model/agent.go",
+      "line": 8,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Go callbacks/options use Java interfaces/builders; string enums remain wire strings and Int64 remains a decimal string."
+    },
+    {
+      "kind": "type",
+      "name": "AgentPlatform",
+      "source": "model/agent.go",
+      "line": 16,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Go callbacks/options use Java interfaces/builders; string enums remain wire strings and Int64 remains a decimal string."
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeResourceInfo",
+      "source": "model/agent.go",
+      "line": 26,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/RuntimeResourceInfo.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentFotaUpdate",
+      "source": "model/agent.go",
+      "line": 35,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AgentFotaUpdate.java"
+    },
+    {
+      "kind": "type",
+      "name": "Agent",
+      "source": "model/agent.go",
+      "line": 43,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Agent.java"
+    },
+    {
+      "kind": "type",
+      "name": "Int64",
+      "source": "model/business.go",
+      "line": 6,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Go callbacks/options use Java interfaces/builders; string enums remain wire strings and Int64 remains a decimal string."
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeRef",
+      "source": "model/business.go",
+      "line": 7,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/RuntimeRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentRef",
+      "source": "model/business.go",
+      "line": 10,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AgentRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationRef",
+      "source": "model/business.go",
+      "line": 14,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConversationRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "Capability",
+      "source": "model/business.go",
+      "line": 18,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Capability.java"
+    },
+    {
+      "kind": "type",
+      "name": "Projection",
+      "source": "model/business.go",
+      "line": 22,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Projection.java"
+    },
+    {
+      "kind": "type",
+      "name": "Snapshot",
+      "source": "model/business.go",
+      "line": 31,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Snapshot.java"
+    },
+    {
+      "kind": "type",
+      "name": "Page",
+      "source": "model/business.go",
+      "line": 35,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Page.java"
+    },
+    {
+      "kind": "type",
+      "name": "SubscriptionListener",
+      "source": "model/business.go",
+      "line": 39,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SubscriptionListener.java"
+    },
+    {
+      "kind": "type",
+      "name": "Subscription",
+      "source": "model/business.go",
+      "line": 45,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Subscription.java"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeCapabilities",
+      "source": "model/business.go",
+      "line": 46,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/RuntimeCapabilities.java"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeSummary",
+      "source": "model/business.go",
+      "line": 51,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/RuntimeSummary.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentCapabilities",
+      "source": "model/business.go",
+      "line": 57,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AgentCapabilities.java"
+    },
+    {
+      "kind": "type",
+      "name": "Agent",
+      "source": "model/business.go",
+      "line": 63,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Agent.java"
+    },
+    {
+      "kind": "type",
+      "name": "Model",
+      "source": "model/business.go",
+      "line": 73,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Model.java"
+    },
+    {
+      "kind": "type",
+      "name": "Actor",
+      "source": "model/business.go",
+      "line": 79,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Actor.java"
+    },
+    {
+      "kind": "type",
+      "name": "Sender",
+      "source": "model/business.go",
+      "line": 85,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Sender.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationSettings",
+      "source": "model/business.go",
+      "line": 90,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConversationSettings.java"
+    },
+    {
+      "kind": "type",
+      "name": "EffectiveConfig",
+      "source": "model/business.go",
+      "line": 94,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EffectiveConfig.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreateMember",
+      "source": "model/business.go",
+      "line": 101,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreateMember.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreateRequest",
+      "source": "model/business.go",
+      "line": 105,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreateRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationCapabilities",
+      "source": "model/business.go",
+      "line": 114,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConversationCapabilities.java"
+    },
+    {
+      "kind": "type",
+      "name": "Conversation",
+      "source": "model/business.go",
+      "line": 120,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Conversation.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationQuery",
+      "source": "model/business.go",
+      "line": 133,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConversationQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "Member",
+      "source": "model/business.go",
+      "line": 141,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Member.java"
+    },
+    {
+      "kind": "type",
+      "name": "Block",
+      "source": "model/business.go",
+      "line": 151,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Block.java"
+    },
+    {
+      "kind": "type",
+      "name": "Message",
+      "source": "model/business.go",
+      "line": 163,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Message.java"
+    },
+    {
+      "kind": "type",
+      "name": "ExecutionActivity",
+      "source": "model/business.go",
+      "line": 175,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ExecutionActivity.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageQuery",
+      "source": "model/business.go",
+      "line": 188,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "Item",
+      "source": "model/business.go",
+      "line": 193,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Item.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageDetail",
+      "source": "model/business.go",
+      "line": 203,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageDetail.java"
+    },
+    {
+      "kind": "type",
+      "name": "SendRequest",
+      "source": "model/business.go",
+      "line": 209,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SendRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageAccepted",
+      "source": "model/business.go",
+      "line": 215,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageAccepted.java"
+    },
+    {
+      "kind": "type",
+      "name": "Turn",
+      "source": "model/business.go",
+      "line": 221,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Turn.java"
+    },
+    {
+      "kind": "type",
+      "name": "StreamChunk",
+      "source": "model/business.go",
+      "line": 229,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StreamChunk.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageCompletion",
+      "source": "model/business.go",
+      "line": 240,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageCompletion.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageStream",
+      "source": "model/business.go",
+      "line": 246,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageStream.java"
+    },
+    {
+      "kind": "type",
+      "name": "StateResult",
+      "source": "model/business.go",
+      "line": 253,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StateResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "MemberResult",
+      "source": "model/business.go",
+      "line": 256,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MemberResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "MemberQuery",
+      "source": "model/business.go",
+      "line": 260,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MemberQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "MemberRequest",
+      "source": "model/business.go",
+      "line": 264,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MemberRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConfigRequest",
+      "source": "model/business.go",
+      "line": 272,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConfigRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ConfigOptionRequest",
+      "source": "model/business.go",
+      "line": 277,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ConfigOptionRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "RenameRequest",
+      "source": "model/business.go",
+      "line": 282,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/RenameRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "TurnRef",
+      "source": "model/business.go",
+      "line": 286,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/TurnRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "MessageDetailQuery",
+      "source": "model/business.go",
+      "line": 290,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/MessageDetailQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "Interaction",
+      "source": "model/business.go",
+      "line": 296,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Interaction.java"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionOption",
+      "source": "model/business.go",
+      "line": 314,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/InteractionOption.java"
+    },
+    {
+      "kind": "type",
+      "name": "Question",
+      "source": "model/business.go",
+      "line": 319,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Question.java"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionQuery",
+      "source": "model/business.go",
+      "line": 327,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/InteractionQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "PermissionRequest",
+      "source": "model/business.go",
+      "line": 331,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/PermissionRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "QuestionAnswer",
+      "source": "model/business.go",
+      "line": 337,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/QuestionAnswer.java"
+    },
+    {
+      "kind": "type",
+      "name": "QuestionRequest",
+      "source": "model/business.go",
+      "line": 342,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/QuestionRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionResponse",
+      "source": "model/business.go",
+      "line": 351,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/InteractionResponse.java"
+    },
+    {
+      "kind": "type",
+      "name": "Resource",
+      "source": "model/business.go",
+      "line": 360,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Resource.java"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceQuery",
+      "source": "model/business.go",
+      "line": 372,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ResourceQuery.java"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceSelection",
+      "source": "model/business.go",
+      "line": 376,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ResourceSelection.java"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceRequest",
+      "source": "model/business.go",
+      "line": 382,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ResourceRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "StagedAttachment",
+      "source": "model/business.go",
+      "line": 387,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StagedAttachment.java"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentRef",
+      "source": "model/business.go",
+      "line": 394,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AttachmentRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentAccessRequest",
+      "source": "model/business.go",
+      "line": 398,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AttachmentAccessRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentAccess",
+      "source": "model/business.go",
+      "line": 402,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AttachmentAccess.java"
+    },
+    {
+      "kind": "type",
+      "name": "StageAttachmentRequest",
+      "source": "model/business.go",
+      "line": 407,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StageAttachmentRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "BusinessError",
+      "source": "model/business_error.go",
+      "line": 5,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*BusinessError",
+      "source": "model/business_error.go",
+      "line": 12,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "NewBusinessError",
+      "source": "model/business_error.go",
+      "line": 15,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "WyDrive",
+      "source": "model/cloud_resources.go",
+      "line": 3,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/WyDrive.java"
+    },
+    {
+      "kind": "type",
+      "name": "WyDriveFile",
+      "source": "model/cloud_resources.go",
+      "line": 17,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/WyDriveFile.java"
+    },
+    {
+      "kind": "type",
+      "name": "FileTag",
+      "source": "model/cloud_resources.go",
+      "line": 34,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/FileTag.java"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadUrlInfo",
+      "source": "model/cloud_resources.go",
+      "line": 40,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DownloadUrlInfo.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDrivesRequest",
+      "source": "model/cloud_resources.go",
+      "line": 46,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeWyDrivesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDriveFilesRequest",
+      "source": "model/cloud_resources.go",
+      "line": 50,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeWyDriveFilesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "DeleteWyDriveFileRequest",
+      "source": "model/cloud_resources.go",
+      "line": 62,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DeleteWyDriveFileRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "GetDownloadUrlRequest",
+      "source": "model/cloud_resources.go",
+      "line": 73,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GetDownloadUrlRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "KnowledgeSpace",
+      "source": "model/cloud_resources.go",
+      "line": 81,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/KnowledgeSpace.java"
+    },
+    {
+      "kind": "type",
+      "name": "KnowledgeFile",
+      "source": "model/cloud_resources.go",
+      "line": 87,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/KnowledgeFile.java"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadFileRef",
+      "source": "model/cloud_resources.go",
+      "line": 103,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DownloadFileRef.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentKnowledgeSpacesRequest",
+      "source": "model/cloud_resources.go",
+      "line": 108,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListAgentKnowledgeSpacesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListKnowledgeFilesRequest",
+      "source": "model/cloud_resources.go",
+      "line": 112,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListKnowledgeFilesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadKnowledgeFileResult",
+      "source": "model/cloud_resources.go",
+      "line": 119,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DownloadKnowledgeFileResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDrivesResult",
+      "source": "model/cloud_resources.go",
+      "line": 126,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeWyDrivesResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDriveFilesResult",
+      "source": "model/cloud_resources.go",
+      "line": 133,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeWyDriveFilesResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListKnowledgeFilesResult",
+      "source": "model/cloud_resources.go",
+      "line": 138,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListKnowledgeFilesResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadKnowledgeFilesRequest",
+      "source": "model/cloud_resources.go",
+      "line": 145,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DownloadKnowledgeFilesRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "AuthType",
+      "source": "model/credential.go",
+      "line": 9,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "String",
+      "receiver": "AuthType",
+      "source": "model/credential.go",
+      "line": 16,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "PermissionLevel",
+      "source": "model/credential.go",
+      "line": 26,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "Credential",
+      "source": "model/credential.go",
+      "line": 33,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "CreditPackageAgent",
+      "source": "model/credit.go",
+      "line": 4,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreditPackageAgent.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageInfo",
+      "source": "model/credit.go",
+      "line": 12,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreditUsageInfo.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageInfoItem",
+      "source": "model/credit.go",
+      "line": 17,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreditUsageInfoItem.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreditTrendItem",
+      "source": "model/credit.go",
+      "line": 23,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreditTrendItem.java"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageData",
+      "source": "model/credit.go",
+      "line": 31,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/CreditUsageData.java"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditUsageInfoRequest",
+      "source": "model/credit.go",
+      "line": 55,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DescribeCreditUsageInfoRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "ProtocolType",
+      "source": "model/desktop.go",
+      "line": 10,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java",
+      "note": "Go callbacks/options use Java interfaces/builders; string enums remain wire strings and Int64 remains a decimal string."
+    },
+    {
+      "kind": "type",
+      "name": "FotaUpdate",
+      "source": "model/desktop.go",
+      "line": 21,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/FotaUpdate.java"
+    },
+    {
+      "kind": "type",
+      "name": "Desktop",
+      "source": "model/desktop.go",
+      "line": 35,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Desktop.java"
+    },
+    {
+      "kind": "type",
+      "name": "DesktopList",
+      "source": "model/desktop.go",
+      "line": 47,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/DesktopList.java"
+    },
+    {
+      "kind": "type",
+      "name": "SDKError",
+      "source": "model/errors.go",
+      "line": 10,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*SDKError",
+      "source": "model/errors.go",
+      "line": 17,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "GetCode",
+      "receiver": "*SDKError",
+      "source": "model/errors.go",
+      "line": 25,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "NetworkError",
+      "source": "model/errors.go",
+      "line": 30,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*NetworkError",
+      "source": "model/errors.go",
+      "line": 35,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Unwrap",
+      "receiver": "*NetworkError",
+      "source": "model/errors.go",
+      "line": 39,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "TimeoutError",
+      "source": "model/errors.go",
+      "line": 42,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*TimeoutError",
+      "source": "model/errors.go",
+      "line": 47,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Unwrap",
+      "receiver": "*TimeoutError",
+      "source": "model/errors.go",
+      "line": 51,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "AuthError",
+      "source": "model/errors.go",
+      "line": 54,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*AuthError",
+      "source": "model/errors.go",
+      "line": 58,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "PermissionError",
+      "source": "model/errors.go",
+      "line": 63,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*PermissionError",
+      "source": "model/errors.go",
+      "line": 69,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "CloudBusinessError",
+      "source": "model/errors.go",
+      "line": 74,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*CloudBusinessError",
+      "source": "model/errors.go",
+      "line": 79,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "RateLimitError",
+      "source": "model/errors.go",
+      "line": 84,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*RateLimitError",
+      "source": "model/errors.go",
+      "line": 89,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "ServerError",
+      "source": "model/errors.go",
+      "line": 94,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*ServerError",
+      "source": "model/errors.go",
+      "line": 99,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "APIError",
+      "source": "model/errors.go",
+      "line": 104,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*APIError",
+      "source": "model/errors.go",
+      "line": 115,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "NewSDKError",
+      "source": "model/errors.go",
+      "line": 132,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "NewSDKErrorWithRequestID",
+      "source": "model/errors.go",
+      "line": 141,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "function",
+      "name": "WrapError",
+      "source": "model/errors.go",
+      "line": 151,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/BusinessException.java",
+      "note": "Sanitized BusinessException + CallContext/ClientOptions replace Go error/credential interfaces; no raw error cause/body."
+    },
+    {
+      "kind": "type",
+      "name": "GroupSyncState",
+      "source": "model/group_sync.go",
+      "line": 4,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GroupSyncState.java"
+    },
+    {
+      "kind": "type",
+      "name": "ModelConfig",
+      "source": "model/model_config.go",
+      "line": 4,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ModelConfig.java"
+    },
+    {
+      "kind": "type",
+      "name": "ModelProvider",
+      "source": "model/model_config.go",
+      "line": 13,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ModelProvider.java"
+    },
+    {
+      "kind": "type",
+      "name": "LlmInfo",
+      "source": "model/model_config.go",
+      "line": 22,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/LlmInfo.java"
+    },
+    {
+      "kind": "type",
+      "name": "InferenceMetadata",
+      "source": "model/model_config.go",
+      "line": 35,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/InferenceMetadata.java"
+    },
+    {
+      "kind": "type",
+      "name": "PriceRange",
+      "source": "model/model_config.go",
+      "line": 41,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/PriceRange.java"
+    },
+    {
+      "kind": "type",
+      "name": "PriceItem",
+      "source": "model/model_config.go",
+      "line": 47,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/PriceItem.java"
+    },
+    {
+      "kind": "type",
+      "name": "GetModelConfigRequest",
+      "source": "model/model_config.go",
+      "line": 54,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GetModelConfigRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelRequest",
+      "source": "model/model_config.go",
+      "line": 59,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SetChannelGroupModelRequest.java"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelResult",
+      "source": "model/model_config.go",
+      "line": 65,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SetChannelGroupModelResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "SkillInfo",
+      "source": "model/skill.go",
+      "line": 4,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SkillInfo.java"
+    },
+    {
+      "kind": "type",
+      "name": "SkillTag",
+      "source": "model/skill.go",
+      "line": 20,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SkillTag.java"
+    },
+    {
+      "kind": "type",
+      "name": "SkillItem",
+      "source": "model/skill.go",
+      "line": 27,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SkillItem.java"
+    },
+    {
+      "kind": "type",
+      "name": "InstalledSkill",
+      "source": "model/skill.go",
+      "line": 44,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/InstalledSkill.java"
+    },
+    {
+      "kind": "type",
+      "name": "SkillCategory",
+      "source": "model/skill.go",
+      "line": 73,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/SkillCategory.java"
+    },
+    {
+      "kind": "type",
+      "name": "OperationTask",
+      "source": "model/skill.go",
+      "line": 79,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/OperationTask.java"
+    },
+    {
+      "kind": "type",
+      "name": "AgentAuthedSkill",
+      "source": "model/skill.go",
+      "line": 90,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/AgentAuthedSkill.java"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentAuthedSkillsResult",
+      "source": "model/skill.go",
+      "line": 124,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/ListAgentAuthedSkillsResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "EntOperationTask",
+      "source": "model/skill.go",
+      "line": 130,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EntOperationTask.java"
+    },
+    {
+      "kind": "type",
+      "name": "EntInstallSkillsResult",
+      "source": "model/skill.go",
+      "line": 136,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EntInstallSkillsResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "EntUninstallSkillsResult",
+      "source": "model/skill.go",
+      "line": 142,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/EntUninstallSkillsResult.java"
+    },
+    {
+      "kind": "type",
+      "name": "UninstallSkillInfo",
+      "source": "model/skill.go",
+      "line": 148,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/UninstallSkillInfo.java"
+    },
+    {
+      "kind": "function",
+      "name": "OnStreamEvent",
+      "receiver": "*Client",
+      "source": "stream_events.go",
+      "line": 10,
+      "status": "implemented-method",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java#onStreamEvent"
+    },
+    {
+      "kind": "type",
+      "name": "AGMessageError",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 8,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "AppendResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 9,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "AtomicInstanceIDStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 10,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/TransportStore.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "AuditPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 11,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "AuditRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 12,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Client",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 13,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/WuyingClient.java"
+    },
+    {
+      "kind": "type",
+      "name": "Clock",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 14,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Config",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 15,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageConfig.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "ControllerProof",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 16,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "ControllerProofProvider",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 17,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "CreateVirtualGroupRequest",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 18,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Credential",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 19,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "CredentialProvider",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 20,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "DevicePresence",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 21,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Direction",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 22,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "DurableHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 23,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "DurableMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 24,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "DurableRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 25,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "ErrorCode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 26,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "GroupState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 27,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "GroupSyncState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 28,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/GroupSyncState.java"
+    },
+    {
+      "kind": "type",
+      "name": "DirectoryBaselineStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 29,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/TransportStore.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "IDSource",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 30,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "IdentityRole",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 31,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncConfig",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 34,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncProgress",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 35,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Link",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 36,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "LinkState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 37,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Member",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 38,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/Member.java"
+    },
+    {
+      "kind": "type",
+      "name": "MemberChangeResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 39,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "MemberOperationResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 40,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "MemberPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 41,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "MessageReceiveMode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 42,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "MessageStateStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 43,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/TransportStore.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "OutboundEnvelope",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 44,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "ProfileUpdate",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 45,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "PublishReceipt",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 46,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "PublishRetry",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 47,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "PublishState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 48,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Rand",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 49,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayCancelResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 50,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayConfig",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 51,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayDedupRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 52,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayDedupStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 53,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/TransportStore.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayError",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 54,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayErrorCode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 55,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayHistoryPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 56,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayHistoryQuery",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 57,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayInboundRequest",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 58,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 59,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayMessageHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 60,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayPeerKind",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 61,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayReceipt",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 62,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 63,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestOptions",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 64,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 65,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayResponse",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 66,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayRetryEnvelope",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 67,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayRetryResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 68,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelaySendOptions",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 69,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "RelayTimeoutPolicy",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 70,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamEvent",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 71,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StreamEvent.java"
+    },
+    {
+      "kind": "type",
+      "name": "StreamHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 72,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamHistoryPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 73,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamInfo",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 74,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamListPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 75,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamMeta",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 76,
+      "status": "implemented-dto-or-interface",
+      "java": "src/main/java/com/aliyun/wuying/sdk/model/StreamMeta.java"
+    },
+    {
+      "kind": "type",
+      "name": "StreamRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 77,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamSend",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 78,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "AtomicStreamOutboxStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 79,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/TransportStore.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamSendState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 80,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "StreamPacketOutcome",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 81,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "Timer",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 82,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "TransientHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 83,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "TransientMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 84,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "TransportConn",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 85,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "TransportDialer",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 86,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "VirtualGroup",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 87,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "VirtualGroupPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 88,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "type",
+      "name": "VisibleGroup",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 89,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "function",
+      "name": "New",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 201,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "function",
+      "name": "DefaultConfig",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 206,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageConfig.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "function",
+      "name": "IsVirtualGroupID",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 209,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    },
+    {
+      "kind": "function",
+      "name": "IsVirtualConversationID",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 212,
+      "status": "language-binding",
+      "java": "src/main/java/com/aliyun/wuying/sdk/transport/AgMessageClient.java",
+      "note": "One injected host client; Map results use frozen wire names and decimal cursor strings. See host method ledger."
+    }
+  ],
+  "hostClientMethods": [
+    {
+      "name": "LinkState",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#linkState",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnLinkState",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#onLinkState",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnError",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#onError",
+      "status": "mapped-method"
+    },
+    {
+      "name": "UserID",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#userId",
+      "status": "mapped-method"
+    },
+    {
+      "name": "SessionID",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#sessionId",
+      "status": "mapped-method"
+    },
+    {
+      "name": "ClientInstanceID",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#clientInstanceId",
+      "status": "mapped-method"
+    },
+    {
+      "name": "Connect",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#connect",
+      "status": "mapped-method"
+    },
+    {
+      "name": "Close",
+      "source": "internal/integrate/agentim/agmessage/client.go",
+      "java": "transport/AgMessageClient#close",
+      "status": "mapped-method"
+    },
+    {
+      "name": "GetDevicePresence",
+      "source": "internal/integrate/agentim/agmessage/device_presence.go",
+      "java": "transport/AgMessageClient#getDevicePresence",
+      "status": "mapped-method"
+    },
+    {
+      "name": "UpdateDevices",
+      "source": "internal/integrate/agentim/agmessage/device_presence.go",
+      "java": "transport/AgMessageClient#updateDevices",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnDevicePresence",
+      "source": "internal/integrate/agentim/agmessage/device_presence.go",
+      "java": "transport/AgMessageClient#onDevicePresence",
+      "status": "mapped-method"
+    },
+    {
+      "name": "GetHistory",
+      "source": "internal/integrate/agentim/agmessage/history.go",
+      "java": "transport/AgMessageClient#getHistory",
+      "status": "mapped-method"
+    },
+    {
+      "name": "SyncGroup",
+      "source": "internal/integrate/agentim/agmessage/history.go",
+      "java": "transport/AgMessageClient#syncGroup",
+      "status": "mapped-method"
+    },
+    {
+      "name": "Sync",
+      "source": "internal/integrate/agentim/agmessage/history.go",
+      "java": "transport/AgMessageClient#sync",
+      "status": "mapped-method"
+    },
+    {
+      "name": "LoadDurableMessage",
+      "source": "internal/integrate/agentim/agmessage/history.go",
+      "java": "transport/AgMessageClient#loadDurableMessage",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnDurableMessage",
+      "source": "internal/integrate/agentim/agmessage/inbound.go",
+      "java": "transport/AgMessageClient#onDurableMessage",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnTransientMessage",
+      "source": "internal/integrate/agentim/agmessage/inbound.go",
+      "java": "transport/AgMessageClient#onTransientMessage",
+      "status": "mapped-method"
+    },
+    {
+      "name": "InitialSyncProgress",
+      "source": "internal/integrate/agentim/agmessage/initial_sync.go",
+      "java": "transport/AgMessageClient#initialSyncProgress",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnInitialSyncProgress",
+      "source": "internal/integrate/agentim/agmessage/initial_sync.go",
+      "java": "transport/AgMessageClient#onInitialSyncProgress",
+      "status": "mapped-method"
+    },
+    {
+      "name": "CreateVirtualGroup",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#createVirtualGroup",
+      "status": "mapped-method"
+    },
+    {
+      "name": "GetVirtualGroup",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#getVirtualGroup",
+      "status": "mapped-method"
+    },
+    {
+      "name": "ListVirtualGroups",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#listVirtualGroups",
+      "status": "mapped-method"
+    },
+    {
+      "name": "AddVirtualGroupMembers",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#addVirtualGroupMembers",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RemoveVirtualGroupMembers",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#removeVirtualGroupMembers",
+      "status": "mapped-method"
+    },
+    {
+      "name": "ListVirtualGroupMembers",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#listVirtualGroupMembers",
+      "status": "mapped-method"
+    },
+    {
+      "name": "UpdateVirtualGroupProfile",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#updateVirtualGroupProfile",
+      "status": "mapped-method"
+    },
+    {
+      "name": "CloseVirtualGroup",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#closeVirtualGroup",
+      "status": "mapped-method"
+    },
+    {
+      "name": "AuditClosedHistory",
+      "source": "internal/integrate/agentim/agmessage/management.go",
+      "java": "transport/AgMessageClient#auditClosedHistory",
+      "status": "mapped-method"
+    },
+    {
+      "name": "GetGroupSyncState",
+      "source": "internal/integrate/agentim/agmessage/on_demand.go",
+      "java": "transport/AgMessageClient#getGroupSyncState",
+      "status": "mapped-method"
+    },
+    {
+      "name": "ListGroupSyncStates",
+      "source": "internal/integrate/agentim/agmessage/on_demand.go",
+      "java": "transport/AgMessageClient#listGroupSyncStates",
+      "status": "mapped-method"
+    },
+    {
+      "name": "SubscribeGroupSyncStates",
+      "source": "internal/integrate/agentim/agmessage/on_demand.go",
+      "java": "transport/AgMessageClient#subscribeGroupSyncStates",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RefreshGroupDirectory",
+      "source": "internal/integrate/agentim/agmessage/on_demand.go",
+      "java": "transport/AgMessageClient#refreshGroupDirectory",
+      "status": "mapped-method"
+    },
+    {
+      "name": "PublishDurable",
+      "source": "internal/integrate/agentim/agmessage/publish.go",
+      "java": "transport/AgMessageClient#publishDurable",
+      "status": "mapped-method"
+    },
+    {
+      "name": "PublishTransient",
+      "source": "internal/integrate/agentim/agmessage/publish.go",
+      "java": "transport/AgMessageClient#publishTransient",
+      "status": "mapped-method"
+    },
+    {
+      "name": "PublishStreamTransient",
+      "source": "internal/integrate/agentim/agmessage/publish.go",
+      "java": "transport/AgMessageClient#publishStreamTransient",
+      "status": "mapped-method"
+    },
+    {
+      "name": "GetPublishState",
+      "source": "internal/integrate/agentim/agmessage/publish.go",
+      "java": "transport/AgMessageClient#getPublishState",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RetryPublish",
+      "source": "internal/integrate/agentim/agmessage/publish.go",
+      "java": "transport/AgMessageClient#retryPublish",
+      "status": "mapped-method"
+    },
+    {
+      "name": "WaitRelayReady",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#waitRelayReady",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayRequest",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relayRequest",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelaySend",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relaySend",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayRetry",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relayRetry",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayCancel",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relayCancel",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayGetRequest",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relayGetRequest",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayGetHistory",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#relayGetHistory",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnRelayRequest",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#onRelayRequest",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnRelayMessage",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#onRelayMessage",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnRelayLateResponse",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#onRelayLateResponse",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnRelayError",
+      "source": "internal/integrate/agentim/agmessage/relay.go",
+      "java": "transport/AgMessageClient#onRelayError",
+      "status": "mapped-method"
+    },
+    {
+      "name": "RelayBroadcastRequest",
+      "source": "internal/integrate/agentim/agmessage/relay_broadcast.go",
+      "java": "transport/AgMessageClient#relayBroadcastRequest",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnRelayBroadcastResponse",
+      "source": "internal/integrate/agentim/agmessage/relay_broadcast.go",
+      "java": "transport/AgMessageClient#onRelayBroadcastResponse",
+      "status": "mapped-method"
+    },
+    {
+      "name": "OnStreamEvent",
+      "source": "internal/integrate/agentim/agmessage/stream.go",
+      "java": "transport/AgMessageClient#onStreamEvent",
+      "status": "mapped-method"
+    },
+    {
+      "name": "StreamList",
+      "source": "internal/integrate/agentim/agmessage/stream.go",
+      "java": "transport/AgMessageClient#streamList",
+      "status": "mapped-method"
+    },
+    {
+      "name": "StreamState",
+      "source": "internal/integrate/agentim/agmessage/stream.go",
+      "java": "transport/AgMessageClient#streamState",
+      "status": "mapped-method"
+    },
+    {
+      "name": "StreamHistory",
+      "source": "internal/integrate/agentim/agmessage/stream.go",
+      "java": "transport/AgMessageClient#streamHistory",
+      "status": "mapped-method"
+    }
+  ],
+  "historical_evidence_only": true,
+  "current_contract": "These frozen baseline ledgers are not the current public surface. Reserved resource catalog/selection APIs and DTOs were removed on 2026-11-17; use current source and generated SDK Reference."
+}
