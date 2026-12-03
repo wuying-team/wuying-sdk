@@ -1,0 +1,1494 @@
+{
+  "cases": [
+    {
+      "name": "rich-model-catalog",
+      "kind": "models",
+      "input": {
+        "models": [
+          {
+            "id": "p/model",
+            "name": "Model",
+            "default": true,
+            "provider": "p",
+            "groupName": "Group",
+            "sortOrder": 2,
+            "features": {
+              "image": true,
+              "ignored": "x"
+            },
+            "thinkingConfig": {
+              "supported": true,
+              "required": false,
+              "defaultValue": "low",
+              "options": [
+                {
+                  "value": "low",
+                  "label": "Low"
+                },
+                {
+                  "value": 1,
+                  "label": "bad"
+                }
+              ]
+            },
+            "config": {
+              "input": [
+                "text",
+                "image"
+              ]
+            }
+          },
+          {
+            "id": "other",
+            "default": false
+          }
+        ]
+      },
+      "expected": {
+        "models": [
+          {
+            "modelId": "p/model",
+            "name": "Model",
+            "available": true,
+            "revision": "546393995562492913",
+            "isDefault": true,
+            "providerName": "p",
+            "groupName": "Group",
+            "sortOrder": 2,
+            "features": {
+              "image": true
+            },
+            "thinking": {
+              "supported": true,
+              "options": [
+                {
+                  "value": "low",
+                  "label": "Low"
+                }
+              ],
+              "required": false,
+              "defaultValue": "low"
+            },
+            "inputModalities": [
+              "text",
+              "image"
+            ]
+          },
+          {
+            "modelId": "other",
+            "name": "other",
+            "available": true,
+            "revision": "546393995562492913",
+            "isDefault": false
+          }
+        ],
+        "defaultModelId": "p/model"
+      }
+    },
+    {
+      "name": "exact-execution-owners",
+      "kind": "executions",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "group"
+      },
+      "input": {
+        "conversation": {
+          "id": "group",
+          "conversationRole": "group"
+        },
+        "turns": [
+          {
+            "ID": "parent-turn",
+            "ConversationID": "group",
+            "Status": "active"
+          },
+          {
+            "ID": "foreign",
+            "ConversationID": "foreign",
+            "Status": "active"
+          }
+        ],
+        "coordinatorConversationId": "coord",
+        "groupActiveChildren": [
+          {
+            "parentConversationId": "group",
+            "conversationRole": "child",
+            "conversationId": "coord",
+            "turnId": "coord-turn",
+            "memberId": "cm"
+          },
+          {
+            "parentConversationId": "group",
+            "conversationRole": "child",
+            "conversationId": "worker",
+            "turnId": "worker-turn",
+            "memberId": "wm"
+          },
+          {
+            "parentConversationId": "other",
+            "conversationRole": "child",
+            "conversationId": "bad",
+            "turnId": "bad",
+            "memberId": "bad"
+          }
+        ]
+      },
+      "expected": {
+        "executions": [
+          {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "executionId": "[\"group\",\"parent-turn\"]",
+            "ownerConversationId": "group",
+            "turnId": "parent-turn",
+            "role": "single",
+            "state": "active",
+            "cancel": {
+              "supported": true
+            },
+            "revision": "924217082546143978"
+          },
+          {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "executionId": "[\"coord\",\"coord-turn\"]",
+            "ownerConversationId": "coord",
+            "turnId": "coord-turn",
+            "memberId": "cm",
+            "role": "coordinator",
+            "state": "active",
+            "cancel": {
+              "supported": true
+            },
+            "revision": "626757523887847697"
+          },
+          {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "executionId": "[\"worker\",\"worker-turn\"]",
+            "ownerConversationId": "worker",
+            "turnId": "worker-turn",
+            "memberId": "wm",
+            "role": "participant",
+            "state": "active",
+            "cancel": {
+              "supported": true
+            },
+            "revision": "627053469937442780"
+          }
+        ],
+        "complete": true
+      }
+    },
+    {
+      "name": "stale-executions",
+      "kind": "executions",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "group"
+      },
+      "input": {
+        "conversation": {
+          "id": "group",
+          "conversationRole": "group"
+        },
+        "turns": [
+          {
+            "ID": "parent-turn",
+            "ConversationID": "group",
+            "Status": "active"
+          },
+          {
+            "ID": "foreign",
+            "ConversationID": "foreign",
+            "Status": "active"
+          }
+        ],
+        "coordinatorConversationId": "coord",
+        "groupActiveChildren": [
+          {
+            "parentConversationId": "group",
+            "conversationRole": "child",
+            "conversationId": "coord",
+            "turnId": "coord-turn",
+            "memberId": "cm"
+          },
+          {
+            "parentConversationId": "group",
+            "conversationRole": "child",
+            "conversationId": "worker",
+            "turnId": "worker-turn",
+            "memberId": "wm"
+          },
+          {
+            "parentConversationId": "other",
+            "conversationRole": "child",
+            "conversationId": "bad",
+            "turnId": "bad",
+            "memberId": "bad"
+          }
+        ],
+        "readProjection": {
+          "stale": true
+        }
+      },
+      "expected": {
+        "executions": [],
+        "complete": false
+      }
+    },
+    {
+      "name": "authorized-presentation",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "item-0",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"progress <tag>\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-1",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "2",
+              "kind": "tool_call",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"part\": {\"tool\": \"read\", \"callID\": \"tool\", \"state\": {\"status\": \"completed\", \"input\": {\"path\": \"demo\"}, \"output\": \"done\", \"time\": {\"start\": 10, \"end\": 15}}}}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-2",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "3",
+              "kind": "reasoning",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"public step\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-3",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "4",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"answer \u4e2d\u6587\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-4",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "5",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "internal",
+              "data": "{\"text\": \"PRIVATE\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-5",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "6",
+              "kind": "unknown",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"UNKNOWN\"}",
+              "updatedAt": "30"
+            }
+          ]
+        },
+        "authoritative": true
+      },
+      "expected": {
+        "schemaVersion": "1",
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "snapshotRevision": "9674abfc10f74723842876b7a3a0c43da5dbbb597a4962ec8463a1e12952f8eb",
+        "answer": {
+          "state": "final",
+          "itemIds": [
+            "item-3"
+          ],
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "answer \u4e2d\u6587"
+            }
+          ],
+          "coverage": {
+            "state": "complete"
+          }
+        },
+        "process": {
+          "items": [
+            {
+              "itemId": "item-0",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "1",
+              "revision": "30",
+              "state": "completed",
+              "kind": "progress_text",
+              "payload": {
+                "kind": "progress_text",
+                "blocks": [
+                  {
+                    "kind": "text",
+                    "text": "progress <tag>"
+                  }
+                ]
+              }
+            },
+            {
+              "itemId": "item-1",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "2",
+              "revision": "30",
+              "state": "completed",
+              "kind": "tool",
+              "payload": {
+                "kind": "tool",
+                "name": "read",
+                "input": {
+                  "path": "demo"
+                },
+                "output": "done"
+              },
+              "toolCallId": "tool",
+              "timing": {
+                "startedAt": "10",
+                "finishedAt": "15",
+                "durationMs": "5"
+              }
+            },
+            {
+              "itemId": "item-2",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "3",
+              "revision": "30",
+              "state": "completed",
+              "kind": "reasoning",
+              "payload": {
+                "kind": "reasoning",
+                "text": "public step"
+              }
+            }
+          ],
+          "nextCursor": null,
+          "coverage": {
+            "state": "complete"
+          }
+        }
+      }
+    },
+    {
+      "name": "partial-presentation",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "item-0",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"progress <tag>\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-1",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "2",
+              "kind": "tool_call",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"part\": {\"tool\": \"read\", \"callID\": \"tool\", \"state\": {\"status\": \"completed\", \"input\": {\"path\": \"demo\"}, \"output\": \"done\", \"time\": {\"start\": 10, \"end\": 15}}}}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-2",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "3",
+              "kind": "reasoning",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"public step\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-3",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "4",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"answer \u4e2d\u6587\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-4",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "5",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "internal",
+              "data": "{\"text\": \"PRIVATE\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-5",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "6",
+              "kind": "unknown",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"UNKNOWN\"}",
+              "updatedAt": "30"
+            }
+          ]
+        },
+        "authoritative": false
+      },
+      "expected": {
+        "schemaVersion": "1",
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "snapshotRevision": "9674abfc10f74723842876b7a3a0c43da5dbbb597a4962ec8463a1e12952f8eb",
+        "answer": {
+          "state": "final",
+          "itemIds": [
+            "item-3"
+          ],
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "answer \u4e2d\u6587"
+            }
+          ],
+          "coverage": {
+            "state": "partial",
+            "reasonCode": "SOURCE_COVERAGE_NOT_PROVEN"
+          }
+        },
+        "process": {
+          "items": [
+            {
+              "itemId": "item-0",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "1",
+              "revision": "30",
+              "state": "completed",
+              "kind": "progress_text",
+              "payload": {
+                "kind": "progress_text",
+                "blocks": [
+                  {
+                    "kind": "text",
+                    "text": "progress <tag>"
+                  }
+                ]
+              }
+            },
+            {
+              "itemId": "item-1",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "2",
+              "revision": "30",
+              "state": "completed",
+              "kind": "tool",
+              "payload": {
+                "kind": "tool",
+                "name": "read",
+                "input": {
+                  "path": "demo"
+                },
+                "output": "done"
+              },
+              "toolCallId": "tool",
+              "timing": {
+                "startedAt": "10",
+                "finishedAt": "15",
+                "durationMs": "5"
+              }
+            },
+            {
+              "itemId": "item-2",
+              "messageId": "bubble",
+              "turnId": "turn",
+              "memberId": "member",
+              "order": "3",
+              "revision": "30",
+              "state": "completed",
+              "kind": "reasoning",
+              "payload": {
+                "kind": "reasoning",
+                "text": "public step"
+              }
+            }
+          ],
+          "nextCursor": null,
+          "coverage": {
+            "state": "partial",
+            "reasonCode": "SOURCE_COVERAGE_NOT_PROVEN"
+          }
+        }
+      }
+    },
+    {
+      "name": "redacted-presentation",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "item-0",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"progress <tag>\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-1",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "2",
+              "kind": "tool_call",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"part\": {\"tool\": \"read\", \"callID\": \"tool\", \"state\": {\"status\": \"completed\", \"input\": {\"path\": \"demo\"}, \"output\": \"done\", \"time\": {\"start\": 10, \"end\": 15}}}}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-2",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "3",
+              "kind": "reasoning",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"public step\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-3",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "4",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"answer \u4e2d\u6587\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-4",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "5",
+              "kind": "assistant_message",
+              "status": "completed",
+              "visibility": "internal",
+              "data": "{\"text\": \"PRIVATE\"}",
+              "updatedAt": "30"
+            },
+            {
+              "id": "item-5",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "6",
+              "kind": "unknown",
+              "status": "completed",
+              "visibility": "customer_visible",
+              "data": "{\"text\": \"UNKNOWN\"}",
+              "updatedAt": "30"
+            }
+          ]
+        },
+        "authoritative": true,
+        "redacted": true
+      },
+      "expected": {
+        "schemaVersion": "1",
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "snapshotRevision": "9674abfc10f74723842876b7a3a0c43da5dbbb597a4962ec8463a1e12952f8eb",
+        "answer": {
+          "state": "none",
+          "itemIds": [],
+          "blocks": [],
+          "coverage": {
+            "state": "partial",
+            "reasonCode": "CONTENT_REDACTED"
+          }
+        },
+        "process": {
+          "items": [],
+          "nextCursor": null,
+          "coverage": {
+            "state": "partial",
+            "reasonCode": "CONTENT_REDACTED"
+          }
+        }
+      }
+    },
+    {
+      "name": "agent-groups",
+      "kind": "groups",
+      "query": {
+        "dimension": "agent"
+      },
+      "conversations": [
+        {
+          "runtimeId": "runtime",
+          "conversationId": "0",
+          "name": "Conversation 0",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "10",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        },
+        {
+          "runtimeId": "second",
+          "conversationId": "1",
+          "name": "Conversation 1",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "11",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "q"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "2",
+          "name": "Conversation 2",
+          "mode": "group",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "12",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "3",
+          "name": "Conversation 3",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "13",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "other"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "4",
+          "name": "Conversation 4",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "14",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": false,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        }
+      ],
+      "projection": {
+        "phase": "ready",
+        "coverage": "partial",
+        "generation": "account",
+        "viewVersion": "1",
+        "statusVersion": "0"
+      },
+      "expected": {
+        "items": [
+          {
+            "groupKey": "[\"sidebar-v1\",\"unknown\"]",
+            "kind": "unknown",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "13",
+            "runtimeId": "runtime"
+          },
+          {
+            "groupKey": "[\"sidebar-v1\",\"group\"]",
+            "kind": "group",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "12",
+            "runtimeId": "runtime"
+          },
+          {
+            "groupKey": "[\"sidebar-v1\",\"agent\",\"q\"]",
+            "kind": "agent",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "11",
+            "runtimeId": "second",
+            "productId": "q",
+            "displayName": "q"
+          },
+          {
+            "groupKey": "[\"sidebar-v1\",\"agent\",\"p\"]",
+            "kind": "agent",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "10",
+            "runtimeId": "runtime",
+            "productId": "p",
+            "displayName": "p"
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "computer-groups",
+      "kind": "groups",
+      "query": {
+        "dimension": "computer"
+      },
+      "conversations": [
+        {
+          "runtimeId": "runtime",
+          "conversationId": "0",
+          "name": "Conversation 0",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "10",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        },
+        {
+          "runtimeId": "second",
+          "conversationId": "1",
+          "name": "Conversation 1",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "11",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "q"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "2",
+          "name": "Conversation 2",
+          "mode": "group",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "12",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "3",
+          "name": "Conversation 3",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "13",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "other"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "4",
+          "name": "Conversation 4",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "14",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": false,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        }
+      ],
+      "projection": {
+        "phase": "ready",
+        "coverage": "partial",
+        "generation": "account",
+        "viewVersion": "1",
+        "statusVersion": "0"
+      },
+      "expected": {
+        "items": [
+          {
+            "groupKey": "[\"sidebar-v1\",\"computer\",\"other\"]",
+            "kind": "computer",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "13",
+            "runtimeId": "runtime",
+            "displayName": "other"
+          },
+          {
+            "groupKey": "[\"sidebar-v1\",\"computer\",\"env\"]",
+            "kind": "computer",
+            "count": 3,
+            "countAccuracy": "partial",
+            "lastActivityAt": "12",
+            "displayName": "env"
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "special-search-or",
+      "kind": "groups",
+      "query": {
+        "dimension": "agent",
+        "groupSearch": "none",
+        "specialLabelMatches": [
+          "group",
+          "unknown"
+        ]
+      },
+      "conversations": [
+        {
+          "runtimeId": "runtime",
+          "conversationId": "0",
+          "name": "Conversation 0",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "10",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        },
+        {
+          "runtimeId": "second",
+          "conversationId": "1",
+          "name": "Conversation 1",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "11",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env",
+            "productId": "q"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "2",
+          "name": "Conversation 2",
+          "mode": "group",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "12",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "env"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "3",
+          "name": "Conversation 3",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "13",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "environmentId": "other"
+          }
+        },
+        {
+          "runtimeId": "runtime",
+          "conversationId": "4",
+          "name": "Conversation 4",
+          "mode": "single",
+          "revision": "1",
+          "executionState": "idle",
+          "availability": "unknown",
+          "archived": false,
+          "pinned": false,
+          "lastActivityAt": "14",
+          "capabilities": {},
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": false,
+            "environmentId": "env",
+            "productId": "p"
+          }
+        }
+      ],
+      "projection": {
+        "phase": "ready",
+        "coverage": "partial",
+        "generation": "account",
+        "viewVersion": "1",
+        "statusVersion": "0"
+      },
+      "expected": {
+        "items": [
+          {
+            "groupKey": "[\"sidebar-v1\",\"unknown\"]",
+            "kind": "unknown",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "13",
+            "runtimeId": "runtime"
+          },
+          {
+            "groupKey": "[\"sidebar-v1\",\"group\"]",
+            "kind": "group",
+            "count": 1,
+            "countAccuracy": "partial",
+            "lastActivityAt": "12",
+            "runtimeId": "runtime"
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "native-header-responsibility-and-capabilities",
+      "kind": "native",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "store",
+          "DataType": "conversation",
+          "EntityKey": "group",
+          "RootConversationID": "group",
+          "Payload": "{\"op\": \"upsert\", \"conversation_id\": \"group\", \"conversation_role\": \"group\", \"conversation_kind\": \"standard\", \"name\": \"Demo\", \"group_config_revision\": \"7\", \"agent_id\": \"worker\", \"environment_id\": \"desktop\", \"pinned_order\": \"1\", \"pinned_at\": \"10\", \"last_activity_at\": \"12\", \"extra\": \"{\\\"workspace\\\": \\\"C:\\\\\\\\Work\\\\\\\\\\\\u9879\\\\u76ee\\\"}\"}"
+        },
+        {
+          "ID": "2",
+          "Source": "store",
+          "DataType": "conversation_member",
+          "EntityKey": "member",
+          "RootConversationID": "group",
+          "Payload": "{\"op\": \"upsert\", \"conversation_id\": \"group\", \"root_conversation_id\": \"group\", \"member_id\": \"member\", \"agent_identity_id\": \"worker\", \"role\": \"participant\", \"model\": \"p/model\", \"agent_card\": {\"description\": \"Review changes\"}}"
+        }
+      ],
+      "agents": [
+        {
+          "id": "worker",
+          "type": "acp",
+          "enabled": true,
+          "available": true,
+          "slug": "product",
+          "name": "Worker"
+        }
+      ],
+      "expected": {
+        "conversations": [
+          {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "name": "Demo",
+            "mode": "group",
+            "agentId": "worker",
+            "revision": "1",
+            "executionState": "idle",
+            "availability": "unknown",
+            "archived": false,
+            "pinned": false,
+            "lastActivityAt": "12",
+            "header": {
+              "workspace": {
+                "displayPath": "C:\\Work\\\u9879\u76ee",
+                "copyPath": "C:\\Work\\\u9879\u76ee",
+                "platform": "unknown"
+              },
+              "actions": {
+                "pin": {
+                  "supported": true
+                },
+                "rename": {
+                  "supported": true
+                },
+                "archive": {
+                  "supported": true
+                },
+                "copyWorkspace": {
+                  "supported": true
+                }
+              }
+            },
+            "presentation": {
+              "kind": "standard",
+              "visibleInSidebar": true,
+              "productId": "product",
+              "environmentId": "desktop",
+              "pinOrder": "1",
+              "pinnedAt": "10"
+            },
+            "capabilities": {
+              "send": {
+                "supported": true
+              },
+              "configure": {
+                "supported": true
+              },
+              "members": {
+                "supported": true
+              },
+              "resources": {
+                "supported": false,
+                "reasonCode": "AG_CONTRACT_PENDING"
+              }
+            }
+          }
+        ],
+        "members": [
+          {
+            "memberId": "member",
+            "actor": {
+              "kind": "agent",
+              "runtimeId": "runtime",
+              "agentId": "worker"
+            },
+            "displayName": "member",
+            "role": "participant",
+            "status": "active",
+            "modelId": "p/model",
+            "revision": "2",
+            "writeVersion": "7",
+            "configuration": {
+              "responsibility": {
+                "source": "group",
+                "text": "Review changes"
+              },
+              "desired": {
+                "modelId": "p/model",
+                "responsibility": {
+                  "mode": "override",
+                  "text": "Review changes"
+                }
+              },
+              "application": "unknown"
+            },
+            "capabilities": {
+              "editName": {
+                "supported": true
+              },
+              "editModel": {
+                "supported": true
+              },
+              "editResponsibility": {
+                "supported": true
+              },
+              "remove": {
+                "supported": true
+              }
+            }
+          }
+        ],
+        "memberCandidates": [
+          {
+            "runtimeId": "runtime",
+            "agentId": "worker",
+            "add": {
+              "supported": true
+            },
+            "multipleIdentities": {
+              "supported": true
+            },
+            "configurable": {
+              "displayName": {
+                "supported": true
+              },
+              "model": {
+                "supported": true
+              },
+              "responsibility": {
+                "supported": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "hub-tool-input-result",
+      "kind": "hub",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"1\", \"visibility\": \"public\", \"frame_type\": \"TOOL_CALL_START\", \"body\": {\"type\": \"TOOL_CALL_START\", \"toolCallId\": \"t\", \"part\": {\"state\": {\"input\": {\"x\": 1}}}}}",
+          "EntityKey": "hub:1"
+        },
+        {
+          "ID": "2",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"2\", \"visibility\": \"public\", \"frame_type\": \"TOOL_CALL_ARGS\", \"body\": {\"type\": \"TOOL_CALL_ARGS\", \"toolCallId\": \"t\", \"delta\": \"{}\"}}",
+          "EntityKey": "hub:2"
+        },
+        {
+          "ID": "3",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"3\", \"visibility\": \"public\", \"frame_type\": \"TOOL_CALL_RESULT\", \"body\": {\"type\": \"TOOL_CALL_RESULT\", \"toolCallId\": \"t\", \"result\": \"ok\"}}",
+          "EntityKey": "hub:3"
+        }
+      ],
+      "expected": [
+        {
+          "runtimeId": "runtime",
+          "conversationId": "c",
+          "activityId": "[\"c\",\"c\",\"r\",\"tool\",\"t\"]",
+          "turnId": "r",
+          "kind": "tool",
+          "scope": "turn",
+          "toolCallId": "t",
+          "name": "\u5de5\u5177\u8c03\u7528",
+          "text": "{}",
+          "state": "completed",
+          "sequence": "1",
+          "revision": "3",
+          "frameCount": 3,
+          "result": "ok"
+        }
+      ]
+    },
+    {
+      "name": "hub-redacted-run",
+      "kind": "hub",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"1\", \"visibility\": \"public\", \"frame_type\": \"TEXT_MESSAGE_CONTENT\", \"body\": {\"type\": \"TEXT_MESSAGE_CONTENT\", \"messageId\": \"m\", \"delta\": \"secret\"}}",
+          "EntityKey": "hub:1"
+        },
+        {
+          "ID": "2",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"2\", \"visibility\": \"public\", \"frame_type\": \"RUN_FINISHED\", \"body\": {\"type\": \"RUN_FINISHED\", \"contentRedacted\": true}}",
+          "EntityKey": "hub:2"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "hub-user-message",
+      "kind": "hub",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"1\", \"visibility\": \"public\", \"frame_type\": \"TEXT_MESSAGE_START\", \"body\": {\"type\": \"TEXT_MESSAGE_START\", \"messageId\": \"m\", \"role\": \"user\"}}",
+          "EntityKey": "hub:1"
+        },
+        {
+          "ID": "2",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"2\", \"visibility\": \"public\", \"frame_type\": \"TEXT_MESSAGE_CONTENT\", \"body\": {\"type\": \"TEXT_MESSAGE_CONTENT\", \"messageId\": \"m\", \"delta\": \"secret\"}}",
+          "EntityKey": "hub:2"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "hub-identity-conflict",
+      "kind": "hub",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "RootConversationID": "c",
+          "TurnID": "r",
+          "Payload": "{\"conversation_id\": \"c\", \"presentation_conversation_id\": \"c\", \"run_id\": \"r\", \"sequence\": \"1\", \"visibility\": \"public\", \"frame_type\": \"TEXT_MESSAGE_CONTENT\", \"body\": {\"type\": \"TEXT_MESSAGE_CONTENT\", \"messageId\": \"m\", \"runId\": \"other\", \"delta\": \"secret\"}}",
+          "EntityKey": "hub:1"
+        }
+      ],
+      "expected": []
+    }
+  ]
+}

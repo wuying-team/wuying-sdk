@@ -1,0 +1,14 @@
+node_modules/
+vendor/
+auth-worker.mjs
+client.js
+wuying-current.mjs
+wuying.cmd
+asp-viewer.mjs
+asp-viewer.html
+patch-idb.mjs
+*.tgz
+*.log
+data/
+verification/
+!package-lock.json

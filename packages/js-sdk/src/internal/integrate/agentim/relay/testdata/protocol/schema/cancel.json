@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cancel.json",
+  "title": "cancel",
+  "description": "Cancellation intent. originating SDK -> IM carries frameId/requestId/reason; IM -> target SDK adds the frozen deliveryId. A cancel intent is not a confirmed cancellation: only cancel_result=cancelled proves the handler stopped, and no rollback of side effects is implied.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "requestId", "reason", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "cancel" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "deliveryId": { "$ref": "common.json#/$defs/DeliveryId" },
+    "reason": { "type": "string", "enum": ["caller", "timeout"] },
+    "data": { "type": "null" }
+  }
+}

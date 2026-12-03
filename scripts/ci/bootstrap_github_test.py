@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""迁移契约离线测试：仅临时本地 Git 仓库和模拟 API，不访问 GitHub。"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import bootstrap_github as boot
+
+
+class FakeAPI:
+    def __init__(self, remote, base):
+        self.remote = remote
+        self.base = base
+        self.open = False
+        self.created = []
+        self.preflights = 0
+        self.before_check = None
+        self.fail_create = False
+
+    def open_promotions(self):
+        self.preflights += 1
+        if self.before_check:
+            self.before_check(self.preflights)
+        return self.open
+
+    def create_pr(self, branch, source, tree, pipeline):
+        self.created.append(branch)
+        if self.fail_create:
+            raise ValueError("模拟 PR 请求超时")
+        candidate = boot.git(self.remote, "rev-parse", "refs/heads/" + branch)
+        self.open = True
+        return {"state": "open", "head": {"sha": candidate}, "base": {"sha": self.base},
+                "user": {"type": "Bot"}, "auto_merge": None,
+                "html_url": "https://github.com/wuying-team/wuying-sdk/pull/1"}
+
+
+class BootstrapTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="wuying-bootstrap-test-")
+        self.work = Path(self.temp.name)
+        self.root = self.work / "internal"
+        self.root.mkdir()
+        boot.git(self.root, "init", "--quiet", "--initial-branch=master")
+        (self.root / ".gitignore").write_text(".ci-results/\n*.lock\n")
+        (self.root / "sdk.lock").write_text("必须保留的锁文件\n")
+        (self.root / "README.md").write_text("新 SDK 根目录\n")
+        (self.root / "docs-site").mkdir()
+        (self.root / "docs-site/README.md").write_text("迁入的文档\n")
+        self.commit(self.root, "内网基线")
+        (self.root / "sdk.mjs").write_text("export const sdk = 1;\n")
+        self.source = self.commit(self.root, "内网源码")
+        self.tree = boot.git(self.root, "rev-parse", "HEAD^{tree}")
+        self.internal_remote = self.work / "internal.git"
+        boot.git(self.work, "clone", "--quiet", "--bare", self.root, self.internal_remote)
+        boot.git(self.root, "remote", "add", "origin", self.internal_remote)
+
+        self.seed = self.work / "docs"
+        self.seed.mkdir()
+        boot.git(self.seed, "init", "--quiet", "--initial-branch=main")
+        (self.seed / "old-doc.mdx").write_text("公开旧文档\n")
+        self.commit(self.seed, "旧公开文档")
+        (self.seed / "README.md").write_text("旧文档仓\n")
+        self.base = self.commit(self.seed, "文档说明")
+        self.public = self.work / "public.git"
+        boot.git(self.work, "clone", "--quiet", "--bare", self.seed, self.public)
+        self.api = FakeAPI(self.public, self.base)
+        self.env = {"SOURCE_SHA": self.source, "EXPECTED_SOURCE_SHA": self.source,
+                    "EXPECTED_PUBLIC_SHA": self.base, "SOURCE_BRANCH": "master",
+                    "AONE_TRIGGER_MODE": "MANUAL", "PROMOTION_DRY_RUN": "true",
+                    "AONE_PIPELINE_RUN_ID": "100", "GITHUB_REPOSITORY": boot.REPOSITORY,
+                    "AONE_PIPELINE_URL": "https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/100",
+                    "PUBLICATION_APPROVED": "true", "DOCS_SITE_READY": "true"}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def commit(self, repo, message):
+        boot.git(repo, "add", "--force", "--all")
+        boot.git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "--quiet", "-m", message)
+        return boot.git(repo, "rev-parse", "HEAD")
+
+    def run_bootstrap(self):
+        return boot.bootstrap(self.root, self.env, self.api, str(self.public), dict(os.environ))
+
+    def refs(self):
+        return boot.git(self.public, "show-ref")
+
+    def test_dry_run_exact_tree_without_remote_writes_or_token(self):
+        before = self.refs()
+        with patch.object(boot, "installation_token", side_effect=AssertionError("预演不应取密钥")):
+            mapping = self.run_bootstrap()
+        self.assertEqual(mapping["status"], "dry-run-passed")
+        self.assertEqual(mapping["internalTree"], self.tree)
+        self.assertEqual(mapping["publicBase"], self.base)
+        self.assertEqual(self.refs(), before)
+        self.assertEqual(self.api.created, [])
+        self.assertIn("dry-run-passed", (self.root / ".ci-results/bootstrap/mapping.json").read_text())
+
+    def test_write_one_snapshot_preserves_public_history_not_internal_history(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        mapping = self.run_bootstrap()
+        candidate = mapping["publicCommit"]
+        self.assertEqual(mapping["status"], "pr-created-awaiting-review")
+        self.assertEqual(boot.git(self.public, "rev-parse", "main"), self.base)
+        self.assertEqual(boot.git(self.public, "rev-parse", candidate + "^@"), self.base)
+        self.assertEqual(boot.git(self.public, "rev-parse", candidate + "^{tree}"), self.tree)
+        self.assertEqual(boot.git(self.public, "rev-list", "--count", self.base + ".." + candidate), "1")
+        message = boot.git(self.public, "log", "-1", "--format=%B", candidate)
+        self.assertIn("Internal-Commit: " + self.source, message)
+        files = boot.git(self.public, "ls-tree", "-r", "--name-only", candidate).splitlines()
+        self.assertNotIn("old-doc.mdx", files)
+        self.assertIn("docs-site/README.md", files)
+        self.assertIn("sdk.lock", files)
+        ancestors = boot.git(self.public, "rev-list", candidate).splitlines()
+        self.assertNotIn(self.source, ancestors)
+        self.assertEqual(len(self.api.created), 1)
+        self.assertEqual(self.api.preflights, 2)
+
+    def test_invalid_inputs_and_missing_approval_fail_before_api(self):
+        for key, value in (("EXPECTED_SOURCE_SHA", "a" * 40), ("EXPECTED_PUBLIC_SHA", ""),
+                           ("SOURCE_SHA", "0" * 40), ("SOURCE_BRANCH", "feature/test"),
+                           ("AONE_TRIGGER_MODE", "PUSH"), ("GITHUB_REPOSITORY", "other/repo"),
+                           ("PROMOTION_DRY_RUN", "yes"), ("AONE_PIPELINE_RUN_ID", "../100"),
+                           ("AONE_PIPELINE_URL", "https://example.invalid")):
+            with self.subTest(key=key), patch.dict(self.env, {key: value}), self.assertRaises(ValueError):
+                self.run_bootstrap()
+        for key in ("PUBLICATION_APPROVED", "DOCS_SITE_READY"):
+            with self.subTest(key=key), patch.dict(self.env, {"PROMOTION_DRY_RUN": "false", key: "false"}), \
+                    self.assertRaises(ValueError):
+                self.run_bootstrap()
+        self.assertEqual(self.api.preflights, 0)
+        self.assertEqual(self.api.created, [])
+
+    def test_public_head_changed(self):
+        self.env["EXPECTED_PUBLIC_SHA"] = "a" * 40
+        with self.assertRaisesRegex(ValueError, "main 已变化"):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_existing_promotion_record(self):
+        (self.seed / "README.md").write_text("已晋级的公开仓\n")
+        self.base = self.commit(self.seed, "晋级记录\n\nInternal-Commit: " + "a" * 40)
+        boot.git(self.seed, "push", "--quiet", self.public, "main")
+        self.env["EXPECTED_PUBLIC_SHA"] = self.base
+        with self.assertRaisesRegex(ValueError, "已有晋级记录"):
+            self.run_bootstrap()
+
+    def test_open_promotion_and_orphan_branch_prevent_duplicate_write(self):
+        self.api.open = True
+        with self.assertRaisesRegex(ValueError, "开放"):
+            self.run_bootstrap()
+        self.api.open = False
+        branch = "promote/bootstrap-" + self.source[:12] + "-100"
+        boot.git(self.public, "update-ref", "refs/heads/" + branch, self.base)
+        with self.assertRaisesRegex(ValueError, "分支已存在"):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_dirty_source_and_checkout_mismatch(self):
+        (self.root / "README.md").write_text("未提交变化\n")
+        with self.assertRaisesRegex(ValueError, "未提交"):
+            self.run_bootstrap()
+        self.env["SOURCE_SHA"] = self.env["EXPECTED_SOURCE_SHA"] = "a" * 40
+        with self.assertRaisesRegex(ValueError, "检出提交"):
+            self.run_bootstrap()
+
+    def test_source_not_in_master(self):
+        boot.git(self.root, "switch", "--quiet", "-c", "feature/unmerged")
+        (self.root / "unmerged.mjs").write_text("未合入\n")
+        source = self.commit(self.root, "未合入源码")
+        self.env.update(SOURCE_SHA=source, EXPECTED_SOURCE_SHA=source)
+        with self.assertRaises(ValueError):
+            self.run_bootstrap()
+        self.assertEqual(self.api.preflights, 0)
+
+    def test_snapshot_tree_mismatch_blocks_all_writes(self):
+        original = boot.snapshot
+
+        def corrupt(*args):
+            public = original(*args)
+            (public / "extra.mjs").write_text("意外生成内容\n")
+            boot.git(public, "add", "--force", "--all")
+            return public
+
+        with patch.object(boot, "snapshot", side_effect=corrupt), \
+                self.assertRaisesRegex(ValueError, "tree 不一致"):
+            self.run_bootstrap()
+        with patch.object(boot, "validate_source", return_value="a" * 40), \
+                self.assertRaisesRegex(ValueError, "tree 不一致"):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_candidate_parent_mismatch_blocks_all_writes(self):
+        original = boot.git
+
+        def wrong_parent(root, *args, **kwargs):
+            if args[0] == "rev-parse" and str(args[-1]).endswith("^@"):
+                return self.source
+            return original(root, *args, **kwargs)
+
+        with patch.object(boot, "git", side_effect=wrong_parent), \
+                self.assertRaisesRegex(ValueError, "公开父提交"):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_second_preflight_catches_concurrent_promotion(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        self.api.before_check = lambda count: setattr(self.api, "open", count == 2)
+        before = self.refs()
+        with self.assertRaisesRegex(ValueError, "开放"):
+            self.run_bootstrap()
+        self.assertEqual(self.refs(), before)
+        self.assertEqual(self.api.created, [])
+
+    def test_partial_success_is_audited_without_retry(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        self.api.fail_create = True
+        with self.assertRaisesRegex(ValueError, "超时"):
+            self.run_bootstrap()
+        audit = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
+        self.assertEqual(audit["status"], "failed-pr-requested")
+        self.assertIsNotNone(audit["publicCommit"])
+        self.assertEqual(len(self.api.created), 1)
+        with self.assertRaisesRegex(ValueError, "分支已存在"):
+            self.run_bootstrap()
+        self.assertEqual(len(self.api.created), 1)
+        self.env["AONE_PIPELINE_RUN_ID"] = "101"
+        self.env["AONE_PIPELINE_URL"] = self.env["AONE_PIPELINE_URL"].replace("/100", "/101")
+        with self.assertRaisesRegex(ValueError, "残留"):
+            self.run_bootstrap()
+        self.assertEqual(len(self.api.created), 1)
+
+    def test_merged_bootstrap_prevents_reinitialization(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        mapping = self.run_bootstrap()
+        boot.git(self.public, "update-ref", "refs/heads/main", mapping["publicCommit"])
+        self.env["EXPECTED_PUBLIC_SHA"] = mapping["publicCommit"]
+        self.env["PROMOTION_DRY_RUN"] = "true"
+        self.api.open = False
+        with self.assertRaisesRegex(ValueError, "已有晋级记录"):
+            self.run_bootstrap()
+        self.assertEqual(len(self.api.created), 1)
+
+    def test_main_moves_after_push_preserves_branch_without_creating_pr(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        original = boot.git
+
+        def advance(root, *args, **kwargs):
+            result = original(root, *args, **kwargs)
+            if args[0] == "push":
+                (self.seed / "README.md").write_text("并发更新公开 main\n")
+                self.commit(self.seed, "并发公开更新")
+                original(self.seed, "push", "--quiet", self.public, "main")
+            return result
+
+        with patch.object(boot, "git", side_effect=advance), self.assertRaisesRegex(ValueError, "main 已前进"):
+            self.run_bootstrap()
+        mapping = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
+        self.assertEqual(mapping["status"], "failed-branch-pushed")
+        self.assertEqual(self.api.created, [])
+        self.assertEqual(boot.git(self.public, "rev-parse", "refs/heads/" + mapping["publicBranch"]), mapping["publicCommit"])
+
+    def test_no_main_is_not_treated_as_empty_import(self):
+        boot.git(self.public, "update-ref", "-d", "refs/heads/main")
+        with self.assertRaises(ValueError):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_pr_pagination_checks_beyond_first_page(self):
+        api = boot.GitHubAPI()
+        first = [{"head": {"ref": "feature/test"}}] * 100
+        second = [{"head": {"ref": "promote/other"}}]
+        with patch.object(api, "request", side_effect=[first, second]) as request:
+            self.assertTrue(api.open_promotions())
+            self.assertEqual(request.call_count, 2)
+            self.assertIn("page=2", request.call_args.args[1])
+            self.assertNotIn("base=", request.call_args.args[1])
+
+    def test_git_errors_and_timeouts_use_only_fixed_diagnostics(self):
+        marker = "FAKE_SECRET_MUST_NOT_LEAK"
+        cases = (("Could not resolve host", "dns"),
+                 ("SSL certificate problem", "tls"),
+                 ("Authentication failed", "authentication"),
+                 ("requested URL returned error: 403", "permission"),
+                 ("repository not found", "repository-unavailable"),
+                 ("Operation timed out", "timeout"),
+                 ("Failed to connect", "connection"),
+                 ("couldn't find remote ref", "ref"),
+                 ("unexpected remote error", "unclassified"))
+        for message, category in cases:
+            stderr = (message + " https://user:" + marker + "@example.invalid").encode()
+            result = subprocess.CompletedProcess([], 128, b"", stderr)
+            with self.subTest(category=category), patch.object(boot.subprocess, "run", return_value=result):
+                with self.assertRaises(boot.BootstrapError) as caught:
+                    boot.git(self.root, "fetch", "https://example.invalid", env={"TOKEN": marker})
+                self.assertEqual(caught.exception.diagnostic,
+                                 {"operation": "fetch", "category": category, "exitCode": 128})
+                self.assertNotIn(marker, str(caught.exception))
+                self.assertNotIn("example.invalid", str(caught.exception))
+        timeout = subprocess.TimeoutExpired(["git", marker], 300, output=marker.encode(), stderr=marker.encode())
+        with patch.object(boot.subprocess, "run", side_effect=timeout):
+            with self.assertRaises(boot.BootstrapError) as caught:
+                boot.git(self.root, "fetch", "origin")
+        self.assertEqual(caught.exception.diagnostic,
+                         {"operation": "fetch", "category": "timeout", "exitCode": None})
+        self.assertNotIn(marker, str(caught.exception))
+
+    def test_source_failure_replaces_successful_dry_run_audit_before_auth(self):
+        self.run_bootstrap()
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        diagnostic = {"operation": "fetch", "category": "authentication", "exitCode": 128}
+        original = boot.git
+
+        def fail_source(root, *args, **kwargs):
+            if root == self.root and args[0] == "fetch":
+                raise boot.BootstrapError("Git 操作失败：fetch", diagnostic)
+            return original(root, *args, **kwargs)
+
+        before = self.refs()
+        output = io.StringIO()
+        with patch.object(boot, "git", side_effect=fail_source), \
+                patch.object(boot, "installation_token") as auth, contextlib.redirect_stdout(output):
+            with self.assertRaises(boot.BootstrapError):
+                boot.bootstrap(self.root, self.env)
+        auth.assert_not_called()
+        audit = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
+        self.assertFalse(audit["dryRun"])
+        self.assertEqual(audit["status"], "failed-preflight")
+        self.assertEqual(audit["phase"], "source-validation")
+        self.assertEqual(audit["failure"], diagnostic)
+        self.assertIsNone(audit["internalTree"])
+        self.assertIsNone(audit["publicCommit"])
+        self.assertIn("source-validation", output.getvalue())
+        self.assertEqual(self.refs(), before)
+
+    def test_app_failure_is_audited_without_exception_or_credentials(self):
+        self.run_bootstrap()
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        marker = "FAKE_SECRET_MUST_NOT_LEAK"
+        self.env["GITHUB_APP_PRIVATE_KEY"] = marker
+        before = self.refs()
+        output = io.StringIO()
+        with patch.object(boot, "installation_token", side_effect=ValueError(marker)), \
+                contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            boot.bootstrap(self.root, self.env)
+        raw = (self.root / ".ci-results/bootstrap/mapping.json").read_text()
+        audit = json.loads(raw)
+        self.assertEqual(audit["status"], "failed-preflight")
+        self.assertEqual(audit["phase"], "app-token")
+        self.assertEqual(audit["failure"], {"category": "operation-failed"})
+        self.assertIsNone(audit["publicCommit"])
+        self.assertNotIn(marker, raw + output.getvalue())
+        self.assertEqual(self.refs(), before)
+
+    def test_fetch_phases_are_distinct_and_stop_before_remote_writes(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        original = boot.git
+        cases = (("source-revalidation", True, 2),
+                 ("public-preflight", False, 1),
+                 ("public-revalidation", False, 2))
+        for phase, internal, fail_at in cases:
+            count = 0
+            before = self.refs()
+
+            def fail_fetch(root, *args, **kwargs):
+                nonlocal count
+                if args[0] == "fetch" and (root == self.root) == internal:
+                    count += 1
+                    if count == fail_at:
+                        raise boot.BootstrapError("Git 操作失败：fetch",
+                                                 {"operation": "fetch", "category": "connection", "exitCode": 128})
+                return original(root, *args, **kwargs)
+
+            with self.subTest(phase=phase), patch.object(boot, "git", side_effect=fail_fetch), \
+                    self.assertRaises(boot.BootstrapError):
+                self.run_bootstrap()
+            audit = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
+            self.assertEqual(audit["status"], "failed-preflight")
+            self.assertEqual(audit["phase"], phase)
+            self.assertEqual(audit["failure"]["category"], "connection")
+            self.assertEqual(self.refs(), before)
+            self.assertEqual(self.api.created, [])
+
+    def test_push_response_uncertain_preserves_audit_and_blocks_new_run(self):
+        self.env["PROMOTION_DRY_RUN"] = "false"
+        original = boot.git
+
+        def uncertain_push(root, *args, **kwargs):
+            result = original(root, *args, **kwargs)
+            if args[0] == "push":
+                raise boot.BootstrapError("Git 操作失败：push",
+                                         {"operation": "push", "category": "timeout", "exitCode": None})
+            return result
+
+        with patch.object(boot, "git", side_effect=uncertain_push), self.assertRaises(boot.BootstrapError):
+            self.run_bootstrap()
+        audit = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
+        self.assertEqual(audit["status"], "failed-push-requested")
+        self.assertEqual(audit["phase"], "branch-push")
+        self.assertEqual(boot.git(self.public, "rev-parse", "refs/heads/" + audit["publicBranch"]),
+                         audit["publicCommit"])
+        self.assertEqual(self.api.created, [])
+        self.env["AONE_PIPELINE_RUN_ID"] = "101"
+        self.env["AONE_PIPELINE_URL"] = self.env["AONE_PIPELINE_URL"].replace("/100", "/101")
+        with self.assertRaisesRegex(boot.BootstrapError, "残留"):
+            self.run_bootstrap()
+        self.assertEqual(self.api.created, [])
+
+    def test_official_proxy_is_pinned_before_preflight_without_app_credentials(self):
+        job = Path(__file__).resolve().parents[2] / ".aoneci/include/jobs/bootstrap-github.yaml"
+        text = job.read_text()
+        proxy = "uses: setup-github-proxy@1.0.3"
+        self.assertEqual(text.count(proxy), 1)
+        self.assertLess(text.index("yum -y install git openssl tar python3"), text.index(proxy))
+        self.assertLess(text.index(proxy), text.index("PROMOTION_DRY_RUN=true"))
+        before_auth, auth = text.split('  - name: "经授权创建迁移分支与 PR"', 1)
+        self.assertNotIn("secrets.", before_auth)
+        self.assertNotIn("GITHUB_APP_PRIVATE_KEY", before_auth)
+        for name in ("ID", "INSTALLATION_ID", "PRIVATE_KEY"):
+            self.assertIn("${{secrets.WUYING_GITHUB_APP_" + name + "}}", auth)
+        self.assertIn('if [ "$EXECUTE_BOOTSTRAP" = "true" ]; then', auth)
+        self.assertIn("PROMOTION_DRY_RUN=false", auth)
+        self.assertEqual(boot.PUBLIC_REMOTE, "https://github.com/wuying-team/wuying-sdk.git")
+
+    def test_bootstrap_artifact_retention_matches_component_limit(self):
+        job = Path(__file__).resolve().parents[2] / ".aoneci/include/jobs/bootstrap-github.yaml"
+        text = job.read_text()
+        self.assertIn("retention-days: 90", text)
+        self.assertNotIn("retention-days: 365", text)
+        self.assertIn("when: ${{always()}}", text)
+        self.assertIn("if-no-files-found: error", text)
+
+    def test_app_key_is_signed_in_memory_with_restricted_token_permissions(self):
+        # 测试密钥由 OpenSSL 临时生成，与用户身份和真实凭据无关，也不写文件。
+        generated = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout.decode()
+        env = {"GITHUB_APP_ID": "1", "GITHUB_APP_INSTALLATION_ID": "2", "GITHUB_APP_PRIVATE_KEY": generated}
+        with patch.object(boot.GitHubAPI, "request", return_value={"token": "fake-test-token"}) as request:
+            self.assertEqual(boot.installation_token(env), "fake-test-token")
+        payload = request.call_args.args[2]
+        self.assertEqual(payload["repositories"], ["wuying-sdk"])
+        self.assertEqual(payload["permissions"], {"contents": "write", "pull_requests": "write", "workflows": "write"})
+
+
+if __name__ == "__main__":
+    unittest.main()

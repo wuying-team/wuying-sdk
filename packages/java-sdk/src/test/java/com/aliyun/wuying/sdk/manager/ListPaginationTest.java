@@ -1,0 +1,10 @@
+package com.aliyun.wuying.sdk.manager;
+import com.aliyun.wuying.sdk.model.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class ListPaginationTest {
+ @Test void continuationIsolationAndChanges(){ListPagination pager=new ListPagination();List<Integer> values=Arrays.asList(1,2,3,4,5);ListOptions o=new ListOptions();o.limit=2;Page<Integer> p=pager.page("list","r",o,values);assertEquals(Arrays.asList(1,2),p.items);o.cursor=p.nextCursor;p=pager.page("list","r",o,values);assertEquals(Arrays.asList(3,4),p.items);o.cursor=p.nextCursor;p=pager.page("list","r",o,values);assertEquals(Collections.singletonList(5),p.items);assertNull(p.nextCursor);assertThrows(BusinessException.class,()->pager.page("list","other",o,values));assertThrows(BusinessException.class,()->new ListPagination().page("list","r",o,values));assertThrows(BusinessException.class,()->pager.page("list","r",o,Arrays.asList(1,3)));ListOptions bad=new ListOptions();bad.limit=101;assertThrows(BusinessException.class,()->pager.page("list","r",bad,values));}
+ @Test void numberedAndIncompleteProvider(){ListPagination pager=new ListPagination();ListOptions o=new ListOptions();o.limit=1;Page<Integer> first=pager.numbered("files","r",o,(page,size)->CompletableFuture.completedFuture(new ListPagination.Numbered<>(Collections.singletonList(page),2))).toCompletableFuture().join();o.cursor=first.nextCursor;Page<Integer> last=pager.numbered("files","r",o,(page,size)->CompletableFuture.completedFuture(new ListPagination.Numbered<>(Collections.singletonList(page),2))).toCompletableFuture().join();assertEquals(Collections.singletonList(2),last.items);assertNull(last.nextCursor);ListOptions two=new ListOptions();two.limit=2;assertThrows(java.util.concurrent.CompletionException.class,()->pager.numbered("files","r",two,(page,size)->CompletableFuture.completedFuture(new ListPagination.Numbered<>(Collections.singletonList(1),3))).toCompletableFuture().join());}
+}

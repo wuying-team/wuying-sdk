@@ -1,0 +1,73 @@
+{
+  "set": "data-boundaries",
+  "description": "Business data value and size boundaries. Builders keep the file readable while still asserting byte-exact limits. Byte accounting is canonical JSON UTF-8 bytes of the data value.",
+  "builders": {
+    "string": { "params": ["canonicalBytes", "char?"], "meaning": "builds a JSON string whose canonical encoding is exactly canonicalBytes long (2 bytes of quotes included); char defaults to 'a'" },
+    "nested-arrays": { "params": ["depth", "leaf"], "meaning": "builds data as depth nested arrays with the leaf at the centre; total document depth is 1 + depth because the frame object itself is level 1" }
+  },
+  "vectors": [
+    { "id": "data-false", "kind": "normal", "data": false, "expect": { "verdict": "accept", "dataValue": false } },
+    { "id": "data-zero", "kind": "normal", "data": 0, "expect": { "verdict": "accept", "dataValue": 0 } },
+    { "id": "data-empty-string", "kind": "normal", "data": "", "expect": { "verdict": "accept", "dataValue": "" } },
+    { "id": "data-null", "kind": "boundary", "data": null, "expect": { "verdict": "accept", "dataValue": null } },
+    { "id": "data-empty-array", "kind": "normal", "data": [], "expect": { "verdict": "accept", "dataValue": [] } },
+    { "id": "data-empty-object", "kind": "normal", "data": {}, "expect": { "verdict": "accept", "dataValue": {} } },
+    {
+      "id": "data-mixed-nesting",
+      "kind": "normal",
+      "data": { "action": "getStatus", "flags": [true, false, null], "nested": { "count": 0, "text": "" } },
+      "expect": { "verdict": "accept" }
+    },
+    {
+      "id": "data-big-integer-as-string",
+      "kind": "boundary",
+      "data": { "id": "12345678901234567890" },
+      "expect": { "verdict": "accept" },
+      "note": "Values beyond the safe integer range travel as decimal strings."
+    },
+    {
+      "id": "data-depth-63-accepted",
+      "kind": "boundary",
+      "build": { "kind": "nested-arrays", "depth": 63, "leaf": "x" },
+      "expect": { "verdict": "accept" },
+      "note": "Document depth equals 64 including the frame object."
+    },
+    {
+      "id": "data-depth-64-rejected",
+      "kind": "invalid",
+      "build": { "kind": "nested-arrays", "depth": 64, "leaf": "x" },
+      "expect": { "verdict": "reject", "errorCode": "PROTOCOL_ERROR" }
+    },
+    {
+      "id": "data-depth-65-rejected",
+      "kind": "invalid",
+      "build": { "kind": "nested-arrays", "depth": 65, "leaf": "x" },
+      "expect": { "verdict": "reject", "errorCode": "PROTOCOL_ERROR" }
+    },
+    {
+      "id": "data-ascii-exact-10mib",
+      "kind": "boundary",
+      "build": { "kind": "string", "canonicalBytes": 10485760 },
+      "expect": { "verdict": "accept" }
+    },
+    {
+      "id": "data-ascii-over-10mib",
+      "kind": "invalid",
+      "build": { "kind": "string", "canonicalBytes": 10485761 },
+      "expect": { "verdict": "reject", "errorCode": "DATA_TOO_LARGE" }
+    },
+    {
+      "id": "data-multibyte-exact-10mib",
+      "kind": "boundary",
+      "build": { "kind": "string", "canonicalBytes": 10485760, "char": "é" },
+      "expect": { "verdict": "accept" },
+      "note": "128 KiB of UTF-8 bytes, half as many characters: size is byte-counted."
+    },
+    {
+      "id": "data-multibyte-over-10mib",
+      "kind": "invalid",
+      "build": { "kind": "string", "canonicalBytes": 10485762, "char": "é" },
+      "expect": { "verdict": "reject", "errorCode": "DATA_TOO_LARGE" }
+    }
+  ]
+}

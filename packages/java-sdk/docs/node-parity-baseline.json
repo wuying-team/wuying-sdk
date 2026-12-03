@@ -1,0 +1,850 @@
+{
+  "baseline": "4d52a1af8010507a829f3817c0b43c37fdd97a6e",
+  "languageBinding": "JDK8/11, CompletionStage and POJO; Blob uses byte[]; Int64 uses decimal String",
+  "managers": {
+    "AgentManager": [
+      {
+        "name": "describeWyDrives",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "describeWyDriveFiles",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "getDownloadUrl",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "deleteWyDriveFile",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listAgentKnowledgeSpaces",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listKnowledgeFiles",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "downloadKnowledgeFiles",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listRuntimes",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "subscribeRuntimes",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listAgents",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "subscribeAgents",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listAgentModels",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listAgentProducts",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "listExperts",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "getExpertDirectory",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "getHostCapabilities",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      },
+      {
+        "name": "getAgentModelCatalog",
+        "source": "wuying-sdk-nodejs/src/manager/agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "888b73197ab7d9339902780a07d87b704237a54565a1dffed0efb0a8a6226764",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/AgentManager.java"
+      }
+    ],
+    "AspManager": [
+      {
+        "name": "getAspStreamSession",
+        "source": "wuying-sdk-nodejs/src/manager/asp-manager.ts",
+        "status": "browser-platform",
+        "nodeSourceSha256": "4fdf90671033ed71072adfa518d0a9231cb1be70a7dc3a412a1fb2ada4694e2d",
+        "note": "Node startAspStream explicitly requires DOM/Wuying WebSDK; outside JDK 8/11 JVM binding."
+      },
+      {
+        "name": "startAspStream",
+        "source": "wuying-sdk-nodejs/src/manager/asp-manager.ts",
+        "status": "browser-platform",
+        "nodeSourceSha256": "4fdf90671033ed71072adfa518d0a9231cb1be70a7dc3a412a1fb2ada4694e2d",
+        "note": "Node startAspStream explicitly requires DOM/Wuying WebSDK; outside JDK 8/11 JVM binding."
+      },
+      {
+        "name": "stopAspStream",
+        "source": "wuying-sdk-nodejs/src/manager/asp-manager.ts",
+        "status": "browser-platform",
+        "nodeSourceSha256": "4fdf90671033ed71072adfa518d0a9231cb1be70a7dc3a412a1fb2ada4694e2d",
+        "note": "Node startAspStream explicitly requires DOM/Wuying WebSDK; outside JDK 8/11 JVM binding."
+      }
+    ],
+    "CloudAgentManager": [
+      {
+        "name": "listAgentInstances",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      },
+      {
+        "name": "describeCreditPackageAgents",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      },
+      {
+        "name": "describeCreditUsageInfo",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      },
+      {
+        "name": "updateAgentInstance",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      },
+      {
+        "name": "approveFotaUpdate",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      },
+      {
+        "name": "generateSceneUrl",
+        "source": "wuying-sdk-nodejs/src/manager/cloud-agent-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "5bec1d3a10f5f7623f137d8885a5fedeb691deac61701c13f3b3c4da036aec53",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CloudAgentManager.java"
+      }
+    ],
+    "ConversationManager": [
+      {
+        "name": "listGroupSyncStates",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listGroups",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "syncConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "syncGroup",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeGroupSyncStates",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeLiveProcess",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "prepareConversationAttachmentTarget",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "createConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listConversationGroups",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeConversationGroups",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listSidebarConversations",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeSidebarConversations",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getMessageFiles",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getMessagePresentation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listActiveExecutions",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeActiveExecutions",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "cancelExecution",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getComposerCapabilities",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getCommandReceipt",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeCommandReceipt",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "steerTurn",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "setConversationPinned",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getConversationStorageContext",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getConversationHeaderMetadata",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listMemberCandidates",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getMemberSnapshot",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getMutation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeMutation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listConversations",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeConversations",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "renameConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "updateConversationConfig",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "setConversationConfigOption",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getConversationConfig",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeConversationConfig",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "archiveConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "unarchiveConversation",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listMembers",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeMembers",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "addMember",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "updateMember",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "removeMember",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "sendMessage",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "sendMessageStream",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "sendMessageAndWait",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "resolveConversationRead",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listConversationHistory",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeConversationHistory",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listMessages",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeMessages",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listExecutionActivity",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeExecutionActivity",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getMessageDetail",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getTurn",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeTurn",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "cancelTurn",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "refreshPendingInteractions",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "listInteractions",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "subscribeInteractions",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "respondPermission",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "getQuestionResponseReceipt",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      },
+      {
+        "name": "respondQuestion",
+        "source": "wuying-sdk-nodejs/src/manager/conversation-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "6028c6a5d21c3321f0635d9fed8b4e99f931773a3406b01d972673ab1e9b219e",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ConversationManager.java"
+      }
+    ],
+    "CreditManager": [
+      {
+        "name": "describeCreditPackageAgents",
+        "source": "wuying-sdk-nodejs/src/manager/credit-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "ddf3826189d5e2e670bef90c93e8949447ac24dc622adbbeda2f1b3f157ae586",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CreditManager.java"
+      },
+      {
+        "name": "describeCreditUsageInfo",
+        "source": "wuying-sdk-nodejs/src/manager/credit-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "ddf3826189d5e2e670bef90c93e8949447ac24dc622adbbeda2f1b3f157ae586",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/CreditManager.java"
+      }
+    ],
+    "ModelManager": [
+      {
+        "name": "getAgentInstanceModelConfig",
+        "source": "wuying-sdk-nodejs/src/manager/model-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "0ed07b51356dd98ca7c349bc592885abae7685e1e0852b1bdcb0a299cfca8fb7",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ModelManager.java"
+      },
+      {
+        "name": "setChannelGroupModel",
+        "source": "wuying-sdk-nodejs/src/manager/model-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "0ed07b51356dd98ca7c349bc592885abae7685e1e0852b1bdcb0a299cfca8fb7",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ModelManager.java"
+      }
+    ],
+    "ResourceManager": [
+      {
+        "name": "attachImGroupFile",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "getImGroupAttachmentOperation",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "stageDraftAttachment",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "listDraftAttachments",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "commitDraftAttachments",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "discardDraftAttachments",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "getDraftAttachmentPreview",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "listWorkspaces",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "createWorkspace",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "listResources",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "subscribeResources",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "getConversationResources",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "subscribeConversationResources",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "setConversationResources",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "stageAttachment",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "discardAttachment",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      },
+      {
+        "name": "getAttachmentAccess",
+        "source": "wuying-sdk-nodejs/src/manager/resource-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "876784b8d0df69e1a1e645056faf862fd66edf3e2e2b096a43ee868196ef6024",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/ResourceManager.java"
+      }
+    ],
+    "SkillManager": [
+      {
+        "name": "listCategories",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      },
+      {
+        "name": "listInstalledSkills",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      },
+      {
+        "name": "setSkillEnabled",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      },
+      {
+        "name": "listAgentAuthedSkills",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      },
+      {
+        "name": "entInstallSkills",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      },
+      {
+        "name": "entUninstallSkills",
+        "source": "wuying-sdk-nodejs/src/manager/skill-manager.ts",
+        "status": "mapped-source-entry",
+        "nodeSourceSha256": "9821bf2e0d61f80d3eada1d9f6675585a10e3bbfb7a09cc1aba3a5caf5297e47",
+        "java": "src/main/java/com/aliyun/wuying/sdk/manager/SkillManager.java"
+      }
+    ]
+  },
+  "sourceMappingOnly": true,
+  "meaning": "Entry coverage is not per-method server acceptance. See node-alignment.md for fixture, fake, JVM and deployment evidence.",
+  "counts": {
+    "commonEntries": 114,
+    "mapped": 114,
+    "browserOnlyEntries": 3
+  },
+  "historical_evidence_only": true,
+  "current_contract": "These frozen baseline ledgers are not the current public surface. Reserved resource catalog/selection APIs and DTOs were removed on 2026-11-17; use current source and generated SDK Reference."
+}

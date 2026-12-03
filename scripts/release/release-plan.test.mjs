@@ -1,0 +1,265 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, writeFile, rm, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { test } from 'node:test';
+import { archive, bumpVersion, prepare, validateGeneratedRequest, validatePlan, verifyCompletion, writeReport } from './release-plan.mjs';
+import { fragmentBytes, hash, historyIndex, key } from './release-history.mjs';
+import { renderFragment, validateRepository } from './change-fragment.mjs';
+const SOURCE = 'a'.repeat(40);
+const CONFIG = JSON.parse(await readFile(new URL('./release-units.json', import.meta.url)));
+const encode = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+async function put(root, file, content) {
+  await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+  await writeFile(path.join(root, file), content);
+}
+async function fixture(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'wuying-release-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await put(root, '.changes/README.md', '# 活跃片段\n');
+  for (const unit of ['js-sdk', 'cli']) {
+    const { directory, name, initialVersion: version } = CONFIG.units[unit];
+    await put(root, `${directory}/package.json`, encode({ name, version }));
+    await put(root, `${directory}/package-lock.json`, encode({ name, version, packages: {
+      '': { name, version }, ...(unit === 'cli' ? { 'node_modules/@wuying-team/wuying-sdk': { version: '1.0.0', resolved: 'file:../js-sdk', inBundle: true } } : {}),
+    } }));
+  }
+  await put(root, 'packages/java-sdk/pom.xml', '<project><groupId>com.aliyun</groupId><artifactId>wuying-sdk-java</artifactId><version>0.1.0-SNAPSHOT</version></project>');
+  await put(root, 'packages/go-sdk/go.mod', 'module github.com/aliyun/wuying-sdk-go\n');
+  return root;
+}
+async function fragment(root, id, packages) {
+  await put(root, `.changes/${id}.md`, renderFragment({ packages, category: 'changed', breaking: false,
+    summary: '更新会话查询能力，不改变现有调用方式，无需发布的单元保持原行为。' }));
+}
+async function apply(root, report) {
+  for (const file of report.files) {
+    if (file.contentBase64 === null) await unlink(path.join(root, file.path));
+    else await put(root, file.path, Buffer.from(file.contentBase64, 'base64'));
+  }
+}
+const opts = (root, batch, units, extra = {}) => ({ root, source: SOURCE, batch, units, ...extra });
+function receipt(report) {
+  const plan = report.plan;
+  return { schemaVersion: 1, status: 'completed', batchId: plan.batchId, internalCommit: SOURCE,
+    publicCommit: 'b'.repeat(40), planSha256: hash(encode(plan)), units: plan.packages.map((unit) => ({
+      unit: unit.unit, version: unit.version, channels: Object.fromEntries(unit.requiredChannels.map((channel) => [channel, { status: 'verified' }])) })) };
+}
+
+test('正式版本最高级别仅升一次，0.x 的 major 不降级', () => {
+  assert.equal(bumpVersion('0.2.4', 'major'), '1.0.0');
+  assert.equal(bumpVersion('1.2.4', 'minor'), '1.3.0');
+  assert.equal(bumpVersion('1.2.4', 'none'), '1.2.4');
+  assert.throws(() => bumpVersion('01.0.0', 'patch'));
+  assert.throws(() => bumpVersion('1.0.9007199254740991', 'patch'), /安全范围/);
+});
+test('首次沿用审核基线，日志保留，Java 去除 SNAPSHOT，Go 必须输入初版', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial', { cli: 'minor', 'java-sdk': 'patch', 'go-mobile': 'major' });
+  await put(root, 'packages/cli/CHANGELOG.md', '# CHANGELOG\n\n## 0.1.0\n\n已有审核说明。\n');
+  await assert.rejects(prepare(opts(root, '20261203.1', ['go-mobile'])), /缺少版本基线/);
+  const report = await prepare(opts(root, '20261203.1', ['cli', 'java-sdk', 'go-mobile'], { initialVersions: { 'go-mobile': '0.1.0' } }));
+  assert.deepEqual(report.plan.packages.map((unit) => unit.version), ['0.1.0', '0.1.0', '0.1.0']);
+  await apply(root, report);
+  assert.match(await readFile(path.join(root, 'packages/cli/CHANGELOG.md'), 'utf8'), /已有审核说明/);
+  assert.doesNotMatch(await readFile(path.join(root, 'packages/java-sdk/pom.xml'), 'utf8'), /SNAPSHOT/);
+  assert.equal(await readFile(path.join(root, 'packages/go-sdk/VERSION'), 'utf8'), '0.1.0\n');
+});
+test('一次索引、跨包逐单元去重、草稿不占用、已纳入未成功不重复升版', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'cross', { 'js-sdk': 'minor', cli: 'none' });
+  const first = await prepare(opts(root, '20261203.1', ['js-sdk']));
+  await apply(root, first);
+  await put(root, 'releases/20261204.1.json', encode({ status: 'draft' }));
+  const reads = [];
+  const index = await historyIndex(root, { onRead: (file) => reads.push(file) });
+  assert.equal(index.consumed.has(key('cross', 'js-sdk')), true);
+  assert.equal(index.consumed.has(key('cross', 'cli')), false);
+  assert.equal(new Set(reads).size, reads.length);
+  await assert.rejects(prepare(opts(root, '20261205.1', ['js-sdk'])), /恢复原批次/);
+  const cli = await prepare(opts(root, '20261205.1', ['cli']));
+  assert.equal(cli.plan.packages[0].version, '0.1.0');
+  assert.deepEqual(cli.plan.fragments[0].includedUnits, ['cli']);
+  await assert.rejects(prepare(opts(root, '20261203.1', ['cli'])), /恢复原批次/);
+});
+test('已发布基线最高 bump 和 CLI 联动，确定性输出及 patch', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial', { 'js-sdk': 'none', cli: 'none' });
+  const initial = await prepare(opts(root, '20261203.1', ['js-sdk', 'cli']));
+  await apply(root, initial);
+  const proofs = { completed: [receipt(initial)], verifyEvidence: async () => {} };
+  await fragment(root, 'fix', { 'js-sdk': 'patch' });
+  await fragment(root, 'feature', { 'js-sdk': 'minor' });
+  await assert.rejects(prepare(opts(root, '20261204.1', ['js-sdk'])), /恢复原批次/);
+  const report = await prepare(opts(root, '20261204.1', ['js-sdk'], proofs));
+  assert.deepEqual(report.plan.packages.map((item) => [item.unit, item.version]), [['js-sdk', '1.1.0'], ['cli', '0.1.1']]);
+  assert.deepEqual(report, await prepare(opts(root, '20261204.1', ['js-sdk'], proofs)));
+  const lock = report.files.find((item) => item.path === 'packages/cli/package-lock.json');
+  const embedded = JSON.parse(Buffer.from(lock.contentBase64, 'base64')).packages['node_modules/@wuying-team/wuying-sdk'];
+  assert.equal(embedded.version, '1.1.0');
+  assert.equal(embedded.resolved, 'file:../js-sdk');
+  await writeReport(root, '_output/test', report);
+  assert.match(await readFile(path.join(root, '_output/test/changes.patch'), 'utf8'), /diff --git/);
+});
+test('跨包部分完成保留，全部正式渠道完成原样归档，归档后定位及旧分支带回拒绝', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'cross', { 'js-sdk': 'patch', cli: 'none' });
+  const bytes = await readFile(path.join(root, '.changes/cross.md'));
+  const node = await prepare(opts(root, '20261203.1', ['js-sdk']));
+  await apply(root, node);
+  const cli = await prepare(opts(root, '20261204.1', ['cli']));
+  await apply(root, cli);
+  const base = { root, source: SOURCE, batch: '20261205.1', verifyEvidence: async () => {} };
+  await assert.rejects(archive({ ...base, evidence: [receipt(node)] }), /没有全部完成/);
+  const bad = receipt(node); bad.units[0].channels.anpm.status = 'planned';
+  await assert.rejects(archive({ ...base, evidence: [bad, receipt(cli)] }), /渠道验收不完整/);
+  const evidence = [receipt(node), receipt(cli)];
+  const report = await archive({ ...base, evidence });
+  await apply(root, report);
+  const index = await historyIndex(root);
+  assert.deepEqual(await fragmentBytes(root, node.plan.fragments[0], index), bytes);
+  await validatePlan({ root, batch: node.plan.batchId });
+  assert.equal((await archive({ ...base, evidence })).reused, true);
+  await put(root, '.changes/cross.md', bytes);
+  await assert.rejects(prepare(opts(root, '20261206.1', ['cli'])), /带回已归档/);
+});
+test('冲突历史、片段篡改和凭空完成被拒绝', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial', { 'js-sdk': 'none' });
+  const report = await prepare(opts(root, '20261203.1', ['js-sdk']));
+  await apply(root, report);
+  await assert.rejects(archive({ root, source: SOURCE, batch: '20261204.1', evidence: [receipt(report)] }), /权威验收/);
+  await put(root, '.changes/initial.md', '篡改正文');
+  await assert.rejects(validatePlan({ root, batch: '20261203.1' }), /摘要改变/);
+  const conflict = structuredClone(report.plan);
+  conflict.batchId = '20261204.1'; conflict.releaseTag = 'release/20261204.1';
+  conflict.packages[0].tag = conflict.releaseTag;
+  await put(root, 'releases/20261204.1.json', encode(conflict));
+  await assert.rejects(historyIndex(root), /重复纳入/);
+});
+test('无末尾换行的 patch 可应用且原文不丢失', async (t) => {
+  const root = await fixture(t);
+  await put(root, 'plain.txt', '旧内容');
+  const report = { batchId: '20261203.1', files: [{ path: 'plain.txt', beforeSha256: hash(Buffer.from('旧内容')),
+    afterSha256: hash(Buffer.from('新内容')), contentBase64: Buffer.from('新内容').toString('base64') }] };
+  await writeReport(root, '_output/test', report);
+  execFileSync('git', ['apply', '_output/test/changes.patch'], { cwd: root });
+  assert.equal(await readFile(path.join(root, 'plain.txt'), 'utf8'), '新内容');
+});
+test('固定 Git 来源重新生成准备及归档申请，拒绝业务夹带和 master 前进', async (t) => {
+  const root = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=离线测试', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', '离线夹具');
+    return git('rev-parse', 'HEAD');
+  };
+  await fragment(root, 'initial', { 'js-sdk': 'patch' });
+  const source = commit();
+  const report = await prepare({ root, source, batch: '20261203.1', units: ['js-sdk'], historyRef: source });
+  await apply(root, report);
+  const changed = report.files.map((item) => ({ path: item.path, status: item.beforeSha256 ? 'M' : 'A' }));
+  assert.equal(await validateGeneratedRequest({ root, base: source, changed }), true);
+  await put(root, 'packages/js-sdk/business.ts', '业务夹带');
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed: [...changed, { path: 'packages/js-sdk/business.ts', status: 'A' }] }), /越界修改/);
+  await unlink(path.join(root, 'packages/js-sdk/business.ts'));
+  const prepared = commit();
+  await assert.rejects(validateGeneratedRequest({ root, base: prepared, changed }), /master 已前进/);
+  const archiveReport = await archive({ root, source: prepared, batch: '20261204.1', historyRef: prepared,
+    evidence: [receipt(report)], verifyEvidence: async () => {} });
+  await apply(root, archiveReport);
+  const moved = archiveReport.files.map((item) => ({ path: item.path, status: item.afterSha256 === null ? 'D' : 'A' }));
+  assert.equal(await validateGeneratedRequest({ root, base: prepared, changed: moved, verifyEvidence: async () => {} }), true);
+  const movedFile = archiveReport.files.find((item) => item.path.endsWith('/fragments/initial.md'));
+  await put(root, movedFile.path, '归档篡改');
+  await assert.rejects(validateGeneratedRequest({ root, base: prepared, changed: moved, verifyEvidence: async () => {} }), /生成文件不一致/);
+});
+
+test('历史规模增加仍每份只读一次，按数字批次排序且不读取归档正文', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'seed', { cli: 'none' });
+  const initial = await prepare(opts(root, '20261203.1', ['cli']));
+  for (let count = 1; count <= 120; count++) {
+    const plan = structuredClone(initial.plan);
+    plan.batchId = `20261203.${count}`; plan.releaseTag = `release/${plan.batchId}`;
+    plan.packages[0].tag = plan.releaseTag;
+    plan.fragments[0].id = `fragment-${count}`; plan.fragments[0].path = `.changes/fragment-${count}.md`;
+    await put(root, `releases/${plan.batchId}.json`, encode(plan));
+  }
+  const reads = [];
+  const index = await historyIndex(root, { onRead: (file) => reads.push(file) });
+  assert.equal(reads.length, 120);
+  assert.equal(new Set(reads).size, 120);
+  assert.equal([...index.plans.keys()].at(-1), '20261203.120');
+  assert.equal(reads.some((file) => file.includes('/fragments/')), false);
+});
+
+test('归档前后同一活跃片段的选择和版本一致，旧首版缺 anpm 不可归档', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial', { 'js-sdk': 'none' });
+  const initial = await prepare(opts(root, '20261203.1', ['js-sdk']));
+  await apply(root, initial);
+  const proof = receipt(initial);
+  await fragment(root, 'active', { 'js-sdk': 'minor' });
+  const before = await prepare(opts(root, '20261205.1', ['js-sdk'], { completed: [proof], verifyEvidence: async () => {} }));
+  const archived = await archive({ root, source: SOURCE, batch: '20261204.1', evidence: [proof], verifyEvidence: async () => {} });
+  await apply(root, archived);
+  const after = await prepare(opts(root, '20261205.1', ['js-sdk']));
+  assert.deepEqual(after.plan.packages, before.plan.packages);
+  assert.deepEqual(after.plan.fragments, before.plan.fragments);
+
+  const legacyRoot = await fixture(t);
+  await fragment(legacyRoot, 'legacy', { 'js-sdk': 'none' });
+  const legacy = await prepare(opts(legacyRoot, '20261202.1', ['js-sdk']));
+  legacy.plan.initialRelease = true;
+  delete legacy.plan.packages[0].requiredChannels;
+  await put(legacyRoot, 'releases/20261202.1.json', encode(legacy.plan));
+  const receiptLegacy = receipt({ plan: { ...legacy.plan, packages: [{ ...legacy.plan.packages[0], requiredChannels: ['npm', 'githubRelease'] }] } });
+  receiptLegacy.planSha256 = hash(encode(legacy.plan));
+  await assert.rejects(archive({ root: legacyRoot, source: SOURCE, batch: '20261204.1', evidence: [receiptLegacy], verifyEvidence: async () => {} }), /渠道验收不完整/);
+});
+
+test('正式证据在缺少只读身份或 HOME 不一致时不启动回读进程', async (t) => {
+  const saved = { ...process.env };
+  t.after(() => { process.env = saved; });
+  let calls = 0;
+  const execute = () => { calls++; };
+  for (const context of [{}, { RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED: 'true', RELEASE_ARCHIVE_READONLY_HOME: 'relative' },
+    { RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED: 'true', RELEASE_ARCHIVE_READONLY_HOME: '/受控测试/只读身份' }]) {
+    process.env = { HOME: '/受控测试/原身份', ...context };
+    await assert.rejects(verifyCompletion({}, '/受控测试', execute), /隔离只读身份/);
+  }
+  assert.equal(calls, 0);
+});
+
+test('正式证据仅传入受控 HOME、只读 token 和工具路径', async (t) => {
+  const saved = { ...process.env };
+  t.after(() => { process.env = saved; });
+  process.env = { HOME: '/受控测试/只读身份', PATH: '/bin', TMPDIR: '/tmp',
+    RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED: 'true', RELEASE_ARCHIVE_READONLY_HOME: '/受控测试/只读身份',
+    GH_TOKEN: '测试只读身份', NODE_AUTH_TOKEN: '测试包仓身份', RELEASE_REPO_WRITER_HOME: '/受控测试/写身份',
+    GIT_CONFIG_GLOBAL: '/受控测试/不允许继承的配置' };
+  const proof = { status: 'completed' };
+  let calls = 0;
+  await verifyCompletion(proof, '/受控测试', (command, args, options) => {
+    calls++;
+    assert.equal(command, 'python3');
+    assert.deepEqual(args.slice(1), ['verify-completion', '--receipt-stdin']);
+    assert.equal(options.cwd, '/受控测试');
+    assert.deepEqual(JSON.parse(options.input), proof);
+    assert.deepEqual(options.env, { HOME: '/受控测试/只读身份', PATH: '/bin', TMPDIR: '/tmp',
+      GH_TOKEN: '测试只读身份', GIT_CONFIG_NOSYSTEM: '1' });
+  });
+  assert.equal(calls, 1);
+});
+
+test('日常活跃检查不读取任何历史归档正文', async (t) => {
+  const root = await fixture(t);
+  await put(root, 'releases/archive/20261203.1/fragments/invalid.md', '不是合法片段');
+  await fragment(root, 'active', { cli: 'none' });
+  const result = await validateRepository({ root });
+  assert.equal(result.ok, true);
+  assert.equal(result.fragmentCount, 1);
+});

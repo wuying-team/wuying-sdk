@@ -1,0 +1,293 @@
+{
+  "baseline": "4d52a1af8010507a829f3817c0b43c37fdd97a6e",
+  "allowed": {
+    "group_changed": [
+      "groupId",
+      "event",
+      "membershipGeneration",
+      "memberRevision",
+      "joinedAtMs"
+    ],
+    "hello": [
+      "v",
+      "clientInstanceId",
+      "capability",
+      "runForm",
+      "auth",
+      "identityKind",
+      "receiveGroupMessages",
+      "clientInfo",
+      "groupSyncMode",
+      "streamMode",
+      "durableBatchMode"
+    ],
+    "welcome": [
+      "v",
+      "sessionId",
+      "userId",
+      "platformId",
+      "clientType",
+      "serverTimeMs",
+      "capability",
+      "runForm",
+      "identityKind",
+      "receiveGroupMessages",
+      "groupSyncMode",
+      "streamMode",
+      "durableBatchMode",
+      "durableBatchOwnerUserId"
+    ],
+    "ping": [
+      "tsMs"
+    ],
+    "pong": [
+      "tsMs"
+    ],
+    "publish": [
+      "frameId",
+      "groupId",
+      "conversationId",
+      "clientMessageId",
+      "deliveryClass",
+      "data",
+      "stream"
+    ],
+    "publish_result": [
+      "frameId",
+      "groupId",
+      "conversationId",
+      "clientMessageId",
+      "serverMessageId",
+      "deliveryClass",
+      "seq",
+      "persisted",
+      "state",
+      "stream"
+    ],
+    "delivery": [
+      "groupId",
+      "messageId",
+      "clientMessageId",
+      "senderUserId",
+      "deliveryClass",
+      "seq",
+      "data",
+      "stream"
+    ],
+    "history_get": [
+      "frameId",
+      "groupId",
+      "afterSeq",
+      "maxRecords"
+    ],
+    "history_page": [
+      "frameId",
+      "groupId",
+      "snapshotMaxSeq",
+      "nextAfterSeq",
+      "more",
+      "records"
+    ],
+    "publish_state_get": [
+      "frameId",
+      "groupId",
+      "clientMessageId"
+    ],
+    "call": [
+      "frameId",
+      "operation",
+      "request",
+      "proof"
+    ],
+    "call_result": [
+      "frameId",
+      "operation",
+      "result"
+    ],
+    "error": [
+      "frameId",
+      "code",
+      "message",
+      "retryable",
+      "clientMessageId"
+    ]
+  },
+  "required": {
+    "group_changed": [
+      "groupId",
+      "event",
+      "membershipGeneration",
+      "memberRevision",
+      "joinedAtMs"
+    ],
+    "hello": [
+      "v",
+      "clientInstanceId",
+      "capability",
+      "runForm",
+      "auth"
+    ],
+    "welcome": [
+      "v",
+      "sessionId",
+      "userId",
+      "platformId",
+      "serverTimeMs",
+      "capability"
+    ],
+    "ping": [
+      "tsMs"
+    ],
+    "pong": [
+      "tsMs"
+    ],
+    "publish": [
+      "frameId",
+      "clientMessageId",
+      "deliveryClass",
+      "data"
+    ],
+    "publish_result": [
+      "frameId",
+      "clientMessageId",
+      "serverMessageId",
+      "deliveryClass",
+      "seq",
+      "persisted",
+      "state"
+    ],
+    "delivery": [
+      "groupId",
+      "messageId",
+      "clientMessageId",
+      "senderUserId",
+      "deliveryClass",
+      "seq",
+      "data"
+    ],
+    "history_get": [
+      "frameId",
+      "groupId",
+      "afterSeq"
+    ],
+    "history_page": [
+      "frameId",
+      "groupId",
+      "snapshotMaxSeq",
+      "nextAfterSeq",
+      "more",
+      "records"
+    ],
+    "publish_state_get": [
+      "frameId",
+      "clientMessageId"
+    ],
+    "call": [
+      "frameId",
+      "operation",
+      "request"
+    ],
+    "call_result": [
+      "frameId",
+      "operation",
+      "result"
+    ],
+    "error": [
+      "code",
+      "retryable"
+    ]
+  },
+  "directions": {
+    "group_changed": [
+      false,
+      true
+    ],
+    "hello": [
+      true,
+      false
+    ],
+    "welcome": [
+      false,
+      true
+    ],
+    "ping": [
+      true,
+      true
+    ],
+    "pong": [
+      true,
+      true
+    ],
+    "publish": [
+      true,
+      false
+    ],
+    "publish_result": [
+      false,
+      true
+    ],
+    "delivery": [
+      false,
+      true
+    ],
+    "history_get": [
+      true,
+      false
+    ],
+    "history_page": [
+      false,
+      true
+    ],
+    "publish_state_get": [
+      true,
+      false
+    ],
+    "call": [
+      true,
+      false
+    ],
+    "call_result": [
+      false,
+      true
+    ],
+    "error": [
+      false,
+      true
+    ]
+  },
+  "operations": [
+    "create_virtual_group",
+    "get_virtual_group",
+    "list_virtual_groups",
+    "list_recent_virtual_groups",
+    "list_virtual_groups_v1",
+    "get_virtual_groups_v1",
+    "list_group_changes_v1",
+    "resolve_virtual_group_v1",
+    "add_members",
+    "remove_members",
+    "list_members",
+    "update_profile",
+    "close",
+    "audit_closed_history",
+    "stream_list",
+    "stream_state",
+    "stream_history",
+    "durable_batch_publish_v1"
+  ],
+  "errorCodes": [
+    "INVALID_ARGUMENT",
+    "DATA_TOO_LARGE",
+    "NOT_VIRTUAL_GROUP_MEMBER",
+    "VIRTUAL_GROUP_CLOSED",
+    "MESSAGE_CONFLICT",
+    "STALE_MEMBER_REVISION",
+    "PERSISTENCE_UNKNOWN",
+    "NOT_FOUND",
+    "UNAUTHORIZED",
+    "CONFLICT",
+    "UNSUPPORTED_VERSION",
+    "OVERLOADED",
+    "INTERNAL"
+  ]
+}

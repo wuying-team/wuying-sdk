@@ -1,0 +1,101 @@
+{
+  "protocol": "agmsg/v1/on_demand",
+  "cases": [
+    {
+      "name": "legacy_hello",
+      "valid": true,
+      "direction": "sdk_to_im",
+      "wire": "{\"t\":\"hello\",\"v\":1,\"clientInstanceId\":\"contract-test\",\"capability\":\"virtual_group_v1\",\"runForm\":\"web\",\"auth\":{\"token\":\"local-test-only\"}}"
+    },
+    {
+      "name": "on_demand_hello",
+      "valid": true,
+      "direction": "sdk_to_im",
+      "wire": "{\"t\":\"hello\",\"v\":1,\"clientInstanceId\":\"contract-test\",\"capability\":\"virtual_group_v1\",\"runForm\":\"web\",\"auth\":{\"token\":\"local-test-only\"},\"groupSyncMode\":\"on_demand\"}"
+    },
+    {
+      "name": "unknown_mode",
+      "valid": false,
+      "direction": "sdk_to_im",
+      "wire": "{\"t\":\"hello\",\"v\":1,\"clientInstanceId\":\"contract-test\",\"capability\":\"virtual_group_v1\",\"runForm\":\"web\",\"auth\":{\"token\":\"local-test-only\"},\"groupSyncMode\":\"full\"}"
+    },
+    {
+      "name": "publish_only_mode",
+      "valid": false,
+      "direction": "sdk_to_im",
+      "wire": "{\"t\":\"hello\",\"v\":1,\"clientInstanceId\":\"contract-test\",\"capability\":\"virtual_group_v1\",\"runForm\":\"web\",\"auth\":{\"token\":\"local-test-only\"},\"groupSyncMode\":\"on_demand\",\"identityKind\":\"desktop\",\"receiveGroupMessages\":false}"
+    },
+    {
+      "name": "on_demand_welcome",
+      "valid": true,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"welcome\",\"v\":1,\"sessionId\":\"s\",\"userId\":\"u\",\"platformId\":5,\"serverTimeMs\":1790000000000,\"capability\":\"virtual_group_v1\",\"groupSyncMode\":\"on_demand\"}"
+    },
+    {
+      "name": "joined",
+      "valid": true,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "removed",
+      "valid": true,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"removed\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "closed",
+      "valid": true,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"closed\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "outbound_notification",
+      "valid": false,
+      "direction": "sdk_to_im",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "unknown_field",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000,\"data\":{}}"
+    },
+    {
+      "name": "zero_generation",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":0,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "negative_join_time",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":-1}"
+    },
+    {
+      "name": "wrong_group",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"sg_old\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "unsafe_revision",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"membershipGeneration\":1,\"memberRevision\":9007199254740992,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "unknown_event",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"updated\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    },
+    {
+      "name": "duplicate_event",
+      "valid": false,
+      "direction": "im_to_sdk",
+      "wire": "{\"t\":\"group_changed\",\"groupId\":\"agv_contract\",\"event\":\"joined\",\"event\":\"removed\",\"membershipGeneration\":1,\"memberRevision\":2,\"joinedAtMs\":1790000000000}"
+    }
+  ]
+}

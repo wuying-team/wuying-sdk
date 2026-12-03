@@ -1,21 +1,18 @@
 {
-  "name": "wuying-sdk-documentation",
+  "name": "wuying-sdk-monorepo",
   "private": true,
-  "version": "0.0.0",
-  "description": "Developer documentation for Wuying SDK",
-  "engines": {
-    "node": ">=20.17.0"
-  },
   "scripts": {
-    "docs:dev": "cd docs && mint dev --no-open",
-    "docs:validate": "cd docs && mint validate",
-    "docs:links": "cd docs && mint broken-links",
-    "docs:generate-api": "node scripts/generate-full-api.cjs",
-    "docs:check-api": "node scripts/generate-full-api.cjs --check",
-    "docs:check-examples": "python3 scripts/check-example-languages.py"
+    "change:add": "node scripts/release/create-change.mjs",
+    "change:check": "node scripts/release/validate-changes.mjs",
+    "change:test": "node --test scripts/release/*.test.mjs",
+    "llms:build": "node scripts/build-llms-txt.mjs",
+    "docs:check": "node --test scripts/docs.test.mjs && node scripts/check-docs.mjs && node scripts/build-llms-txt.mjs --check"
   },
   "devDependencies": {
-    "mint": "4.3.8",
-    "typescript": "6.0.3"
+    "@esbuild-plugins/node-modules-polyfill": "^0.2.2",
+    "buffer": "^6.0.3",
+    "crypto-browserify": "^3.12.1",
+    "process": "^0.11.10",
+    "rollup-plugin-node-polyfills": "^0.2.1"
   }
 }

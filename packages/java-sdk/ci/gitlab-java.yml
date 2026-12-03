@@ -1,0 +1,34 @@
+# Include this file from the SDK repository's actual GitLab pipeline after assigning
+# these three runner tags and WY_JDK8_HOME/WY_JDK11_HOME on each runner.
+# This template has not been run on remote runners in the current local task.
+wuying-java-contract:
+  stage: test
+  parallel:
+    matrix:
+      - JAVA_SDK_OS: linux
+        JAVA_SDK_ARCH: amd64
+        JAVA_SDK_RUNNER: java-sdk-linux-amd64
+        JAVA_SDK_RUNTIME: ["8", "11"]
+      - JAVA_SDK_OS: windows
+        JAVA_SDK_ARCH: amd64
+        JAVA_SDK_RUNNER: java-sdk-windows-amd64
+        JAVA_SDK_RUNTIME: ["8", "11"]
+      - JAVA_SDK_OS: macos
+        JAVA_SDK_ARCH: arm64
+        JAVA_SDK_RUNNER: java-sdk-macos-arm64
+        JAVA_SDK_RUNTIME: ["8", "11"]
+  tags: ["$JAVA_SDK_RUNNER"]
+  script:
+    - python3 packages/java-sdk/scripts/ci-verify.py
+  artifacts:
+    when: always
+    paths:
+      - packages/java-sdk/target/surefire-reports/
+      - packages/java-sdk/target/failsafe-reports/
+      - packages/java-sdk/target/*-SNAPSHOT.jar
+      - packages/java-sdk/target/*-sources.jar
+      - packages/java-sdk/target/*-javadoc.jar
+    reports:
+      junit:
+        - packages/java-sdk/target/surefire-reports/TEST-*.xml
+        - packages/java-sdk/target/failsafe-reports/TEST-*.xml

@@ -1,0 +1,16 @@
+{
+  "name": "dsh-wuying-cloud-desktops",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "main": "plugin.mjs",
+  "description": "通过无影 CLI 访问已授权云电脑，委派任务并查询执行结果。",
+  "icon": "./icon.svg",
+  "exports": { ".": "./plugin.mjs", "./client": "./client.js", "./package.json": "./package.json", "./cordis.patch.yml": "./cordis.patch.yml", "./locale/*.json": "./locale/*.json" },
+  "dsh": { "manifestVersion": 1, "bundle": { "patch": "./cordis.patch.yml", "platforms": ["win32"], "listedByDefault": true }, "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"] } },
+  "engines": { "node": ">=24.11.0", "dsh": "0.2.2-rc.1" },
+  "dependencies": { "indexeddbshim": "19.0.7", "@wuying-team/wuying-sdk": "file:./vendor/wuying-sdk" },
+  "scripts": {"build":"node build.mjs","test":"node --test *.test.mjs"},
+  "devDependencies":{"commander":"15.0.0","esbuild":"0.27.7","react":"18.3.1","react-dom":"18.3.1"},
+  "files":["plugin.mjs","auth.mjs","auth-worker.mjs","asp-sessions.mjs","client.js","package.json","cordis.patch.yml","locale","icon.svg","wuying-current.mjs","wuying.cmd","asp-viewer.mjs","asp-viewer.html","patch-idb.mjs","vendor","README.md"]
+}

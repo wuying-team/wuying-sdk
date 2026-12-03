@@ -1,0 +1,19 @@
+# 统一准入结果。needs 由入口流水线声明，只有全部依赖成功后本任务才会运行。
+name: "多语言 CI 聚合准入"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 5m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "确认准入提交"
+    shell: bash
+    envs:
+      EXPECTED_COMMIT: "${{git.commitId}}"
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      actual="$(git rev-parse HEAD)"
+      test "$actual" = "$EXPECTED_COMMIT"
+      printf '准入提交：%s\n' "$actual"
+      printf '%s\n' "所有必需 SDK、契约、文档与 Changelog 变更片段任务均已通过。"

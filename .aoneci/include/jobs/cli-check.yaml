@@ -1,0 +1,69 @@
+# CLI 依赖本仓 Node SDK；build:sdk 构建临时副本，不覆盖兄弟源码目录。
+name: "CLI 构建与测试"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/cli-check
+      git rev-parse HEAD > .ci-results/cli-check/revision.txt
+  - name: "安装 Node"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  # 系统库不跨 Step 容器保留；安装、编译及测试必须在同一容器内执行。
+  - name: "CLI 原生环境、锁定安装、隔离构建与单元测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      {
+        # canvas 在预编译包不可达时需要 Cairo、Pango 和 Pixman 开发库。
+        yum -y install gcc-c++ make pkgconfig pixman-devel cairo-devel pango-devel libjpeg-turbo-devel giflib-devel
+        pkg-config --modversion pixman-1 cairo pango
+        g++ --version
+      } 2>&1 | tee .ci-results/cli-check/native-env.log
+      {
+        # 使用本机 Node 头文件并直接源码编译，避免下载外网头文件或预编译包。
+        node_prefix="$(dirname "$(dirname "$(command -v node)")")"
+        test -f "$node_prefix/include/node/common.gypi" || { echo "未找到 Node 头文件：$node_prefix/include/node"; exit 1; }
+        export npm_config_nodedir="$node_prefix"
+        export npm_config_build_from_source=true
+        node --version
+        npm --version
+        echo "npm_config_nodedir=$npm_config_nodedir"
+        echo "npm_config_build_from_source=$npm_config_build_from_source"
+        npm ci --include=dev --prefix packages/js-sdk
+        npm ci --include=dev --install-links --prefix packages/cli
+        npm run ci:build-native-sqlite --prefix packages/cli
+      } 2>&1 | tee .ci-results/cli-check/install.log
+      bash scripts/ci/package-artifacts.sh begin cli --platform aone --run-id "${{pipeline.inst.id}}"
+      {
+        npm run build:sdk --prefix packages/cli
+        test -s packages/cli/src/sdk-build.json
+      } 2>&1 | tee .ci-results/cli-check/build.log
+      npm test --prefix packages/cli 2>&1 | tee .ci-results/cli-check/test.log
+      # 消费者安装依赖原生系统库，仍在当前 Step 完成。
+      bash scripts/ci/package-artifacts.sh collect cli --platform aone --run-id "${{pipeline.inst.id}}"
+  - name: "归档 CLI 安装包、来源与校验"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: cli-package
+      path: _output/ci-artifacts/cli/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "上传 CLI 检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: cli-check-logs
+      path: .ci-results/cli-check/**
+      retention-days: 7
+      if-no-files-found: error

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "response_ack.json",
+  "title": "response_ack",
+  "description": "IM confirmation that the result was recorded as required (and committed to history when persist=true). The target SDK may resend an identical response until this arrives or its bounded retry budget is exhausted; this is transmission retry only and never re-executes business logic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "deliveryId", "status", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "response_ack" },
+    "deliveryId": { "$ref": "common.json#/$defs/DeliveryId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "status": { "const": "recorded" },
+    "data": { "type": "null" }
+  }
+}

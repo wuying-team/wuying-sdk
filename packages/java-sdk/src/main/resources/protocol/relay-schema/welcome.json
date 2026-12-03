@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "welcome.json",
+  "title": "welcome",
+  "description": "Server acceptance of the hello frame. Only a valid welcome makes connect() succeed. sessionId is random per connection and is never reused across reconnects.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "sessionId", "userId", "serverTime", "dedupEpoch", "limits", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "welcome" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "sessionId": { "$ref": "common.json#/$defs/SessionId" },
+    "userId": { "$ref": "common.json#/$defs/UserId" },
+    "serverTime": { "$ref": "common.json#/$defs/UnixMillis" },
+    "dedupEpoch": { "$ref": "common.json#/$defs/Epoch" },
+    "limits": { "$ref": "common.json#/$defs/WelcomeLimits" },
+    "acceptSyncRequests": { "type": "boolean" },
+    "requestFenceMode": {
+      "description": "可选源会话顺序凭据能力，不属于业务数据或用户身份。",
+      "type": "string", "const": "session_seq_v1"
+    },
+    "deliveryDedupMode": {
+      "description": "可选接收防重能力。新 GC 要求 hello 同时声明 server_once_v1 与 requestFenceMode=session_seq_v1，并获得 welcome 双模式确认；只声明旧模式不足以回收完成记录。",
+      "type": "string", "const": "server_once_v1"
+    },
+    "data": { "type": "null" }
+  }
+}

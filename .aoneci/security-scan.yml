@@ -1,0 +1,15 @@
+# 独立敏感信息检查：指定分支 push 增量，人工运行全量；结果需对应待同步 GitHub 的最终提交。
+# 新分支缺少推送基准时回退全量；全量扫描所选提交的文件快照，不包含全部 Git 历史。
+# 规则集 103=YY 默认精确密钥（AK/Base64 AK/百炼Key/StarAgent Key/GitLab Token）。
+# 不启用规则集 40（开源敏感信息，正则匹配）：试跑运行 90081688 全量扫描报 186 个问题，
+# 抽查均为误报——字段名（key: nativeEntityKey、password:）、测试用 user:pass@example URL、
+# 私钥检测正则及二进制中的 "private key" 字符串。作为卡点会让 master 持续失败。
+# YY 平台同学也推荐用 103 而非 40：规则 40 是纯正则匹配，不够准确。
+# 组件 ci-security-scan 无需 YY 凭证；不要在此写入 source/auth。
+name: "wuying-sdk YY 敏感信息扫描"
+triggers:
+  push:
+    branches: [master, "feature/*", "fix/*", "refactor/*", "release/**"]
+jobs:
+  yy-sensitive-scan:
+    <<: !include jobs/yy-sensitive-scan.yaml
