@@ -1,0 +1,4 @@
+import {withSession} from '../src/session.mjs';
+const output=[],controller=new AbortController();const profile={path:'/not-used-resource-fixture',env:{WUYING_RUNTIME_CONNECT_DIAGNOSTICS:process.argv[2]==='enabled'?'1':'0',WUYING_RUNTIME_CONNECT_RUNTIME_ID:'ecd-freshunit',WUYING_RUNTIME_CONNECT_REQUEST_ID:'root-request-7'},credentials:async()=>({value:{clientId:'fixture',accessKeyID:'SYNTHETIC_AK',accessKeySecret:'SYNTHETIC_SECRET_CREDENTIAL'},persistent:false})};
+const result=await withSession(profile,async({context})=>({timeout:context.timeout,sameSignal:context.signal===controller.signal}),{timeout:4512,signal:controller.signal,resource:true,stderr:{write(line){output.push(line);return true;}}});
+process.stdout.write(JSON.stringify({result,creates:globalThis.fixtureSession.creates,closes:globalThis.fixtureSession.closes,lines:output,pid:process.pid}));

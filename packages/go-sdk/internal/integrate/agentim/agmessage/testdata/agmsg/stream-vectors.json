@@ -1,0 +1,19 @@
+{
+  "nowMs": 1790000000000,
+  "cases": [
+    {"name":"start","valid":true,"meta":"{\"id\":\"flow-a\",\"phase\":\"start\",\"seq\":\"1\",\"issuedAtMs\":1790000000000}"},
+    {"name":"delta","valid":true,"meta":"{\"id\":\"flow:a.1\",\"phase\":\"delta\",\"seq\":\"2\",\"issuedAtMs\":1790000000000}"},
+    {"name":"end","valid":true,"meta":"{\"id\":\"flow\",\"phase\":\"end\",\"seq\":\"3\",\"issuedAtMs\":1790000000000}"},
+    {"name":"max-safe-seq","valid":true,"meta":"{\"id\":\"flow\",\"phase\":\"end\",\"seq\":\"9007199254740991\",\"issuedAtMs\":1790000000000}"},
+    {"name":"start-not-first","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"start\",\"seq\":\"2\",\"issuedAtMs\":1790000000000}"},
+    {"name":"first-not-start","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"delta\",\"seq\":\"1\",\"issuedAtMs\":1790000000000}"},
+    {"name":"unsafe-seq","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"end\",\"seq\":\"9007199254740992\",\"issuedAtMs\":1790000000000}"},
+    {"name":"leading-zero","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"end\",\"seq\":\"02\",\"issuedAtMs\":1790000000000}"},
+    {"name":"numeric-seq","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"end\",\"seq\":2,\"issuedAtMs\":1790000000000}"},
+    {"name":"missing-clock","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"start\",\"seq\":\"1\"}"},
+    {"name":"bad-id","valid":false,"meta":"{\"id\":\"flow/a\",\"phase\":\"start\",\"seq\":\"1\",\"issuedAtMs\":1790000000000}"},
+    {"name":"unknown-field","valid":false,"meta":"{\"id\":\"flow\",\"phase\":\"start\",\"seq\":\"1\",\"issuedAtMs\":1790000000000,\"owner\":\"fake\"}"},
+    {"name":"duplicate-field","valid":false,"meta":"{\"id\":\"flow\",\"id\":\"other\",\"phase\":\"start\",\"seq\":\"1\",\"issuedAtMs\":1790000000000}"},
+    {"name":"case-shadow","valid":false,"meta":"{\"ID\":\"flow\",\"phase\":\"start\",\"seq\":\"1\",\"issuedAtMs\":1790000000000}"}
+  ]
+}

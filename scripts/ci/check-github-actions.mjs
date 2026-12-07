@@ -1,0 +1,327 @@
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+
+const workflowDir = path.resolve('.github/workflows');
+const files = (await readdir(workflowDir))
+  .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+  .sort();
+
+const violations = [];
+const nodeMinimum = '22.12.0';
+const nodeBaseline = '22.22.2';
+const nodeLatest = '24.23.0';
+const goMinimum = '1.22.12';
+const goBaseline = '1.24.3';
+
+// 只检查实际任务和执行块，避免注释中的命令掩盖遗漏。
+function withoutComments(text) {
+  return text.split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+}
+function job(text, name) {
+  const lines = text.split('\n');
+  const start = lines.indexOf(`  ${name}:`);
+  if (start < 0) return '';
+  let end = start + 1;
+  while (end < lines.length && !/^  [\w-]+:/.test(lines[end])) end++;
+  return withoutComments(lines.slice(start, end).join('\n'));
+}
+function runs(text) {
+  const lines = text.split('\n');
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^(\s*)run: (.*)$/);
+    if (!match) continue;
+    if (!/^[|>][-+]?$/.test(match[2])) { blocks.push(match[2]); continue; }
+    const body = [];
+    while (i + 1 < lines.length && (lines[i + 1].trim() === ''
+        || lines[i + 1].match(/^\s*/)[0].length > match[1].length)) body.push(lines[++i].trim());
+    blocks.push(withoutComments(body.join('\n')));
+  }
+  return blocks;
+}
+function commands(text) { return runs(text).flatMap(block => block.split('\n')); }
+function requireCommands(file, text, expected) {
+  const actual = commands(text);
+  for (const command of expected) {
+    if (!actual.some(line => line === command || line.startsWith(`${command} 2>&1`)
+        || line === `${command} \\`)) violations.push(`${file}: missing executable command ${command}`);
+  }
+}
+const sdk = JSON.parse(await readFile('packages/js-sdk/package.json', 'utf8'));
+const sdkLock = JSON.parse(await readFile('packages/js-sdk/package-lock.json', 'utf8'));
+if (sdk.engines?.node !== `>=${nodeMinimum}` || sdkLock.packages?.['']?.engines?.node !== sdk.engines.node) {
+  violations.push('js-sdk: package and lock must declare the same minimum supported Node');
+}
+for (const [name, patchedVersion] of Object.entries({ vite: '6.4.6', vitest: '4.1.12' })) {
+  if (sdk.devDependencies[name] !== patchedVersion
+      || sdkLock.packages?.['']?.devDependencies?.[name] !== sdk.devDependencies[name]
+      || sdkLock.packages?.[`node_modules/${name}`]?.version !== sdk.devDependencies[name]) {
+    violations.push(`js-sdk: ${name} must match its exact declared and locked version`);
+  }
+}
+for (const [name, entry] of Object.entries(sdkLock.packages ?? {})) {
+  if (/node_modules\/@vitest\/[^/]+$/.test(name) && entry.version !== sdk.devDependencies.vitest) {
+    violations.push(`js-sdk: ${name} must match Vitest's patched version`);
+  }
+  if (/node_modules\/esbuild$/.test(name) && !['0.28.2', '0.25.12'].includes(entry.version)) {
+    violations.push(`js-sdk: ${name} must use a validated patched esbuild version`);
+  }
+  if (/node_modules\/source-map-js$/.test(name) && entry.version !== '1.2.2') {
+    violations.push(`js-sdk: ${name} must use patched source-map-js`);
+  }
+}
+// 支持声明不自动改写显式 CI 版本；校验现有基线，避免两侧漂移。
+const toolVersions = await readFile('.tool-versions', 'utf8');
+if (!toolVersions.split('\n').includes(`nodejs ${nodeBaseline}`)) violations.push('.tool-versions: Node baseline drift');
+for (const file of ['.aoneci/include/jobs/node-sdk-check.yaml', '.aoneci/include/jobs/publish-node-anpm.yaml',
+  '.aoneci/publish-node-anpm.yml', '.aoneci/release-prepare.yml']) {
+  const contents = await readFile(file, 'utf8');
+  if (!contents.includes(`node-version: "${nodeBaseline}"`)) violations.push(`${file}: Node baseline drift`);
+}
+const cliLock = JSON.parse(await readFile('packages/cli/package-lock.json', 'utf8'));
+if (cliLock.packages?.['node_modules/@wuying-team/wuying-sdk']?.engines?.node !== sdk.engines.node) {
+  violations.push('cli: bundled SDK lock must preserve the SDK minimum Node declaration');
+}
+for (const file of files) {
+  const contents = await readFile(path.join(workflowDir, file), 'utf8');
+  const lines = contents.split('\n');
+  lines.forEach((line, index) => {
+    const match = line.match(/^\s*-?\s*uses:\s*([^\s#]+)/);
+    if (match && !match[1].startsWith('./')) {
+      const separator = match[1].lastIndexOf('@');
+      const ref = separator === -1 ? '' : match[1].slice(separator + 1);
+      if (!/^[0-9a-f]{40}$/.test(ref)) {
+        violations.push(`${file}:${index + 1}: external action is not pinned to a full commit SHA: ${match[1]}`);
+      }
+    }
+    const container = line.match(/^\s*container:\s*([^\s#]+)/);
+    if (container && !container[1].includes('@sha256:')) {
+      violations.push(`${file}:${index + 1}: job container is not pinned by digest: ${container[1]}`);
+    }
+  });
+  if (/^\s*pull_request_target\s*:/m.test(contents)) {
+    violations.push(`${file}: pull_request_target is forbidden for untrusted public contributions`);
+  }
+  if (file === 'security.yml') {
+    const setup = contents.indexOf('uses: actions/setup-go@');
+    const init = contents.indexOf('uses: github/codeql-action/init@');
+    const build = contents.indexOf('run: go build ./...');
+    const analyze = contents.indexOf('uses: github/codeql-action/analyze@');
+    if (!(setup >= 0 && setup < init && init < build && build < analyze)
+        || !contents.includes("build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}")
+        || !contents.includes('go-version: 1.24.3')
+        || !contents.includes("if: matrix.language == 'go'\n        working-directory: packages/go-sdk\n        env:\n          GOWORK: 'off'")) {
+      violations.push(`${file}: Go CodeQL must use fixed Go, manual module build, then analyze; JS/Java remain none`);
+    }
+  }
+  if (file === 'reusable-go.yml' && (/go mod tidy\s+-diff/.test(contents)
+      || !/go mod tidy\n +git diff --exit-code -- go.mod go.sum/.test(contents))) {
+    violations.push(`${file}: Go 1.22 requires tidy followed by a dependency diff check`);
+  }
+  if (file === 'reusable-cli.yml' && !/dnf -y install dnf-plugins-core\n +dnf config-manager --set-enabled powertools\n +dnf -y install/.test(contents)) {
+    violations.push(`${file}: AlmaLinux 8 native prerequisites require official powertools`);
+  }
+  if (file === 'reusable-ios.yml' && !contents.includes('runs-on: macos-15')) {
+    violations.push(`${file}: iOS host runner must use the validated fixed macos-15 label`);
+  }
+  if (file === 'reusable-node.yml') {
+    const matrix = contents.match(/node: \[([^\]]+)\]/)?.[1]?.replaceAll("'", '').split(',').map(value => value.trim());
+    if (JSON.stringify(matrix) !== JSON.stringify([nodeMinimum, nodeBaseline, nodeLatest])
+        || !contents.includes(`node-version: ${nodeBaseline}`)
+        || !contents.includes('fail-fast: false') || /continue-on-error:\s*true/.test(contents)) {
+      violations.push(`${file}: minimum, baseline and Node 24 checks must remain blocking`);
+    }
+    const compatibility = job(contents, 'compatibility');
+    for (const command of ['typecheck', 'build', 'typecheck:examples', 'test:workflow', 'test:smoke']) {
+      if (!commands(compatibility).includes(`npm run ${command}`)) violations.push(`${file}: compatibility is missing ${command}`);
+    }
+    if (!commands(compatibility).includes('npm test')) violations.push(`${file}: compatibility must retain the full test suite`);
+    requireCommands(file, compatibility, ['test "$(node --version)" = "v${{ matrix.node }}"']);
+    requireCommands(file, job(contents, 'build'), ['test "$(node --version)" = v22.22.2']);
+  }
+  if (file === 'ci.yml') {
+    // 发布工具、计划及片段变化必须触发共享检查，不能只检查文档。
+    const common = contents.match(/^            common:\n((?:              - .*\n)+)/m)?.[1] ?? '';
+    for (const pattern of ['scripts/release/**', 'releases/**', '.changes/**']) {
+      if (!common.includes(`- '${pattern}'`)) violations.push(`${file}: common filter is missing ${pattern}`);
+    }
+  }
+}
+
+// 内外网可共同执行的检查覆盖与准入必须保持一致。
+const aone = async file => withoutComments(await readFile(`.aoneci/${file}`, 'utf8'));
+const nodeExtra = await aone('include/jobs/node-sdk-compatibility.yaml');
+const goExtra = await aone('include/jobs/go-sdk-compatibility.yaml');
+const goBuild = await aone('include/jobs/go-sdk-check.yaml');
+const nodeBuild = await aone('include/jobs/node-sdk-check.yaml');
+const nodeCompatibilityStep = await aone('include/steps/node-sdk-compatibility-check.yaml');
+const nodeSteps = nodeExtra.split('  - name: "上传分版本失败日志"')[0];
+const installations = [...nodeSteps.matchAll(/node-version: "([^"]+)"/g)].map(match => match[1]);
+const checks = [...nodeSteps.matchAll(/  - <<: !include steps\/node-sdk-compatibility-check\.yaml\n    envs:\n      NODE_COMPATIBILITY_VERSION: "([^"]+)"/g)].map(match => match[1]);
+if (JSON.stringify(installations) !== JSON.stringify([nodeMinimum, nodeLatest])
+    || JSON.stringify(checks) !== JSON.stringify(installations) || /^matrix:/m.test(nodeExtra)
+    || /(?:when|if|continue-on-error):/.test(nodeSteps + nodeCompatibilityStep)
+    || !nodeSteps.includes(`node-version: "${nodeMinimum}"\n      python-version: "3.11"\n  - <<:`)
+    || !nodeSteps.includes(`node-version: "${nodeLatest}"\n      python-version: "3.11"\n  - <<:`)) {
+  violations.push('Aone: Node compatibility exact sequential coverage drift or bypass');
+}
+requireCommands('Aone Node compatibility', nodeCompatibilityStep, [
+  'set -euo pipefail', 'test "$(node --version)" = "v$NODE_COMPATIBILITY_VERSION"',
+  'npm ci --include=dev', 'npm run typecheck', 'npm test', 'npm run build',
+  'npm run typecheck:examples', 'npm run test:workflow', 'npm run test:smoke',
+]);
+requireCommands('Aone Node baseline', nodeBuild, ['test "$(node --version)" = v22.22.2']);
+for (const [file, text, version] of [['Go compatibility', goExtra, goMinimum], ['Go baseline', goBuild, goBaseline]]) {
+  if (!text.includes(`go-version: "${version}"`) || !text.includes('  GOTOOLCHAIN: local')
+      || !text.includes('!include steps/guard-local-only.yaml')) violations.push(`Aone ${file}: fixed local Go toolchain required`);
+  requireCommands(`Aone ${file}`, text, [`test "$(go env GOVERSION)" = go${version}`,
+    'go mod download', 'go mod verify', 'go mod tidy', 'git diff --exit-code -- go.mod go.sum',
+    'go build ./...', 'go vet ./...', 'CGO_ENABLED=1 go test -race -count=1 -timeout=20m ./...']);
+}
+for (const [name, text] of [['Node', `${nodeExtra}\n${nodeCompatibilityStep}`], ['Go', goExtra]]) {
+  if (/package-artifacts\.sh\s+(begin|collect)/.test(runs(text).join('\n'))
+      || !text.includes('retention-days: 7') || /continue-on-error|allow-failure/.test(text)) {
+    violations.push(`Aone ${name}: compatibility must block and only archive versioned logs`);
+  }
+}
+const githubGo = job(await readFile(path.join(workflowDir, 'reusable-go.yml'), 'utf8'), 'test');
+if (!githubGo.includes(`go: ['${goMinimum}', '${goBaseline}']`) || !githubGo.includes('GOTOOLCHAIN: local')
+    || !githubGo.includes('fail-fast: false') || /continue-on-error:\s*true/.test(githubGo)) {
+  violations.push('GitHub Go: exact blocking matrix and local toolchain required');
+}
+requireCommands('GitHub Go', githubGo, ['test "$(go env GOVERSION)" = "go${{ matrix.go }}"',
+  'go mod download', 'go mod verify', 'go mod tidy', 'git diff --exit-code -- go.mod go.sum',
+  'go build ./...', 'go vet ./...', 'CGO_ENABLED=1 go test -race -count=1 -timeout=20m ./...']);
+const extraJobs = ['node-sdk-compatibility', 'go-sdk-compatibility'];
+const aoneGate = await aone('include/jobs/admission-gate.yaml');
+for (const [variable, name] of [['NODE_COMPATIBILITY_STATUS', extraJobs[0]], ['GO_COMPATIBILITY_STATUS', extraJobs[1]]]) {
+  if (!aoneGate.includes(`${variable}: "\${{jobs.${name}.status}}"`)) violations.push(`Aone gate: missing status binding ${name}`);
+  requireCommands('Aone gate', aoneGate, [`test "$${variable}" = SUCCESS`]);
+}
+const baseJobs = ['node-sdk-check', 'go-sdk-check', ...extraJobs, 'java-sdk-check', 'cli-check',
+  'android-host-check', 'local-contract-check', 'docs-check', 'docs-site-check', 'changelog-check'];
+for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'promote-github.yml', 'publish-node-anpm.yml']) {
+  const text = await aone(entry);
+  for (const name of extraJobs) {
+    const compatibility = job(text, name);
+    if (!compatibility.includes(`<<: !include jobs/${name}.yaml`)) violations.push(`${entry}: missing compatibility job ${name}`);
+    if (/^    (?:when|if|continue-on-error):/m.test(compatibility)) violations.push(`${entry}: compatibility must execute without bypass conditions`);
+  }
+  const gateJob = job(text, 'admission-gate');
+  if (!gateJob.includes('<<: !include jobs/admission-gate.yaml')) violations.push(`${entry}: missing executable admission gate`);
+  const gate = gateJob.split('    <<:')[0];
+  const expected = [...baseJobs, ...(entry === 'pipeline-ci.yml' ? [] : ['yy-sensitive-scan'])];
+  const needs = [...gate.matchAll(/^      - (\S+)$/gm)].map(match => match[1]);
+  if (needs.length !== expected.length || expected.some(name => !needs.includes(name))
+      || !text.includes('fast-fail: false')) violations.push(`${entry}: incomplete blocking admission dependencies`);
+  if (entry === 'publish-node-anpm.yml') {
+    const prepare = job(text, 'prepare-node-anpm');
+    for (const name of [...expected, 'admission-gate']) {
+      if (!prepare.split('\n').find(line => line.trim().startsWith('needs:'))?.includes(name)) {
+        violations.push(`${entry}: prepare admission missing ${name}`);
+      }
+    }
+  }
+}
+for (const [file, text] of [['publish-node-anpm.yml', job(await aone('publish-node-anpm.yml'), 'publish-node-anpm')],
+  ['include/jobs/publish-node-anpm.yaml', await aone('include/jobs/publish-node-anpm.yaml')]]) {
+  const mapping = text.match(/AONE_ADMISSION_STATUSES: >-\n +([^\n]+)/)?.[1];
+  let statuses = {};
+  try { statuses = JSON.parse(mapping); } catch { violations.push(`${file}: invalid admission status JSON`); }
+  for (const name of [...baseJobs, 'yy-sensitive-scan', 'admission-gate']) {
+    if (statuses[name] !== '${{jobs.' + name + '.status}}') violations.push(`${file}: admission status missing ${name}`);
+  }
+}
+for (const file of ['.github/workflows/reusable-cli.yml', '.aoneci/include/jobs/cli-check.yaml']) {
+  const text = withoutComments(await readFile(file, 'utf8'));
+  const block = runs(text).find(body => body.split('\n').includes('npm run ci:build-native-sqlite --prefix packages/cli'));
+  const script = runs(text).join('\n');
+  const native = script.indexOf('npm run ci:build-native-sqlite');
+  const ordered = block && ['npm ci --include=dev --prefix packages/js-sdk',
+    'npm ci --include=dev --install-links --prefix packages/cli'].every(command =>
+    block.split('\n').includes(command) && block.indexOf(command) < block.indexOf('npm run ci:build-native-sqlite'));
+  if (!block || !block.split('\n').includes('export npm_config_nodedir="$node_prefix"')
+      || !block.split('\n').includes('export npm_config_build_from_source=true') || !ordered
+      || ['npm run build:sdk', 'npm test --prefix packages/cli'].some(command =>
+        script.indexOf(command) < 0 || script.indexOf(command) < native)) {
+    violations.push(`${file}: SQLite source build requires same-step headers and locked install before build/test`);
+  }
+}
+requireCommands('Aone mobile source archives', goBuild, [
+  'bash scripts/ci/package-artifacts.sh begin "$unit" --platform aone --run-id "${{pipeline.inst.id}}"',
+  'bash scripts/ci/package-artifacts.sh collect "$unit" --platform aone --run-id "${{pipeline.inst.id}}"',
+]);
+for (const unit of ['android', 'ios']) {
+  if (!goBuild.includes(`name: ${unit}-sdk-source\n      path: _output/ci-artifacts/${unit}/**\n      retention-days: 30\n      if-no-files-found: error`)) {
+    violations.push(`Aone: missing ${unit} source-only archive`);
+  }
+}
+const android = job(await readFile(path.join(workflowDir, 'reusable-android.yml'), 'utf8'), 'host');
+requireCommands('GitHub Android', android, ['set -euo pipefail',
+  "grep -Eq '^OK \\([1-9][0-9]* tests?\\)' .ci-results/android-host-check/test.log"]);
+const java = job(await readFile(path.join(workflowDir, 'reusable-java.yml'), 'utf8'), 'test');
+const aoneJava = await aone('include/jobs/java-sdk-check.yaml');
+if (!java.includes("runtime: ['8', '11']") || !java.includes('JAVA_SDK_RUNTIME: ${{ matrix.runtime }}')
+    || !java.includes('fail-fast: false') || /continue-on-error:\s*true/.test(java)
+    || !aoneJava.includes('value: ["8", "11"]') || !aoneJava.includes('JAVA_SDK_RUNTIME: "${{matrix.runtime}}"')) {
+  violations.push('Java: both platforms must retain blocking runtime 8/11 coverage');
+}
+for (const [file, text] of [['GitHub Java', java], ['Aone Java', aoneJava]]) {
+  requireCommands(file, text, ['python3 packages/java-sdk/scripts/ci-verify.py',
+    'for report_dir in target/surefire-reports target/failsafe-reports; do', 'test -s "${reports[0]}"']);
+}
+for (const file of ['reusable-docs.yml', 'reusable-docs-site.yml']) {
+  const text = withoutComments(await readFile(path.join(workflowDir, file), 'utf8'));
+  if (!text.includes('uses: actions/setup-python@') || !text.includes("python-version: '3.11'")) violations.push(`${file}: fixed Python 3.11 required`);
+}
+const docs = await readFile(path.join(workflowDir, 'reusable-docs.yml'), 'utf8');
+requireCommands('GitHub docs', job(docs, 'docs'), ['python3 scripts/ci/check_whitespace.py --base "$BASE_SHA"', 'make check-ci']);
+if (!docs.includes('inputs.whitespace_base_sha') || /HEAD\^|git show --check/.test(runs(docs).join('\n'))) {
+  violations.push('GitHub docs: explicit whitespace baseline required without guessed fallback');
+}
+const ci = await readFile(path.join(workflowDir, 'ci.yml'), 'utf8');
+const commonOutput = job(ci, 'changes').split('\n').find(line => line.trim().startsWith('common:')) ?? '';
+for (const expression of ["github.event_name == 'workflow_dispatch'", "github.event_name == 'push'",
+  "github.event_name == 'pull_request' && startsWith(github.head_ref, 'promote/')"]) {
+  if (!commonOutput.includes(expression)) violations.push('GitHub CI: promotion, main and manual validation must be full');
+}
+if (!job(ci, 'docs').includes("whitespace_base_sha: ${{ inputs.whitespace_base_sha || '' }}")) violations.push('GitHub CI: manual whitespace input must reach docs');
+const aggregate = job(ci, 'required');
+for (const [name, area] of [['node', 'node'], ['go', 'go'], ['java', 'java'], ['cli', 'cli'], ['android', 'android'],
+  ['ios', 'ios'], ['contracts', 'contracts'], ['docs', 'docs'], ['docs-site', 'docs_site']]) {
+  const condition = job(ci, name).match(/^    if: (.*)$/m)?.[1];
+  const variable = area.toUpperCase();
+  if (!condition || !aggregate.includes(`${variable}_SELECTED: \${{ ${condition} }}`)
+      || !aggregate.includes(`${variable}: \${{ needs.${name}.result }}`)) {
+    violations.push(`GitHub CI: selected aggregate mismatch for ${name}`);
+  }
+}
+requireCommands('GitHub aggregate', aggregate, ['test "$CHANGES" = success', 'test "$PROMOTION_POLICY" = success',
+  'for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS DOCS DOCS_SITE; do', 'case "${!selected}:${!name}" in',
+  'true:success|false:success|false:skipped) ;;']);
+
+// 仅校验公开 CI 实际安装的两个包；不访问网络，不扩面修改历史 Demo。
+for (const packageName of ['js-sdk', 'cli']) {
+  const file = `packages/${packageName}/package-lock.json`;
+  const lock = JSON.parse(await readFile(file, 'utf8'));
+  for (const [name, entry] of Object.entries(lock.packages ?? {})) {
+    if (!entry.resolved || entry.resolved.startsWith('file:')) continue;
+    try {
+      const url = new URL(entry.resolved);
+      if (url.protocol !== 'https:' || url.hostname !== 'registry.npmjs.org'
+          || url.username || url.password || url.port || url.search || url.hash) {
+        violations.push(`${file}: ${name}: resolved must use the public npm HTTPS registry`);
+      }
+    } catch {
+      violations.push(`${file}: ${name}: invalid resolved URL`);
+    }
+  }
+}
+
+if (violations.length) {
+  console.error(violations.join('\n'));
+  process.exitCode = 1;
+} else {
+  console.log(`GitHub workflow policy passed: ${files.length} workflows, all external actions pinned.`);
+}

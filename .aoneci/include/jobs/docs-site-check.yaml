@@ -1,0 +1,57 @@
+# Mintlify 文档站检查：锁定安装 docs-site 依赖，只校验已提交快照，不生成、部署或访问真实业务服务。
+# 站点 API 页基于 docs-site 记录的声明快照，不能替代当前 packages 的 Go/Node 接口对齐检查。
+name: "文档站构建、链接与生成内容检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 20m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装 Node 与 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  - name: "锁定安装文档站依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/docs-site-check
+      git rev-parse HEAD > .ci-results/docs-site-check/revision.txt
+      {
+        node --version
+        npm --version
+        python3 --version
+        npm ci --include=dev --prefix docs-site
+      } 2>&1 | tee .ci-results/docs-site-check/install.log
+  - name: "生成页、示例语言、Mintlify 构建与站内链接"
+    shell: bash
+    run: |
+      set -uo pipefail
+      cd "$AONE_CI_SOURCE"
+      # 四项相互独立，全部执行后统一判定，便于一次看到所有失败。
+      failed=()
+      for check in check-api check-examples validate links; do
+        echo "== docs:${check}"
+        if ! npm run --prefix docs-site "docs:${check}" \
+          2>&1 | tee ".ci-results/docs-site-check/${check}.log"; then
+          failed+=("docs:${check}")
+        fi
+      done
+      if [[ -n "$(git status --porcelain=v1 -- docs-site)" ]]; then
+        git status --porcelain=v1 -- docs-site | tee .ci-results/docs-site-check/unexpected-changes.log
+        failed+=("docs-site worktree changed")
+      fi
+      if (( ${#failed[@]} )); then
+        printf 'Failed: %s\n' "${failed[@]}"
+        exit 1
+      fi
+  - name: "上传文档站检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: docs-site-check-logs
+      path: .ci-results/docs-site-check/**
+      retention-days: 7
+      if-no-files-found: error

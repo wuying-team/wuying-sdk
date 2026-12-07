@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ack.json",
+  "title": "ack",
+  "description": "Admission receipt sent to the originating SDK. accepted only proves that IM accepted the request. persisted=true only after the required request history committed. Async send() completes on this frame; sync request() waits for the business response.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "requestId", "groupId", "status", "acceptedAt", "dedupExpiresAt", "persisted", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "ack" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "groupId": { "$ref": "common.json#/$defs/GroupId" },
+    "status": { "const": "accepted" },
+    "acceptedAt": { "$ref": "common.json#/$defs/UnixMillis" },
+    "dedupExpiresAt": { "$ref": "common.json#/$defs/UnixMillis" },
+    "persisted": { "type": "boolean" },
+    "data": { "type": "null" },
+    "error": { "type": "null" }
+  }
+}

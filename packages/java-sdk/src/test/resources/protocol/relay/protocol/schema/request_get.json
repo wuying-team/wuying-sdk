@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request_get.json",
+  "title": "request_get",
+  "description": "Explicit state query for a request this authenticated identity previously sent. Never triggers execution and never authorizes reading another sender's request: the server looks up (requesterUserId, requestId) from the authenticated session only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "requestId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "request_get" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "data": { "type": "null" }
+  }
+}

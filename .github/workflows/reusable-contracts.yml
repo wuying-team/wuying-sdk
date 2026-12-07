@@ -1,0 +1,44 @@
+name: Reusable cross-language contracts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Parity and local bridges
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: packages/js-sdk/package-lock.json
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version: 1.24.3
+          cache-dependency-path: packages/go-sdk/go.sum
+      - name: Install locked local dependencies
+        run: |
+          npm ci --include=dev --prefix packages/js-sdk
+          cd packages/go-sdk
+          go mod download
+      - name: Check Node and Go public parity
+        run: make check-parity
+      - name: Run Node local bridge tests
+        run: npm run test:demo-go-bridge --prefix packages/js-sdk
+      - name: Run Go local bridge test without skipping
+        working-directory: packages/go-sdk
+        env:
+          WUYING_DEMO_NODE: ${{ env.NODE }}
+        run: |
+          WUYING_DEMO_NODE="$(command -v node)" CGO_ENABLED=1 \
+            go test -race -count=1 -timeout=10m -run '^TestNodeProxyEndToEnd$' -v ./examples/demo-bridge \
+            | tee bridge.log
+          grep -Eq '^=== RUN[[:space:]]+TestNodeProxyEndToEnd$' bridge.log
+          grep -Eq '^--- PASS: TestNodeProxyEndToEnd ' bridge.log
+      - name: Run preview resource tests
+        run: node --test demos/agentshell-web-demo/scripts/preview-resource-service.test.mjs

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "history_get.json",
+  "title": "history_get",
+  "description": "Read-only history query for one relay group the authenticated identity belongs to. First request uses cursor=null; the server freezes snapshotMaxSeq at that moment. Cursors are opaque, signed and bound to namespace/user/group/snapshot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "groupId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "history_get" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "groupId": { "$ref": "common.json#/$defs/GroupId" },
+    "cursor": { "type": ["string", "null"], "maxLength": 2048 },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+    "data": { "type": "null" }
+  }
+}

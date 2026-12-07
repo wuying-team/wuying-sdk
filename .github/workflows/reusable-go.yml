@@ -1,0 +1,74 @@
+name: Reusable Go SDK checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.22.12', '1.24.3']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: packages/go-sdk/go.sum
+      - name: Verify dependencies
+        working-directory: packages/go-sdk
+        run: |
+          test "$(go env GOVERSION)" = "go${{ matrix.go }}"
+          go version
+          go mod download
+          go mod verify
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: 标记 Go 源码包验证批次
+        if: matrix.go == '1.24.3'
+        run: bash scripts/ci/package-artifacts.sh begin go --platform github --run-id "$GITHUB_RUN_ID"
+      - name: Build, vet and race test
+        working-directory: packages/go-sdk
+        run: |
+          go build ./...
+          go vet ./...
+          CGO_ENABLED=1 go test -race -count=1 -timeout=20m ./...
+      - name: 导出源码并验证独立 Go module 消费者
+        if: matrix.go == '1.24.3'
+        run: bash scripts/ci/package-artifacts.sh collect go --platform github --run-id "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.go == '1.24.3'
+        with:
+          name: go-sdk-source
+          path: _output/ci-artifacts/go/**
+          retention-days: 7
+          if-no-files-found: error
+      - name: 归档 Android/iOS 同源源码（不生成原生二进制）
+        if: matrix.go == '1.24.3'
+        run: |
+          set -euo pipefail
+          for unit in android ios; do
+            bash scripts/ci/package-artifacts.sh begin "$unit" --platform github --run-id "$GITHUB_RUN_ID"
+            bash scripts/ci/package-artifacts.sh collect "$unit" --platform github --run-id "$GITHUB_RUN_ID"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.go == '1.24.3'
+        with:
+          name: android-sdk-source
+          path: _output/ci-artifacts/android/**
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.go == '1.24.3'
+        with:
+          name: ios-sdk-source
+          path: _output/ci-artifacts/ios/**
+          retention-days: 7
+          if-no-files-found: error

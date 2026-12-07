@@ -1,0 +1,27 @@
+# 无 triggers：只能由 SDK 发布维护者在 Aone 中人工选择 master 的最新提交运行。
+# 本流水线只导入公开提交，不执行外部 PR 的构建、测试或仓库脚本。
+name: "wuying-sdk 导入 GitHub PR"
+params:
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+  github_pr_number:
+    name: GitHub PR 编号
+    description: wuying-team/wuying-sdk 中处于打开状态且目标为 main 的 PR 编号。
+    type: string
+    required: true
+  github_pr_head_sha:
+    name: GitHub PR head SHA
+    description: 维护者确认的完整 40 位小写提交哈希；API 元数据或拉取引用不符时拒绝导入。
+    type: string
+    required: true
+strategy:
+  fast-fail: false
+  concurrency:
+    group: github-pr-import
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  import-github-pr:
+    <<: !include jobs/import-github-pr.yaml

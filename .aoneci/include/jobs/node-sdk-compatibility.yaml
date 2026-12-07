@@ -1,0 +1,33 @@
+# 基线 22.22.2 由 node-sdk-check 覆盖；兼容任务不生产交付包。
+name: "Node SDK 多版本兼容检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+# 使用单个 Job 的严格终态，避免矩阵 status 返回历史状态数组。
+timeout: 60m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装精确 Node 22.12.0 与 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.12.0"
+      python-version: "3.11"
+  - <<: !include steps/node-sdk-compatibility-check.yaml
+    envs:
+      NODE_COMPATIBILITY_VERSION: "22.12.0"
+  - name: "安装精确 Node 24.23.0 与 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "24.23.0"
+      python-version: "3.11"
+  - <<: !include steps/node-sdk-compatibility-check.yaml
+    envs:
+      NODE_COMPATIBILITY_VERSION: "24.23.0"
+  - name: "上传分版本失败日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: "node-sdk-compatibility-logs"
+      path: ".ci-results/node-sdk-compatibility-*/**"
+      retention-days: 7
+      if-no-files-found: error

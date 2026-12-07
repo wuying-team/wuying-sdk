@@ -1,0 +1,16 @@
+# 公共步骤片段；只输出开关名称，不输出任何凭据或环境变量值。
+name: "真实服务开关防护"
+shell: bash
+run: |
+  set -euo pipefail
+  cd "$AONE_CI_SOURCE"
+  hit=0
+  for v in AGMSG_PREPROD_EXECUTE AGMSG_FULLCHAIN_EXECUTE AGMSG_ONLINE1000_EXECUTE \
+           AGMSG_BURST_EXECUTE AGMSG_LOCAL_E2E_EXECUTE AGMSG_LOCAL_E2E_NEGATIVE_EXECUTE \
+           AGMSG_LOCAL_PERF_URL AGMSG_BATCH_LOCAL_URL; do
+    if [ -n "${!v:-}" ]; then
+      echo "检测到真实服务开关：$v"
+      hit=1
+    fi
+  done
+  exit "$hit"

@@ -1,0 +1,707 @@
+{
+  "schemaVersion": 1,
+  "methods": [
+    {
+      "name": "agent.deleteWyDriveFile",
+      "goMethod": "*AgentManager.DeleteWyDriveFile",
+      "signature": "func(ctx context.Context, r m.DeleteWyDriveFileRequest) error",
+      "mode": "call",
+      "request": "m.DeleteWyDriveFileRequest"
+    },
+    {
+      "name": "agent.describeWyDriveFiles",
+      "goMethod": "*AgentManager.DescribeWyDriveFiles",
+      "signature": "func(ctx context.Context, r m.DescribeWyDriveFilesRequest, opts ...m.ListOptions) (m.Page[m.WyDriveFile], error)",
+      "mode": "call",
+      "request": "m.DescribeWyDriveFilesRequest",
+      "pagination": true
+    },
+    {
+      "name": "agent.describeWyDrives",
+      "goMethod": "*AgentManager.DescribeWyDrives",
+      "signature": "func(ctx context.Context, r m.DescribeWyDrivesRequest, opts ...m.ListOptions) (m.WyDrivePage, error)",
+      "mode": "call",
+      "request": "m.DescribeWyDrivesRequest",
+      "pagination": true
+    },
+    {
+      "name": "agent.downloadKnowledgeFiles",
+      "goMethod": "*AgentManager.DownloadKnowledgeFiles",
+      "signature": "func(ctx context.Context, r m.DownloadKnowledgeFilesRequest) ([]m.DownloadKnowledgeFileResult, error)",
+      "mode": "call",
+      "request": "m.DownloadKnowledgeFilesRequest"
+    },
+    {
+      "name": "agent.getAgentModelCatalog",
+      "goMethod": "*AgentManager.GetAgentModelCatalog",
+      "signature": "func(ctx context.Context, r m.ModelCatalogQuery) (m.Snapshot[m.AgentModelCatalog], error)",
+      "mode": "call",
+      "request": "m.ModelCatalogQuery"
+    },
+    {
+      "name": "agent.getDownloadURL",
+      "goMethod": "*AgentManager.GetDownloadURL",
+      "signature": "func(ctx context.Context, r m.GetDownloadUrlRequest) (m.DownloadUrlInfo, error)",
+      "mode": "call",
+      "request": "m.GetDownloadUrlRequest"
+    },
+    {
+      "name": "agent.getExpertDirectory",
+      "goMethod": "*AgentManager.GetExpertDirectory",
+      "signature": "func(ctx context.Context, r m.ExpertQuery) (m.Snapshot[m.ExpertDirectory], error)",
+      "mode": "call",
+      "request": "m.ExpertQuery"
+    },
+    {
+      "name": "agent.listAgentKnowledgeSpaces",
+      "goMethod": "*AgentManager.ListAgentKnowledgeSpaces",
+      "signature": "func(ctx context.Context, r m.ListAgentKnowledgeSpacesRequest, opts ...m.ListOptions) (m.Page[m.KnowledgeSpace], error)",
+      "mode": "call",
+      "request": "m.ListAgentKnowledgeSpacesRequest",
+      "pagination": true
+    },
+    {
+      "name": "agent.listAgentModels",
+      "goMethod": "*AgentManager.ListAgentModels",
+      "signature": "func(ctx context.Context, r m.AgentRef, opts ...m.ListOptions) (m.Page[m.Model], error)",
+      "mode": "call",
+      "request": "m.AgentRef",
+      "pagination": true
+    },
+    {
+      "name": "agent.listAgents",
+      "goMethod": "*AgentManager.ListAgents",
+      "signature": "func(ctx context.Context, r m.RuntimeRef, opts ...m.ListOptions) (m.Page[m.Agent], error)",
+      "mode": "call",
+      "request": "m.RuntimeRef",
+      "pagination": true
+    },
+    {
+      "name": "agent.listExperts",
+      "goMethod": "*AgentManager.ListExperts",
+      "signature": "func(ctx context.Context, r m.ExpertQuery, opts ...m.ListOptions) (m.Page[m.Expert], error)",
+      "mode": "call",
+      "request": "m.ExpertQuery",
+      "pagination": true
+    },
+    {
+      "name": "agent.listKnowledgeFiles",
+      "goMethod": "*AgentManager.ListKnowledgeFiles",
+      "signature": "func(ctx context.Context, r m.ListKnowledgeFilesRequest, opts ...m.ListOptions) (m.Page[m.KnowledgeFile], error)",
+      "mode": "call",
+      "request": "m.ListKnowledgeFilesRequest",
+      "pagination": true
+    },
+    {
+      "name": "agent.subscribeAgents",
+      "goMethod": "*AgentManager.SubscribeAgents",
+      "signature": "func(ctx context.Context, r m.RuntimeRef, o m.SubscriptionListener[[]m.Agent]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.RuntimeRef"
+    },
+    {
+      "name": "attachment.attachCloudFile",
+      "goMethod": "*AttachmentManager.AttachCloudFile",
+      "signature": "func(ctx context.Context, r m.AttachCloudFileRequest) (m.Attachment, error)",
+      "mode": "call",
+      "request": "m.AttachCloudFileRequest"
+    },
+    {
+      "name": "attachment.commitDraftAttachments",
+      "goMethod": "*AttachmentManager.CommitDraftAttachments",
+      "signature": "func(ctx context.Context, r m.DraftAttachmentRequest) ([]m.CommittedAttachment, error)",
+      "mode": "call",
+      "request": "m.DraftAttachmentRequest"
+    },
+    {
+      "name": "attachment.discardAttachment",
+      "goMethod": "*AttachmentManager.DiscardAttachment",
+      "signature": "func(ctx context.Context, r m.AttachmentRef) (m.StateResult, error)",
+      "mode": "call",
+      "request": "m.AttachmentRef"
+    },
+    {
+      "name": "attachment.discardDraftAttachments",
+      "goMethod": "*AttachmentManager.DiscardDraftAttachments",
+      "signature": "func(ctx context.Context, r m.DraftAttachmentRequest) (m.StateResult, error)",
+      "mode": "call",
+      "request": "m.DraftAttachmentRequest"
+    },
+    {
+      "name": "attachment.getAttachmentAccess",
+      "goMethod": "*AttachmentManager.GetAttachmentAccess",
+      "signature": "func(ctx context.Context, r m.AttachmentAccessRequest) (m.AttachmentAccess, error)",
+      "mode": "call",
+      "request": "m.AttachmentAccessRequest"
+    },
+    {
+      "name": "attachment.getDraftAttachmentPreview",
+      "goMethod": "*AttachmentManager.GetDraftAttachmentPreview",
+      "signature": "func(ctx context.Context, r m.DraftPreviewRequest) (m.Snapshot[m.AttachmentPreview], error)",
+      "mode": "call",
+      "request": "m.DraftPreviewRequest"
+    },
+    {
+      "name": "attachment.listDraftAttachments",
+      "goMethod": "*AttachmentManager.ListDraftAttachments",
+      "signature": "func(ctx context.Context, r m.DraftRef, opts ...m.ListOptions) (m.DraftAttachmentPage, error)",
+      "mode": "call",
+      "request": "m.DraftRef",
+      "pagination": true
+    },
+    {
+      "name": "attachment.stageAttachment",
+      "goMethod": "*AttachmentManager.StageAttachment",
+      "signature": "func(ctx context.Context, r m.StageAttachmentRequest) (m.StagedAttachment, error)",
+      "mode": "call",
+      "request": "m.StageAttachmentRequest",
+      "data": true
+    },
+    {
+      "name": "attachment.stageDraftAttachment",
+      "goMethod": "*AttachmentManager.StageDraftAttachment",
+      "signature": "func(ctx context.Context, r m.StageDraftAttachmentRequest) (m.StagedAttachment, error)",
+      "mode": "call",
+      "request": "m.StageDraftAttachmentRequest",
+      "data": true
+    },
+    {
+      "name": "conversation.addMember",
+      "goMethod": "*ConversationManager.AddMember",
+      "signature": "func(ctx context.Context, r m.MemberRequest, options ...m.MutationOptions) (m.MemberResult, error)",
+      "mode": "call",
+      "request": "m.MemberRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.archiveConversation",
+      "goMethod": "*ConversationManager.ArchiveConversation",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.cancelExecution",
+      "goMethod": "*ConversationManager.CancelExecution",
+      "signature": "func(ctx context.Context, r m.CancelExecutionRequest) (m.StateResult, error)",
+      "mode": "call",
+      "request": "m.CancelExecutionRequest"
+    },
+    {
+      "name": "conversation.cancelTurn",
+      "goMethod": "*ConversationManager.CancelTurn",
+      "signature": "func(ctx context.Context, r m.TurnRef) (m.StateResult, error)",
+      "mode": "call",
+      "request": "m.TurnRef"
+    },
+    {
+      "name": "conversation.createConversation",
+      "goMethod": "*ConversationManager.CreateConversation",
+      "signature": "func(ctx context.Context, r m.CreateRequest, options ...m.MutationOptions) (m.CreatedConversation, error)",
+      "mode": "call",
+      "request": "m.CreateRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.getCommandReceipt",
+      "goMethod": "*ConversationManager.GetCommandReceipt",
+      "signature": "func(ctx context.Context, r m.CommandReceiptRef) (m.Snapshot[m.CommandReceipt], error)",
+      "mode": "call",
+      "request": "m.CommandReceiptRef"
+    },
+    {
+      "name": "conversation.getComposerCapabilities",
+      "goMethod": "*ConversationManager.GetComposerCapabilities",
+      "signature": "func(ctx context.Context, r m.ComposerQuery) (m.Snapshot[m.ComposerCapabilities], error)",
+      "mode": "call",
+      "request": "m.ComposerQuery"
+    },
+    {
+      "name": "conversation.getConversation",
+      "goMethod": "*ConversationManager.GetConversation",
+      "signature": "func(ctx context.Context, r m.ConversationRef, options ...m.ReadOptions) (m.Snapshot[*m.Conversation], error)",
+      "mode": "call",
+      "request": "m.ConversationRef",
+      "readOptions": true
+    },
+    {
+      "name": "conversation.getConversationConfig",
+      "goMethod": "*ConversationManager.GetConversationConfig",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[m.EffectiveConfig], error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.getConversationHeaderMetadata",
+      "goMethod": "*ConversationManager.GetConversationHeaderMetadata",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[m.ConversationHeaderMetadata], error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.getMemberSnapshot",
+      "goMethod": "*ConversationManager.GetMemberSnapshot",
+      "signature": "func(ctx context.Context, r m.MemberSnapshotQuery) (m.Snapshot[m.MemberSnapshot], error)",
+      "mode": "call",
+      "request": "m.MemberSnapshotQuery"
+    },
+    {
+      "name": "conversation.getMessageDetail",
+      "goMethod": "*ConversationManager.GetMessageDetail",
+      "signature": "func(ctx context.Context, r m.MessageDetailQuery) (m.Snapshot[*m.MessageDetail], error)",
+      "mode": "call",
+      "request": "m.MessageDetailQuery"
+    },
+    {
+      "name": "conversation.getMessageFiles",
+      "goMethod": "*ConversationManager.GetMessageFiles",
+      "signature": "func(ctx context.Context, r m.MessageFilesQuery) (m.Snapshot[m.MessageFilesResult], error)",
+      "mode": "call",
+      "request": "m.MessageFilesQuery"
+    },
+    {
+      "name": "conversation.getMessagePresentation",
+      "goMethod": "*ConversationManager.GetMessagePresentation",
+      "signature": "func(ctx context.Context, r m.PresentationQuery) (m.Snapshot[*m.MessagePresentation], error)",
+      "mode": "call",
+      "request": "m.PresentationQuery"
+    },
+    {
+      "name": "conversation.getQuestionResponseReceipt",
+      "goMethod": "*ConversationManager.GetQuestionResponseReceipt",
+      "signature": "func(ctx context.Context, r m.QuestionResponseRef) (m.Snapshot[m.CommandReceipt], error)",
+      "mode": "call",
+      "request": "m.QuestionResponseRef"
+    },
+    {
+      "name": "conversation.getTurn",
+      "goMethod": "*ConversationManager.GetTurn",
+      "signature": "func(ctx context.Context, r m.TurnRef) (m.Snapshot[*m.Turn], error)",
+      "mode": "call",
+      "request": "m.TurnRef"
+    },
+    {
+      "name": "conversation.listActiveExecutions",
+      "goMethod": "*ConversationManager.ListActiveExecutions",
+      "signature": "func(ctx context.Context, r m.ConversationRef, opts ...m.ListOptions) (m.ActiveExecutionPage, error)",
+      "mode": "call",
+      "request": "m.ConversationRef",
+      "pagination": true
+    },
+    {
+      "name": "conversation.listConversationGroups",
+      "goMethod": "*ConversationManager.ListConversationGroups",
+      "signature": "func(ctx context.Context, r m.ConversationGroupQuery) (m.Page[m.SidebarGroup], error)",
+      "mode": "call",
+      "request": "m.ConversationGroupQuery"
+    },
+    {
+      "name": "conversation.listConversationHistory",
+      "goMethod": "*ConversationManager.ListConversationHistory",
+      "signature": "func(ctx context.Context, r m.ConversationHistoryQuery) (m.ConversationHistory, error)",
+      "mode": "call",
+      "request": "m.ConversationHistoryQuery"
+    },
+    {
+      "name": "conversation.listConversations",
+      "goMethod": "*ConversationManager.ListConversations",
+      "signature": "func(ctx context.Context, r m.ConversationQuery) (m.Page[m.Conversation], error)",
+      "mode": "call",
+      "request": "m.ConversationQuery"
+    },
+    {
+      "name": "conversation.listExecutionActivity",
+      "goMethod": "*ConversationManager.ListExecutionActivity",
+      "signature": "func(ctx context.Context, r m.ConversationRef, opts ...m.ListOptions) (m.Page[m.ExecutionActivity], error)",
+      "mode": "call",
+      "request": "m.ConversationRef",
+      "pagination": true
+    },
+    {
+      "name": "conversation.listInteractions",
+      "goMethod": "*ConversationManager.ListInteractions",
+      "signature": "func(ctx context.Context, r m.InteractionQuery, opts ...m.ListOptions) (m.Page[m.Interaction], error)",
+      "mode": "call",
+      "request": "m.InteractionQuery",
+      "pagination": true
+    },
+    {
+      "name": "conversation.listMemberCandidates",
+      "goMethod": "*ConversationManager.ListMemberCandidates",
+      "signature": "func(ctx context.Context, r m.ConversationRef, opts ...m.ListOptions) (m.Page[m.MemberCandidate], error)",
+      "mode": "call",
+      "request": "m.ConversationRef",
+      "pagination": true
+    },
+    {
+      "name": "conversation.listMembers",
+      "goMethod": "*ConversationManager.ListMembers",
+      "signature": "func(ctx context.Context, r m.MemberQuery, opts ...m.ListOptions) (m.Page[m.Member], error)",
+      "mode": "call",
+      "request": "m.MemberQuery",
+      "pagination": true
+    },
+    {
+      "name": "conversation.listMessages",
+      "goMethod": "*ConversationManager.ListMessages",
+      "signature": "func(ctx context.Context, r m.MessageQuery) (m.Page[m.Message], error)",
+      "mode": "call",
+      "request": "m.MessageQuery"
+    },
+    {
+      "name": "conversation.listSidebarConversations",
+      "goMethod": "*ConversationManager.ListSidebarConversations",
+      "signature": "func(ctx context.Context, r m.SidebarRowsQuery) (m.Page[m.Conversation], error)",
+      "mode": "call",
+      "request": "m.SidebarRowsQuery"
+    },
+    {
+      "name": "conversation.prepareConversationAttachmentTarget",
+      "goMethod": "*ConversationManager.PrepareConversationAttachmentTarget",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.ConversationAttachmentTarget, error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.refreshPendingInteractions",
+      "goMethod": "*ConversationManager.RefreshPendingInteractions",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.RecoveredInteractions, error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.removeMember",
+      "goMethod": "*ConversationManager.RemoveMember",
+      "signature": "func(ctx context.Context, r m.MemberRequest, options ...m.MutationOptions) (m.MemberResult, error)",
+      "mode": "call",
+      "request": "m.MemberRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.renameConversation",
+      "goMethod": "*ConversationManager.RenameConversation",
+      "signature": "func(ctx context.Context, r m.RenameRequest, options ...m.MutationOptions) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.RenameRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.resolveConversationRead",
+      "goMethod": "*ConversationManager.ResolveConversationRead",
+      "signature": "func(ctx context.Context, r m.ConversationReadQuery) (m.ConversationReadBinding, error)",
+      "mode": "call",
+      "request": "m.ConversationReadQuery"
+    },
+    {
+      "name": "conversation.respondPermission",
+      "goMethod": "*ConversationManager.RespondPermission",
+      "signature": "func(ctx context.Context, r m.PermissionRequest) (m.InteractionResponse, error)",
+      "mode": "call",
+      "request": "m.PermissionRequest"
+    },
+    {
+      "name": "conversation.respondQuestion",
+      "goMethod": "*ConversationManager.RespondQuestion",
+      "signature": "func(ctx context.Context, r m.QuestionRequest, options ...m.MutationOptions) (m.InteractionResponse, error)",
+      "mode": "call",
+      "request": "m.QuestionRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.sendMessage",
+      "goMethod": "*ConversationManager.SendMessage",
+      "signature": "func(ctx context.Context, r m.SendRequest) (m.MessageAccepted, error)",
+      "mode": "call",
+      "request": "m.SendRequest"
+    },
+    {
+      "name": "conversation.sendMessageAndWait",
+      "goMethod": "*ConversationManager.SendMessageAndWait",
+      "signature": "func(ctx context.Context, r m.SendRequest) (m.MessageCompletion, error)",
+      "mode": "call",
+      "request": "m.SendRequest"
+    },
+    {
+      "name": "conversation.sendMessageStream",
+      "goMethod": "*ConversationManager.SendMessageStream",
+      "signature": "func(ctx context.Context, r m.SendRequest) m.MessageStream",
+      "mode": "stream",
+      "request": "m.SendRequest"
+    },
+    {
+      "name": "conversation.setConversationConfigOption",
+      "goMethod": "*ConversationManager.SetConversationConfigOption",
+      "signature": "func(ctx context.Context, r m.ConfigOptionRequest) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.ConfigOptionRequest"
+    },
+    {
+      "name": "conversation.setConversationPinned",
+      "goMethod": "*ConversationManager.SetConversationPinned",
+      "signature": "func(ctx context.Context, r m.PinnedRequest, options ...m.MutationOptions) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.PinnedRequest",
+      "options": true
+    },
+    {
+      "name": "conversation.steerTurn",
+      "goMethod": "*ConversationManager.SteerTurn",
+      "signature": "func(ctx context.Context, r m.SteerRequest) (m.SteerResult, error)",
+      "mode": "call",
+      "request": "m.SteerRequest"
+    },
+    {
+      "name": "conversation.subscribeActiveExecutions",
+      "goMethod": "*ConversationManager.SubscribeActiveExecutions",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.ActiveExecutionSnapshot]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.subscribeCommandReceipt",
+      "goMethod": "*ConversationManager.SubscribeCommandReceipt",
+      "signature": "func(ctx context.Context, r m.CommandReceiptRef, o m.SubscriptionListener[m.CommandReceipt]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.CommandReceiptRef"
+    },
+    {
+      "name": "conversation.subscribeConversation",
+      "goMethod": "*ConversationManager.SubscribeConversation",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.Conversation]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.subscribeConversationConfig",
+      "goMethod": "*ConversationManager.SubscribeConversationConfig",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.EffectiveConfig]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.subscribeConversationGroups",
+      "goMethod": "*ConversationManager.SubscribeConversationGroups",
+      "signature": "func(ctx context.Context, r m.ConversationGroupQuery, o m.SubscriptionListener[m.Page[m.SidebarGroup]]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationGroupQuery"
+    },
+    {
+      "name": "conversation.subscribeConversationHistory",
+      "goMethod": "*ConversationManager.SubscribeConversationHistory",
+      "signature": "func(ctx context.Context, r m.ConversationHistoryQuery, o m.SubscriptionListener[m.ConversationHistory]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationHistoryQuery"
+    },
+    {
+      "name": "conversation.subscribeConversations",
+      "goMethod": "*ConversationManager.SubscribeConversations",
+      "signature": "func(ctx context.Context, r m.ConversationQuery, o m.SubscriptionListener[m.Page[m.Conversation]]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationQuery"
+    },
+    {
+      "name": "conversation.subscribeExecutionActivity",
+      "goMethod": "*ConversationManager.SubscribeExecutionActivity",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[[]m.ExecutionActivity]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.subscribeInteractions",
+      "goMethod": "*ConversationManager.SubscribeInteractions",
+      "signature": "func(ctx context.Context, r m.InteractionQuery, o m.SubscriptionListener[[]m.Interaction]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.InteractionQuery"
+    },
+    {
+      "name": "conversation.subscribeLiveProcess",
+      "goMethod": "*ConversationManager.SubscribeLiveProcess",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.LiveProcessSnapshot]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.subscribeMembers",
+      "goMethod": "*ConversationManager.SubscribeMembers",
+      "signature": "func(ctx context.Context, r m.MemberQuery, o m.SubscriptionListener[[]m.Member]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.MemberQuery"
+    },
+    {
+      "name": "conversation.subscribeMessages",
+      "goMethod": "*ConversationManager.SubscribeMessages",
+      "signature": "func(ctx context.Context, r m.MessageQuery, o m.SubscriptionListener[m.Page[m.Message]]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.MessageQuery"
+    },
+    {
+      "name": "conversation.subscribeSidebarConversations",
+      "goMethod": "*ConversationManager.SubscribeSidebarConversations",
+      "signature": "func(ctx context.Context, r m.SidebarRowsQuery, o m.SubscriptionListener[m.Page[m.Conversation]]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.SidebarRowsQuery"
+    },
+    {
+      "name": "conversation.subscribeTurn",
+      "goMethod": "*ConversationManager.SubscribeTurn",
+      "signature": "func(ctx context.Context, r m.TurnRef, o m.SubscriptionListener[*m.Turn]) (m.Subscription, error)",
+      "mode": "subscribe",
+      "request": "m.TurnRef"
+    },
+    {
+      "name": "conversation.unarchiveConversation",
+      "goMethod": "*ConversationManager.UnarchiveConversation",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.ConversationRef"
+    },
+    {
+      "name": "conversation.updateConversationConfig",
+      "goMethod": "*ConversationManager.UpdateConversationConfig",
+      "signature": "func(ctx context.Context, r m.ConfigRequest) (m.ConversationRef, error)",
+      "mode": "call",
+      "request": "m.ConfigRequest"
+    },
+    {
+      "name": "conversation.updateMember",
+      "goMethod": "*ConversationManager.UpdateMember",
+      "signature": "func(ctx context.Context, r m.MemberRequest, options ...m.MutationOptions) (m.MemberResult, error)",
+      "mode": "call",
+      "request": "m.MemberRequest",
+      "options": true
+    },
+    {
+      "name": "credit.describeCreditPackageAgents",
+      "goMethod": "*CreditManager.DescribeCreditPackageAgents",
+      "signature": "func(ctx context.Context, r *DescribeCreditPackageAgentsRequest, opts ...m.ListOptions) (m.Page[*m.CreditPackageAgent], error)",
+      "mode": "call",
+      "request": "*manager.DescribeCreditPackageAgentsRequest",
+      "pagination": true
+    },
+    {
+      "name": "credit.describeCreditUsageInfo",
+      "goMethod": "*CreditManager.DescribeCreditUsageInfo",
+      "signature": "func(ctx context.Context, r *DescribeCreditUsageInfoRequest, opts ...CallOption) (*model.CreditUsageInfo, error)",
+      "mode": "call",
+      "request": "*manager.DescribeCreditUsageInfoRequest"
+    },
+    {
+      "name": "runtime.approveFotaUpdate",
+      "goMethod": "*RuntimeManager.ApproveFotaUpdate",
+      "signature": "func(ctx context.Context, req *ApproveFotaUpdateRequest, opts ...CallOption) error",
+      "mode": "call",
+      "request": "*manager.ApproveFotaUpdateRequest"
+    },
+    {
+      "name": "runtime.describeCreditPackageAgents",
+      "goMethod": "*RuntimeManager.DescribeCreditPackageAgents",
+      "signature": "func(ctx context.Context, req *DescribeCreditPackageAgentsRequest, opts ...m.ListOptions) (m.Page[*m.CreditPackageAgent], error)",
+      "mode": "call",
+      "request": "*manager.DescribeCreditPackageAgentsRequest",
+      "pagination": true
+    },
+    {
+      "name": "runtime.describeCreditUsageInfo",
+      "goMethod": "*RuntimeManager.DescribeCreditUsageInfo",
+      "signature": "func(ctx context.Context, req *DescribeCreditUsageInfoRequest, opts ...CallOption) (*model.CreditUsageInfo, error)",
+      "mode": "call",
+      "request": "*manager.DescribeCreditUsageInfoRequest"
+    },
+    {
+      "name": "runtime.generateSceneKey",
+      "goMethod": "*RuntimeManager.GenerateSceneKey",
+      "signature": "func(ctx context.Context, req *GenerateSceneKeyRequest, opts ...CallOption) (*model.GenerateSceneKeyResponse, error)",
+      "mode": "call",
+      "request": "*manager.GenerateSceneKeyRequest"
+    },
+    {
+      "name": "runtime.generateSceneUrl",
+      "goMethod": "*RuntimeManager.GenerateSceneUrl",
+      "signature": "func(ctx context.Context, req *GenerateSceneUrlRequest, opts ...CallOption) (*GenerateSceneUrlResponse, error)",
+      "mode": "call",
+      "request": "*manager.GenerateSceneUrlRequest"
+    },
+    {
+      "name": "runtime.getHostCapabilities",
+      "goMethod": "*RuntimeManager.GetHostCapabilities",
+      "signature": "func(ctx context.Context, r model.RuntimeRef) (model.Snapshot[model.HostCapabilities], error)",
+      "mode": "call",
+      "request": "m.RuntimeRef"
+    },
+    {
+      "name": "runtime.listRuntimes",
+      "goMethod": "*RuntimeManager.ListRuntimes",
+      "signature": "func(ctx context.Context, opts ...m.ListOptions) (m.Page[m.Runtime], error)",
+      "mode": "call",
+      "request": "m.ListOptions",
+      "pagination": true
+    },
+    {
+      "name": "runtime.subscribeRuntimes",
+      "goMethod": "*RuntimeManager.SubscribeRuntimes",
+      "signature": "func(ctx context.Context, o model.SubscriptionListener[[]model.Runtime]) (model.Subscription, error)",
+      "mode": "subscribe",
+      "request": ""
+    },
+    {
+      "name": "skill.entInstallSkills",
+      "goMethod": "*SkillManager.EntInstallSkills",
+      "signature": "func(ctx context.Context, req *EntInstallSkillsRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "mode": "call",
+      "request": "*manager.EntInstallSkillsRequest"
+    },
+    {
+      "name": "skill.entUninstallSkills",
+      "goMethod": "*SkillManager.EntUninstallSkills",
+      "signature": "func(ctx context.Context, req *EntUninstallSkillsRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "mode": "call",
+      "request": "*manager.EntUninstallSkillsRequest"
+    },
+    {
+      "name": "skill.listAgentAuthedSkills",
+      "goMethod": "*SkillManager.ListAgentAuthedSkills",
+      "signature": "func(ctx context.Context, req *ListAgentAuthedSkillsRequest, opts ...m.ListOptions) (m.Page[*m.AgentAuthedSkill], error)",
+      "mode": "call",
+      "request": "*manager.ListAgentAuthedSkillsRequest",
+      "pagination": true
+    },
+    {
+      "name": "skill.listCategories",
+      "goMethod": "*SkillManager.ListCategories",
+      "signature": "func(ctx context.Context, req *ListCategoriesRequest, opts ...m.ListOptions) (m.Page[*m.SkillCategory], error)",
+      "mode": "call",
+      "request": "*manager.ListCategoriesRequest",
+      "pagination": true
+    },
+    {
+      "name": "skill.listInstalledSkills",
+      "goMethod": "*SkillManager.ListInstalledSkills",
+      "signature": "func(ctx context.Context, req *ListInstalledSkillsRequest, opts ...m.ListOptions) (m.Page[*m.InstalledSkill], error)",
+      "mode": "call",
+      "request": "*manager.ListInstalledSkillsRequest",
+      "pagination": true
+    },
+    {
+      "name": "skill.setSkillEnabled",
+      "goMethod": "*SkillManager.SetSkillEnabled",
+      "signature": "func(ctx context.Context, req *SetSkillEnabledRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "mode": "call",
+      "request": "*manager.SetSkillEnabledRequest"
+    },
+    {
+      "name": "workspace.createWorkspace",
+      "goMethod": "*WorkspaceManager.CreateWorkspace",
+      "signature": "func(ctx context.Context, r m.CreateWorkspaceRequest) (m.Workspace, error)",
+      "mode": "call",
+      "request": "m.CreateWorkspaceRequest"
+    },
+    {
+      "name": "workspace.listWorkspaces",
+      "goMethod": "*WorkspaceManager.ListWorkspaces",
+      "signature": "func(ctx context.Context, r m.WorkspaceQuery, opts ...m.ListOptions) (m.WorkspaceList, error)",
+      "mode": "call",
+      "request": "m.WorkspaceQuery",
+      "pagination": true
+    }
+  ]
+}

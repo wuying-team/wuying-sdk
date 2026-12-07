@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "directions.json",
+  "title": "allowed frame directions",
+  "description": "A receiver must reject a frame that arrives from a direction not listed here with PROTOCOL_ERROR. Client-originated hello/request/response/cancel/cancel_result/request_get/history_get/delivery_release and server-originated welcome/ack/delivery/response_ack/cancel_ack/request_state/history_page/error are never interchangeable.",
+  "directions": {
+    "hello": [
+      "sdk_to_im"
+    ],
+    "welcome": [
+      "im_to_sdk"
+    ],
+    "ping": [
+      "sdk_to_im",
+      "im_to_sdk"
+    ],
+    "pong": [
+      "sdk_to_im",
+      "im_to_sdk"
+    ],
+    "request": [
+      "sdk_to_im"
+    ],
+    "ack": [
+      "im_to_sdk"
+    ],
+    "delivery": [
+      "im_to_sdk"
+    ],
+    "response": [
+      "sdk_to_im",
+      "im_to_sdk"
+    ],
+    "response_ack": [
+      "im_to_sdk"
+    ],
+    "delivery_release": [
+      "sdk_to_im"
+    ],
+    "cancel": [
+      "sdk_to_im",
+      "im_to_sdk"
+    ],
+    "cancel_ack": [
+      "im_to_sdk"
+    ],
+    "cancel_result": [
+      "sdk_to_im"
+    ],
+    "request_get": [
+      "sdk_to_im"
+    ],
+    "request_state": [
+      "im_to_sdk"
+    ],
+    "history_get": [
+      "sdk_to_im"
+    ],
+    "history_page": [
+      "im_to_sdk"
+    ],
+    "presence_get": [
+      "sdk_to_im"
+    ],
+    "presence_state": [
+      "im_to_sdk"
+    ],
+    "error": [
+      "im_to_sdk"
+    ],
+    "queued": [
+      "im_to_sdk"
+    ]
+  },
+  "notes": {
+    "response": "target SDK -> IM carries the business result; IM -> originating SDK forwards the persisted result. A client never sends a response for another sender: IM overwrites senderUserId from the authenticated session and rejects mismatches with FORBIDDEN.",
+    "cancel": "originating SDK -> IM carries frameId+requestId+reason; IM -> target SDK additionally carries deliveryId and freezes the target session generation.",
+    "delivery_release": "target SDK -> IM only; returns one inbound slot. It is a flow-control signal and never reports business success."
+  }
+}

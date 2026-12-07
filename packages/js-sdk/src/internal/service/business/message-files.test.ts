@@ -1,0 +1,11 @@
+import {expect,it} from 'vitest';
+import {messageFiles} from './message-files';
+import {messageBlocks} from './message-blocks';
+const req={runtimeId:'r',conversationId:'c',messages:[{messageId:'m'}]};
+const file={refId:'f',sourceKind:'artifact',name:'a.txt',size:'1',state:'ready',groupId:'g',driveId:'d',fileId:'final'};
+const result=(f:unknown=file)=>({schemaVersion:1,conversationId:'c',messages:[{messageId:'m',files:[f],resourceRevision:'rev',coverage:'complete'}]});
+it('keeps exact identities and strips paths/URLs',()=>{expect(messageFiles(result({...file,path:'/private',url:'secret'}),req).messages[0].files).toEqual([file]);});
+it('rejects cross-conversation/message and malformed ready coordinates',()=>{expect(()=>messageFiles({...result(),conversationId:'x'},req)).toThrow();expect(()=>messageFiles(result({...file,fileId:''}),req)).toThrow();expect(()=>messageFiles({...result(),messages:[{...result().messages[0],messageId:'other'}]},req)).toThrow();});
+it('preserves unavailable attachments without invented cloud coordinates',()=>{expect(messageFiles(result({refId:'a',sourceKind:'attachment',attachmentId:'a',name:'a.dat',state:'unavailable'}),req).messages[0].files[0]).toMatchObject({attachmentId:'a',state:'unavailable'});});
+it('projects structured attachment metadata once without execution paths',()=>{expect(messageBlocks({inputParts:[{type:'attachment',attachmentId:'a',name:'a.txt',size:1024,kind:'text'},{type:'attachment',attachmentId:'a',name:'duplicate'}],parts:[{type:'local_path',path:'/secret'}]})).toEqual([{kind:'attachment',attachmentId:'a',name:'a.txt',size:'1024',attachmentKind:'text'}]);});
+it.each([-1,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'-1','oops'])('does not invent size for %s',size=>{expect(messageBlocks({inputParts:[{type:'attachment',attachmentId:'a',name:'x',size}]})[0]).not.toHaveProperty('size');});

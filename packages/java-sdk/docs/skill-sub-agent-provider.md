@@ -1,0 +1,9 @@
+# Optional native skill provider scope
+
+The Java requests for listInstalledSkills, listAgentAuthedSkills, setSkillEnabled, entInstallSkills and entUninstallSkills accept optional String subAgentProvider. JSON binding accepts subAgentProvider, SubAgentProvider and sub_agent_provider. The field defaults to null and is omitted from serialized DTOs and POP parameters when absent/null. Existing runtime/desktop identities, agentProvider, agentPlatform, pagination and mutation/task observation behavior are unchanged. No new required target field is introduced.
+
+When supplied, subAgentProvider must contain1–64 ASCII letters or hyphens (`[A-Za-z-]{1,64}`). An empty/whitespace/oversized/path/underscore/numeric/non-ASCII value is INVALID_ARGUMENT with outcome not_started before a cloud request. This matches the existing Node cloud skill API contract; the SDK supplies no native-provider default and does not infer it from Runtime, Agent product IDs or existing skill names. Actual provider meaning/default/routing remains owned by the server.
+
+The explicit value is passed unchanged as POP SubAgentProvider for only the five original2025-07-30 skill actions. It is not added to subsequent BatchGetOperationTask polling, and it does not create an installation or rewrite provider policy. Read/pagination freezes retain this field as part of their original request scope.
+
+SkillSubAgentProviderFakeIT uses the real public Java SkillManager, DTO freeze and CloudService through a local TLS POP fixture with synthetic credentials. It checks the five actual wire actions, omitted/null compatibility, JSON aliases, valid length endpoints and40 invalid no-dispatch variants, preserving original task waiting. Local fixture success is not evidence that a deployed service accepts every provider or that a real skill was installed/enabled. No cloud writes are executed by this validation.

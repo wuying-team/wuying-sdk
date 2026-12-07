@@ -1,0 +1,260 @@
+name: Release SDK Batch
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 本次 main 运行绑定的完整公开提交 Q
+        required: true
+        type: string
+      ci_run_id:
+        description: 同一 Q 的成功完整 CI（制品未过期）
+        required: true
+        type: string
+      batch:
+        description: 已审核的新批次 YYYYMMDD.N（旧首发继续 publish-node.yml）
+        required: true
+        type: string
+      execute:
+        description: 执行正式发布，默认只预检
+        default: false
+        type: boolean
+      approved:
+        description: 已获得本批正式发布批准
+        default: false
+        type: boolean
+      authentication:
+        description: Node 公共 npm 认证方式
+        type: choice
+        default: oidc
+        options: [oidc, initial-token]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: node-npm-publication
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  CI_RUN_ID: ${{ inputs.ci_run_id }}
+  BATCH: ${{ inputs.batch }}
+  BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
+
+jobs:
+  preflight:
+    name: 批次制品预检
+    if: github.repository == 'wuying-team/wuying-sdk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      has_node: ${{ steps.plan.outputs.has_node }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 在执行仓库脚本前绑定本次 Q
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 读取审核计划和固定成功 CI 的真实包（不重建）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/batch-release.py preflight --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
+      - id: plan
+        name: 读取已验证的 Node 发布选择
+        run: |
+          python3 - <<'PY'
+          import json, os
+          plan = json.load(open('releases/' + os.environ['BATCH'] + '.json'))
+          selected = any(item['unit'] == 'js-sdk' and item['publishRequired'] for item in plan['packages'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('has_node=' + str(selected).lower() + '\n')
+          PY
+      - name: 执行模式必须获批且对应渠道启用
+        env:
+          EXECUTE: ${{ inputs.execute }}
+          APPROVED: ${{ inputs.approved }}
+          HAS_NODE: ${{ steps.plan.outputs.has_node }}
+          NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [ "$EXECUTE" = true ]; then
+            test "$APPROVED" = true
+            test "$BATCH_RELEASE_ENABLED" = true
+            if [ "$HAS_NODE" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: batch-release-inputs
+          path: |
+            _output/batch-release/**
+            .ci-results/batch-release/**
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+
+  draft:
+    name: 批次草稿与附件
+    needs: preflight
+    if: inputs.execute && inputs.approved && vars.WUYING_BATCH_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-production
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 回读原包并创建或复用草稿（不覆盖附件）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
+          python3 scripts/release/batch-release.py draft --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --execute --approved
+
+  publish-node:
+    name: 公共 npm 发布
+    needs: [preflight, draft]
+    if: needs.preflight.outputs.has_node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: npm-production
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    env:
+      NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 安装固定发布客户端（不注入 npm 写 token）
+        run: npm install --global npm@11.5.2 --ignore-scripts --registry=https://registry.npmjs.org
+      - name: 获取本次固定输入
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
+      - name: OIDC 发布（无 token 回退）
+        if: inputs.authentication == 'oidc'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/batch-release.py publish-node --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --auth oidc --execute --approved
+      - name: 首包初始化 token（只在此步骤使用）
+        if: inputs.authentication == 'initial-token'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.WUYING_NPM_INITIAL_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/batch-npm-initial.npmrc
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'unlink "$NPM_CONFIG_USERCONFIG"' EXIT
+          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
+          python3 scripts/release/batch-release.py publish-node --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --auth initial-token --execute --approved
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: batch-node-publication-audit
+          path: .ci-results/batch-release/node-audit.json
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+  consumer:
+    name: 无写凭据的 npm 安装验收
+    needs: publish-node
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 读取固定原包和发布回读结果
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-publication-audit --dir .ci-results/batch-release
+      - name: 安装锁定消费工具并验证远端精确版本
+        run: |
+          set -euo pipefail
+          npm ci --include=dev --prefix packages/js-sdk
+          python3 scripts/release/node-distribution.py verify-remote-npm --source _output/batch-release --audit .ci-results/batch-release/node-audit.json --commit "$SOURCE_SHA" --branch main
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: batch-node-consumer-audit
+          path: .ci-results/batch-release/node-audit.json
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+  finish:
+    name: 正式批次 Release
+    needs: [preflight, draft, publish-node, consumer]
+    if: >-
+      always() && !cancelled() && needs.draft.result == 'success' &&
+      (needs.preflight.outputs.has_node != 'true' || needs.consumer.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-production
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 获取本次固定包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
+      - name: 读取无写身份的 Node 消费验收
+        if: needs.preflight.outputs.has_node == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-consumer-audit --dir .ci-results/batch-release
+      - name: 回读所有渠道后将草稿转正式
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/batch-release.py finish --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --execute --approved
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: batch-public-acceptance
+          path: .ci-results/batch-release/public-acceptance.json
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error

@@ -1,0 +1,79 @@
+# 跨语言本地验证：只使用模拟服务，不依赖真实云身份或桌面登录文件。
+name: "跨语言本地契约与桥接"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/local-contract-check
+      git rev-parse HEAD > .ci-results/local-contract-check/revision.txt
+  - <<: !include steps/guard-local-only.yaml
+  - name: "安装 Node 与 Go"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      go-version: "1.24.3"
+      go-mod-cache: true
+      go-cache: true
+  - name: "锁定安装本地验证依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      {
+        node --version
+        go version
+        command -v cc
+        npm ci --include=dev --prefix packages/js-sdk
+        cd packages/go-sdk
+        go mod download
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/local-contract-check/install.log"
+  - name: "Go 与 Node 接口覆盖检查"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      {
+        node packages/go-sdk/scripts/check-js-api-parity.mjs
+        node packages/go-sdk/scripts/js-cloud-manager-parity.mjs
+      } 2>&1 | tee .ci-results/local-contract-check/parity.log
+  - name: "Node 侧本地桥接测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      npm run test:demo-go-bridge --prefix packages/js-sdk \
+        2>&1 | tee .ci-results/local-contract-check/node-bridge.log
+  - name: "Go 侧端到端桥接（禁止跳过）"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/go-sdk"
+      WUYING_DEMO_NODE="$(command -v node)" CGO_ENABLED=1 \
+        go test -race -count=1 -timeout=10m -run '^TestNodeProxyEndToEnd$' -v ./examples/demo-bridge \
+        2>&1 | tee "$AONE_CI_SOURCE/.ci-results/local-contract-check/go-bridge.log"
+      grep -Eq '^=== RUN[[:space:]]+TestNodeProxyEndToEnd$' \
+        "$AONE_CI_SOURCE/.ci-results/local-contract-check/go-bridge.log"
+      grep -Eq '^--- PASS: TestNodeProxyEndToEnd ' \
+        "$AONE_CI_SOURCE/.ci-results/local-contract-check/go-bridge.log"
+  - name: "Demo 预览资源服务单元测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      node --test demos/agentshell-web-demo/scripts/preview-resource-service.test.mjs \
+        2>&1 | tee .ci-results/local-contract-check/preview-resource.log
+  - name: "上传本地契约检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: local-contract-check-logs
+      path: .ci-results/local-contract-check/**
+      retention-days: 7
+      if-no-files-found: error

@@ -1,0 +1,110 @@
+{
+  "protocol": "agmsg/v1",
+  "protocolVersion": 1,
+  "vectors": [
+    {
+      "id": "hello-valid",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"hello\",\"v\":1,\"clientInstanceId\":\"inst-1\",\"capability\":\"virtual_group_v1\",\"runForm\":\"agent_gateway\",\"auth\":{\"token\":\"token-redacted-value\"}}",
+      "expect": { "verdict": "accept", "type": "hello" }
+    },
+    {
+      "id": "publish-durable-valid",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"groupId\":\"agv_abc\",\"conversationId\":\"agc_def\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"data\":{\"type\":\"entity_upsert\",\"data_msg\":{}}}",
+      "expect": { "verdict": "accept", "type": "publish" }
+    },
+    {
+      "id": "publish-missing-id",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "publish-identity-field",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"groupId\":\"agv_abc\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"senderUserId\":\"u-evil\",\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "publish-unknown-field",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"groupId\":\"agv_abc\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"surprise\":true,\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "publish-duplicate-key",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"frameId\":\"f-2\",\"groupId\":\"agv_abc\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "publish-data-missing-type",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"publish\",\"frameId\":\"f-1\",\"groupId\":\"agv_abc\",\"clientMessageId\":\"c-1\",\"deliveryClass\":\"durable\",\"data\":{\"payload\":1}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "hello-unsupported-version",
+      "direction": "sdk_to_im",
+      "raw": "{\"t\":\"hello\",\"v\":2,\"clientInstanceId\":\"inst-1\",\"capability\":\"virtual_group_v1\",\"runForm\":\"agent_gateway\",\"auth\":{\"token\":\"token-redacted-value\"}}",
+      "expect": { "verdict": "reject", "errorCode": "UNSUPPORTED_VERSION" }
+    },
+    {
+      "id": "delivery-durable-valid",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"delivery\",\"groupId\":\"agv_abc\",\"messageId\":\"sm-1\",\"clientMessageId\":\"c-1\",\"senderUserId\":\"u-1\",\"deliveryClass\":\"durable\",\"seq\":\"7\",\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "accept", "type": "delivery" }
+    },
+    {
+      "id": "delivery-transient-valid",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"delivery\",\"groupId\":\"agv_abc\",\"messageId\":\"sm-1\",\"clientMessageId\":\"c-1\",\"senderUserId\":\"u-1\",\"deliveryClass\":\"transient\",\"seq\":null,\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "accept", "type": "delivery" }
+    },
+    {
+      "id": "delivery-transient-with-seq",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"delivery\",\"groupId\":\"agv_abc\",\"messageId\":\"sm-1\",\"clientMessageId\":\"c-1\",\"senderUserId\":\"u-1\",\"deliveryClass\":\"transient\",\"seq\":\"7\",\"data\":{\"type\":\"entity_upsert\"}}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    },
+    {
+      "id": "publish-result-transient-valid",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"publish_result\",\"frameId\":\"f-1\",\"groupId\":\"agv_abc\",\"conversationId\":\"agc_def\",\"clientMessageId\":\"c-1\",\"serverMessageId\":\"sm-2\",\"deliveryClass\":\"transient\",\"seq\":null,\"persisted\":false,\"state\":\"accepted\"}",
+      "expect": { "verdict": "accept", "type": "publish_result" }
+    },
+    {
+      "id": "history-page-valid",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"history_page\",\"frameId\":\"f-2\",\"groupId\":\"agv_abc\",\"snapshotMaxSeq\":\"7\",\"nextAfterSeq\":\"7\",\"more\":false,\"records\":[{\"seq\":\"7\",\"messageId\":\"sm-1\",\"clientMessageId\":\"c-1\",\"senderUserId\":\"u-1\",\"data\":{\"type\":\"entity_upsert\"}}]}",
+      "expect": { "verdict": "accept", "type": "history_page" }
+    },
+    {
+      "id": "error-valid",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"error\",\"frameId\":\"f-1\",\"code\":\"NOT_VIRTUAL_GROUP_MEMBER\",\"message\":\"not a member\",\"retryable\":false,\"clientMessageId\":\"c-1\"}",
+      "expect": { "verdict": "accept", "type": "error" }
+    },
+    {
+      "id": "error-unknown-code",
+      "direction": "im_to_sdk",
+      "raw": "{\"t\":\"error\",\"code\":\"MADE_UP\",\"retryable\":false}",
+      "expect": { "verdict": "reject", "errorCode": "INVALID_ARGUMENT" }
+    }
+  ],
+  "canonical": [
+    {
+      "id": "canonical-sort-keys",
+      "data": "{\"b\":1,\"a\":\"x\"}",
+      "canonical": "{\"a\":\"x\",\"b\":1}",
+      "hash": "sha256:cdab067e9f3beb32d1252cfd63e492592fecbf591b0d08cadb24bb17f3864246"
+    },
+    {
+      "id": "canonical-nested",
+      "data": "{\"type\":\"entity_upsert\",\"data_msg\":{\"z\":[1,2,3],\"a\":null}}",
+      "canonical": "{\"data_msg\":{\"a\":null,\"z\":[1,2,3]},\"type\":\"entity_upsert\"}",
+      "hash": "sha256:4c910d533fdf25bbfb32ada17dab792ea3f2a7ebb72d42915f35f3f472b5a86b"
+    }
+  ]
+}

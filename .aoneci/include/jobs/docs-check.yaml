@@ -1,0 +1,62 @@
+# Job 属性片段；只检查本地文档与确定性合集，不安装额外依赖或访问真实业务服务。
+name: "文档链接与 LLM 合集检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 10m
+envs:
+  WHITESPACE_BASE_SHA: "${{git.merge_request?.baseCommit ?: git.push?.beforeSha256 ?: params.whitespace_base_sha ?: ''}}"
+  WHITESPACE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+  WHITESPACE_RUN_ID: "${{pipeline.inst.id}}"
+  WHITESPACE_PARENT_RUN_ID: "${{pipeline.inst.parent?.id ?: ''}}"
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装 Node"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  - name: "级联读取明确父运行的空白基线"
+    when: ${{pipeline.inst.triggerMode == 'PIPELINE_RUN'}}
+    uses: download-artifact@0.1.7
+    inputs:
+      name: whitespace-baseline
+      path: .ci-results/whitespace-upstream
+      run-id: "${{pipeline.inst.parent?.id ?: ''}}"
+  - name: "文档脚本测试、链接与生成文件一致性"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/docs-check
+      git rev-parse HEAD > .ci-results/docs-check/revision.txt
+      {
+        node --version
+        node --test scripts/docs.test.mjs
+        node scripts/check-docs.mjs
+        node scripts/build-llms-txt.mjs --check
+        make check-ci
+        if [ "$WHITESPACE_TRIGGER_MODE" = PIPELINE_RUN ]; then
+          baseline=(--from-record .ci-results/whitespace-upstream/whitespace-baseline.json --run-id "$WHITESPACE_PARENT_RUN_ID")
+          python3 scripts/ci/check_whitespace.py "${baseline[@]}" --fetch-origin
+        else
+          python3 scripts/ci/check_whitespace.py --base "$WHITESPACE_BASE_SHA" --fetch-origin \
+            --record .ci-results/docs-check/whitespace-baseline.json --run-id "$WHITESPACE_RUN_ID"
+        fi
+      } 2>&1 | tee .ci-results/docs-check/check.log
+  - name: "归档已通过的明确变更基线"
+    when: ${{success() && pipeline.inst.triggerMode != 'PIPELINE_RUN'}}
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: whitespace-baseline
+      path: .ci-results/docs-check/whitespace-baseline.json
+      retention-days: 7
+      if-no-files-found: error
+  - name: "上传文档检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: docs-check-logs
+      path: .ci-results/docs-check/**
+      retention-days: 7
+      if-no-files-found: error
