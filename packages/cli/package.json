@@ -30,9 +30,9 @@
   "dependencies": {
     "@alicloud/credentials": "2.4.7",
     "@wuying-team/wuying-sdk": "file:../js-sdk",
-    "commander": "15.0.0",
+    "commander": "15.1.0",
     "debug": "4.4.3",
-    "indexeddbshim": "19.0.7"
+    "indexeddbshim": "19.0.9"
   },
   "bundleDependencies": [
     "@wuying-team/wuying-sdk"
