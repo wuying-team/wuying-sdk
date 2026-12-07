@@ -1,0 +1,98 @@
+# Job 属性片段，不是独立流水线入口；不执行占位 lint 或真实云测试。
+name: "Node SDK 构建与测试"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/node-sdk-check
+      git rev-parse HEAD > .ci-results/node-sdk-check/revision.txt
+  - name: "安装 Node"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+      python-version: "3.11"
+  - name: "锁定安装依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/js-sdk"
+      {
+        test "$(node --version)" = v22.22.2
+        node --version
+        npm --version
+        npm ci --include=dev
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/install.log"
+  - name: "生成文件一致性与类型检查"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/js-sdk"
+      {
+        npm run generate:sdk-source
+        git diff --exit-code -- src/internal/integrate/websdk/sdk-source.generated.ts
+        npm run typecheck
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/typecheck.log"
+  - name: "Node 单元测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/js-sdk"
+      npm test 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/test.log"
+  - name: "构建 Node 与浏览器包"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/package-artifacts.sh begin node --platform aone --run-id "${{pipeline.inst.id}}"
+      cd packages/js-sdk
+      {
+        npm run build
+        test -s dist/index.js
+        test -s dist/index.mjs
+        test -s dist/index.d.ts
+        test -s dist-browser/index.mjs
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/build.log"
+  # 示例通过包名导入类型，必须先生成 dist/index.d.ts。
+  - name: "工作流示例类型与测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/js-sdk"
+      {
+        npm run typecheck:examples
+        npm run test:workflow
+      } 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/examples.log"
+  - name: "CJS、ESM 与浏览器成品冒烟测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE/packages/js-sdk"
+      npm run test:smoke 2>&1 | tee "$AONE_CI_SOURCE/.ci-results/node-sdk-check/smoke.log"
+  - name: "收集 npm 包并验证独立消费者"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/package-artifacts.sh collect node --platform aone --run-id "${{pipeline.inst.id}}"
+  - name: "归档 Node 安装包、来源与校验"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: node-sdk-package
+      path: _output/ci-artifacts/node/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "上传 Node 检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: node-sdk-check-logs
+      path: .ci-results/node-sdk-check/**
+      retention-days: 7
+      if-no-files-found: error

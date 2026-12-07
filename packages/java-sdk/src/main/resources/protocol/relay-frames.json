@@ -1,0 +1,329 @@
+{
+  "baseline": "4d52a1af8010507a829f3817c0b43c37fdd97a6e",
+  "allowed": {
+    "hello": [
+      "frameId",
+      "auth",
+      "peerKind",
+      "clientInstanceId",
+      "handlerCapacity",
+      "inboundCapacity",
+      "acceptSyncRequests",
+      "clientInfo",
+      "maxDataBytes",
+      "deliveryDedupMode",
+      "requestFenceMode"
+    ],
+    "welcome": [
+      "frameId",
+      "sessionId",
+      "userId",
+      "serverTime",
+      "dedupEpoch",
+      "limits",
+      "acceptSyncRequests",
+      "deliveryDedupMode",
+      "requestFenceMode"
+    ],
+    "ping": [
+      "frameId"
+    ],
+    "pong": [
+      "frameId"
+    ],
+    "request": [
+      "requestId",
+      "targetUserId",
+      "mode",
+      "timeoutMs",
+      "timeoutPolicy",
+      "persist",
+      "allowHistoryPull",
+      "issuedAt",
+      "dedupEpoch",
+      "requestFence"
+    ],
+    "ack": [
+      "requestId",
+      "groupId",
+      "status",
+      "acceptedAt",
+      "dedupExpiresAt",
+      "persisted",
+      "error"
+    ],
+    "delivery": [
+      "requestId",
+      "senderUserId",
+      "targetUserId",
+      "groupId",
+      "deliveryId",
+      "acceptedAt",
+      "deadlineAt",
+      "mode",
+      "timeoutMs",
+      "timeoutPolicy",
+      "persist",
+      "allowHistoryPull",
+      "issuedAt",
+      "dedupEpoch",
+      "requestFence"
+    ],
+    "response": [
+      "requestId",
+      "deliveryId",
+      "groupId",
+      "senderUserId",
+      "status",
+      "persisted",
+      "acceptedAt",
+      "error"
+    ],
+    "response_ack": [
+      "deliveryId",
+      "requestId",
+      "status"
+    ],
+    "delivery_release": [
+      "deliveryId"
+    ],
+    "cancel": [
+      "frameId",
+      "requestId",
+      "deliveryId",
+      "reason"
+    ],
+    "cancel_ack": [
+      "frameId",
+      "requestId",
+      "cancelState"
+    ],
+    "cancel_result": [
+      "deliveryId",
+      "requestId",
+      "cancelState"
+    ],
+    "request_get": [
+      "frameId",
+      "requestId"
+    ],
+    "request_state": [
+      "frameId",
+      "requestId",
+      "groupId",
+      "error"
+    ],
+    "history_get": [
+      "frameId",
+      "groupId",
+      "cursor",
+      "limit"
+    ],
+    "history_page": [
+      "frameId",
+      "groupId",
+      "error"
+    ],
+    "presence_get": [
+      "frameId",
+      "targetUserIds"
+    ],
+    "presence_state": [
+      "frameId",
+      "checkedAtMs",
+      "states"
+    ],
+    "error": [
+      "frameId",
+      "requestId",
+      "groupId",
+      "error"
+    ]
+  },
+  "required": {
+    "hello": [
+      "frameId",
+      "auth",
+      "peerKind"
+    ],
+    "welcome": [
+      "frameId",
+      "sessionId",
+      "userId",
+      "serverTime",
+      "dedupEpoch",
+      "limits"
+    ],
+    "ping": [
+      "frameId"
+    ],
+    "pong": [
+      "frameId"
+    ],
+    "request": [
+      "requestId",
+      "targetUserId",
+      "mode",
+      "issuedAt",
+      "dedupEpoch"
+    ],
+    "ack": [
+      "requestId",
+      "groupId",
+      "status",
+      "acceptedAt",
+      "dedupExpiresAt",
+      "persisted"
+    ],
+    "delivery": [
+      "requestId",
+      "senderUserId",
+      "targetUserId",
+      "groupId",
+      "deliveryId",
+      "acceptedAt",
+      "mode",
+      "issuedAt",
+      "dedupEpoch"
+    ],
+    "response": [
+      "requestId",
+      "deliveryId",
+      "groupId",
+      "senderUserId",
+      "status",
+      "persisted"
+    ],
+    "response_ack": [
+      "deliveryId",
+      "status"
+    ],
+    "delivery_release": [
+      "deliveryId"
+    ],
+    "cancel": [
+      "frameId",
+      "requestId",
+      "reason"
+    ],
+    "cancel_ack": [
+      "frameId",
+      "requestId",
+      "cancelState"
+    ],
+    "cancel_result": [
+      "deliveryId",
+      "cancelState"
+    ],
+    "request_get": [
+      "frameId",
+      "requestId"
+    ],
+    "request_state": [
+      "frameId",
+      "requestId"
+    ],
+    "history_get": [
+      "frameId",
+      "groupId"
+    ],
+    "history_page": [
+      "frameId",
+      "groupId"
+    ],
+    "presence_get": [
+      "frameId",
+      "targetUserIds"
+    ],
+    "presence_state": [
+      "frameId",
+      "checkedAtMs",
+      "states"
+    ],
+    "error": [
+      "error"
+    ]
+  },
+  "directions": {
+    "hello": [
+      true,
+      false
+    ],
+    "welcome": [
+      false,
+      true
+    ],
+    "ping": [
+      true,
+      true
+    ],
+    "pong": [
+      true,
+      true
+    ],
+    "request": [
+      true,
+      false
+    ],
+    "ack": [
+      false,
+      true
+    ],
+    "delivery": [
+      false,
+      true
+    ],
+    "response": [
+      true,
+      true
+    ],
+    "response_ack": [
+      false,
+      true
+    ],
+    "delivery_release": [
+      true,
+      false
+    ],
+    "cancel": [
+      true,
+      true
+    ],
+    "cancel_ack": [
+      false,
+      true
+    ],
+    "cancel_result": [
+      true,
+      false
+    ],
+    "request_get": [
+      true,
+      false
+    ],
+    "request_state": [
+      false,
+      true
+    ],
+    "history_get": [
+      true,
+      false
+    ],
+    "history_page": [
+      false,
+      true
+    ],
+    "presence_get": [
+      true,
+      false
+    ],
+    "presence_state": [
+      false,
+      true
+    ],
+    "error": [
+      false,
+      true
+    ]
+  }
+}

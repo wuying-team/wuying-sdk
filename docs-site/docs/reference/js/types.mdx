@@ -1,0 +1,19 @@
+---
+title: "TypeScript 类型声明"
+description: "查看客户 SDK 交付包内同版本的完整根类型声明。"
+---
+
+[查看完整 index.d.ts 纯文本](https://github.com/wuying-team/wuying-sdk/raw/refs/heads/main/docs-site/docs/downloads/reference/js/index.d.ts.txt)。该声明来自 `codex/admin-aksk-client` 上的 RuntimeManager 未提交草稿构建，基础提交为 `05bd99ec05afb4550ea96708c3b01970ae004d03`。完整来源以[覆盖清单](/api-reference/coverage/index)中的源码归档 SHA-256 标识；基础提交和公开 npm 同名版本均不能单独证明与当前草稿一致。文本字节保留原声明，保存到本地用于查看时可将文件名改为 `index.d.ts`。
+
+在应用中通过根包导入公开类型，而不是从本站下载路径或 SDK 私有目录建立运行时依赖。请以实际安装交付包的声明和能力为准。
+
+## 返回形状
+
+| 形状 | 读取方式 |
+| --- | --- |
+| `Snapshot<T[]>` | 列表在 `snapshot.data` |
+| `Snapshot<Page<T>>` | 消息等分页列表在 `snapshot.data.items`，保留 `nextCursor` |
+| 直接 DTO | 按具体方法返回类型读取，不套用固定 `data.items` 路径 |
+| `Subscription` | 在当前观察者结束时释放，不结束其他页面共用的 Client |
+
+`projection`、分页游标、真实 ID、版本和 Capability 应随业务数据一起处理。详见[投影与事件](/domain-model/10-projection-events)。

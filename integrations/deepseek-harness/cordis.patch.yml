@@ -1,0 +1,17 @@
+- insert:
+    - id: wuying-cloud-desktops
+      name: dsh-wuying-cloud-desktops
+      config:
+        # Replace these absolute paths on the DSH Host before enabling.
+        nodePath: 'C:/Program Files/nodejs/node.exe'
+        cliPath: 'C:/path/to/dsh-wuying-cloud-desktops/wuying-current.mjs'
+        dataDir: 'C:/path/to/dsh-wuying-data'
+        profile: dsh
+        authEnabled: true
+        sourceRuntimeId: ecd-source-desktop
+        # Empty by default: explicitly authorize target desktops locally.
+        runtimeAllowlist: []
+        aspEnabled: true
+        aspProfile: dsh-asp
+        aspLifetimeMs: 3600000
+        aspEmbedOrigins: ['dsh-app://app']

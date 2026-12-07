@@ -1,0 +1,48 @@
+# 基线 1.24.3 由 go-sdk-check 覆盖；兼容任务不生产交付包。
+name: "Go SDK 1.22 兼容检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+envs:
+  WUYING_DEMO_NODE: ""
+  GOTOOLCHAIN: local
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - <<: !include steps/guard-local-only.yaml
+  - name: "安装精确 Go 与 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      go-version: "1.22.12"
+      python-version: "3.11"
+      go-mod-cache: true
+      go-cache: true
+  - name: "依赖、构建、静态检查与竞态测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      log_dir="$AONE_CI_SOURCE/.ci-results/go-sdk-compatibility-1.22.12"
+      mkdir -p "$log_dir"
+      git rev-parse HEAD > "$log_dir/revision.txt"
+      cd packages/go-sdk
+      {
+        test "$(go env GOVERSION)" = go1.22.12
+        go version
+        command -v cc
+        go mod download
+        go mod verify
+        go mod tidy
+        git diff --exit-code -- go.mod go.sum
+        go build ./...
+        go vet ./...
+        CGO_ENABLED=1 go test -race -count=1 -timeout=20m ./...
+      } 2>&1 | tee "$log_dir/check.log"
+  - name: "上传分版本失败日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: go-sdk-compatibility-1.22.12-logs
+      path: .ci-results/go-sdk-compatibility-1.22.12/**
+      retention-days: 7
+      if-no-files-found: error

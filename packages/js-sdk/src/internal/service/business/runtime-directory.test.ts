@@ -1,0 +1,30 @@
+import { expect, it, vi, afterEach } from 'vitest';
+import { RuntimeDirectory, type PresenceFact } from './runtime-directory';
+import { FixtureIntegration } from './test-fixture';
+import { Service } from './service';
+import { RuntimeManager } from '../../../manager/runtime-manager';
+import { IDBFactory } from 'fake-indexeddb';
+afterEach(()=>vi.useRealTimers());
+it('publishes authoritative presence, ignores old revisions, expires to unknown and closes subscriptions',async()=>{
+ vi.useFakeTimers();
+ const directory = new RuntimeDirectory();
+ directory.initialize({principal:{tenantId:'tenant',userId:'user'},machines:[{runtimeId:'r',name:'Cloud'}]});
+ const integration=Object.assign(new FixtureIntegration(),{directory});
+ const service=new Service(integration,new IDBFactory(),crypto.randomUUID()),manager=new RuntimeManager(undefined, () => service.life.check(), () => service);
+ let receive!: (f:PresenceFact[])=>void,signal!:AbortSignal;const stop=vi.fn();
+ await directory.connectPresence({start:async(s,fn)=>{signal=s;receive=fn;return stop;}});
+ const states:string[]=[];
+ const sub=await manager.subscribeRuntimes({}, {onSnapshot:s=>states.push(s.data[0].state),onError:e=>{throw e;}});
+ expect(states).toEqual(['unknown']);
+ const fact={runtimeId:'r',state:'online' as const,revision:'2',expiresAt:Date.now()+1000};receive([fact]);await vi.advanceTimersByTimeAsync(0);
+ expect(states.at(-1)).toBe('online');
+ receive([{...fact,state:'offline',revision:'1'}]);await vi.advanceTimersByTimeAsync(0);expect(states.at(-1)).toBe('online');
+ await vi.advanceTimersByTimeAsync(1001);expect(states.at(-1)).toBe('unknown');
+ expect(()=>receive([{...fact,runtimeId:'unauthorized'}])).toThrow();
+ sub.unsubscribe();receive([{...fact,state:'offline',revision:'3',expiresAt:Date.now()+1000}]);await vi.advanceTimersByTimeAsync(0);expect(states.at(-1)).toBe('unknown');
+ await service.close();directory.close();expect(stop).toHaveBeenCalledOnce();expect(signal.aborted).toBe(true);expect(vi.getTimerCount()).toBe(0);
+ receive([fact]);expect(()=>directory.snapshot()).toThrow();
+});
+it('keeps empty authorized directory distinct from a directory not loaded',()=>{
+ const d=new RuntimeDirectory();expect(()=>d.snapshot()).toThrow();d.initialize({principal:{tenantId:'',userId:'u'},machines:[]});expect(d.snapshot().data).toEqual([]);d.close();
+});

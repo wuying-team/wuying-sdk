@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "queued.json",
+  "title": "queued",
+  "description": "Only negotiated memory_wait_v1: IM owns bounded waiting, not proof of target admission. Deadlines are immutable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "type",
+    "requestId",
+    "requestExpiresAt",
+    "replyExpiresAt",
+    "dedupExpiresAt",
+    "data"
+  ],
+  "properties": {
+    "version": {
+      "$ref": "common.json#/$defs/Version"
+    },
+    "type": {
+      "const": "queued"
+    },
+    "requestId": {
+      "$ref": "common.json#/$defs/RequestId"
+    },
+    "requestExpiresAt": {
+      "$ref": "common.json#/$defs/UnixMillis"
+    },
+    "replyExpiresAt": {
+      "$ref": "common.json#/$defs/UnixMillis"
+    },
+    "dedupExpiresAt": {
+      "$ref": "common.json#/$defs/UnixMillis"
+    },
+    "data": {
+      "type": "null"
+    }
+  }
+}

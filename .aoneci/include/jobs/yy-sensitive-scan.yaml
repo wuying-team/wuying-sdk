@@ -1,0 +1,82 @@
+# YY 只检查所选提交的文件快照或本次 push 增量，不代表扫描完整内网 Git 历史。
+name: "YY 敏感信息扫描"
+timeout: 60m
+steps:
+  - name: "确定扫描模式与提交范围"
+    id: scan-context
+    shell: bash
+    envs:
+      SCAN_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+      SCAN_COMMIT_ID: "${{git.commitId}}"
+      SCAN_PUSH_HEAD: "${{git.push?.afterSha256 ?: ''}}"
+      SCAN_PUSH_BASE: "${{git.push?.beforeSha256 ?: ''}}"
+    run: |
+      set -euo pipefail
+      mode=N
+      base=""
+      if [ "${SCAN_TRIGGER_MODE:-}" = "PUSH" ]; then
+        head="${SCAN_PUSH_HEAD:-}"
+        base="${SCAN_PUSH_BASE:-}"
+      else
+        head="${SCAN_COMMIT_ID:-}"
+      fi
+
+      if ! [[ "$head" =~ ^[0-9a-fA-F]{40}$ ]] || [[ "$head" =~ ^0+$ ]]; then
+        echo "扫描目标缺失或不是有效提交，停止扫描。"
+        exit 1
+      fi
+
+      if [ "${SCAN_TRIGGER_MODE:-}" = "PUSH" ]; then
+        if [ -z "$base" ]; then
+          echo "推送基准为空，回退全量扫描。"
+        elif ! [[ "$base" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "推送基准格式错误，停止扫描。"
+          exit 1
+        elif [[ "$base" =~ ^0+$ ]]; then
+          echo "新分支推送基准为全零，回退全量扫描。"
+          base=""
+        else
+          mode=Y
+          echo "按本次推送前后提交执行增量扫描。"
+        fi
+      else
+        echo "非推送触发，执行所选提交的全量扫描。"
+      fi
+
+      echo "扫描模式 incremental_scan=${mode}，目标提交=${head}"
+      if [ "$mode" = "Y" ]; then
+        echo "增量基准提交=$base"
+      fi
+      : "${AONE_CI_OUTPUTS:?缺少步骤输出目录}"
+      mkdir -p "$AONE_CI_OUTPUTS"
+      printf '%s' "$mode" > "$AONE_CI_OUTPUTS/incremental_scan"
+      printf '%s' "$head" > "$AONE_CI_OUTPUTS/scan_head"
+      printf '%s' "$base" > "$AONE_CI_OUTPUTS/scan_base"
+  - name: "规则 103 精确密钥"
+    id: scan-rule-103
+    uses: ci-security-scan@1.0.1
+    inputs:
+      incremental_scan: "${{steps.scan-context.outputs.incremental_scan}}"
+      yy_rule_id: "103"
+      project_id: ${{git.projectId}}
+      git_url: ${{git.url}}
+      branch: "${{steps.scan-context.outputs.scan_head}}"
+      target_branch: "${{steps.scan-context.outputs.incremental_scan == 'Y' ? steps.scan-context.outputs.scan_base : null}}"
+      pipeline_instance_id: ${{pipeline.inst.id}}
+  - name: "汇总判定"
+    shell: bash
+    when: ${{always()}}
+    envs:
+      YY_BUGS_COUNT: "${{steps.scan-rule-103.outputs?.yy_bugs_cnt ?: ''}}"
+    run: |
+      set -euo pipefail
+      cnt="${YY_BUGS_COUNT:-}"
+      if ! [[ "$cnt" =~ ^[0-9]+$ ]]; then
+        echo "规则 103：未获取到有效扫描结果，检查失败。"
+        exit 1
+      fi
+      if ! [[ "$cnt" =~ ^0+$ ]]; then
+        echo "规则 103：发现 $cnt 个问题，请到 YY 控制台查看明细。"
+        exit 1
+      fi
+      echo "规则 103：扫描结果问题数量为零；最终是否通过以任务状态为准。"

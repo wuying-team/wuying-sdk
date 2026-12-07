@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "batchId": "20261202.1",
+  "status": "planned",
+  "initialRelease": true,
+  "repository": "wuying-team/wuying-sdk",
+  "packages": [
+    {
+      "unit": "js-sdk",
+      "name": "@wuying-team/wuying-sdk",
+      "version": "1.0.0",
+      "tag": "js/v1.0.0",
+      "title": "Wuying Node.js SDK 1.0.0",
+      "changelog": "packages/js-sdk/CHANGELOG.md",
+      "distribution": {
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest",
+        "anpm": {
+          "name": "@ali/wuying-sdk",
+          "registry": "https://registry.anpm.alibaba-inc.com",
+          "stableVersion": "1.0.0",
+          "stableTag": "latest",
+          "previewTag": "next",
+          "previewVersion": "<base>-master.<commitTimestamp>.g<fullSourceSha>",
+          "enabled": false,
+          "authentication": "blocked-pending-official-noninteractive-auth"
+        },
+        "ciArtifact": "node-sdk-package",
+        "directory": "_output/ci-artifacts/node",
+        "packageFilenameSource": "npm-pack-json",
+        "attachments": [
+          "<npm-pack-filename>",
+          "manifest.tsv",
+          "SHA256SUMS"
+        ]
+      }
+    }
+  ],
+  "fragments": [
+    {
+      "id": "node-first-release",
+      "path": ".changes/node-first-release.md",
+      "sha256": "6546faf2c3fcd4b554c5487357c0bc34dff9f2a65713d59af5826b26eca43028",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "retained": true,
+      "reason": "CLI 尚未发布，保留跨包片段；后续不得重复消费已经纳入首版的 Node 内容。"
+    }
+  ],
+  "deferredUnits": [
+    "cli",
+    "java-sdk",
+    "go-mobile"
+  ],
+  "gates": {
+    "license": "pending-maintainer-confirmation",
+    "publicSourceReview": "pending-maintainer-confirmation",
+    "docsSite": "pending-owner-confirmation",
+    "node18Compatibility": "blocked-existing-vitest-rolldown-toolchain",
+    "dependencySecurityReview": "pending-existing-advisories-review",
+    "remoteWrite": "requires-explicit-authorization",
+    "npmScopeOwnership": "pending-team-registration-and-permission",
+    "anpmOwnership": "pending-team-owner-verification",
+    "anpmAuthentication": "blocked-pending-official-noninteractive-auth"
+  },
+  "auditPolicy": "最终 S、P、Q、source tree、plan digest 和附件摘要另存审计产物，不自引用本文件最终提交。"
+}

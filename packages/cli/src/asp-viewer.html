@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>无影云桌面</title>
+<style>
+html,body{margin:0;height:100%;background:#101827;color:#eee;font:15px system-ui}
+body{display:flex;flex-direction:column}header{padding:12px 18px;display:flex;gap:16px;align-items:center}
+#state{flex:1}button{padding:7px 16px;border:0;border-radius:5px;cursor:pointer}#desktop{flex:1;min-height:0}
+</style>
+<header><strong>无影云桌面</strong><span id="state">正在连接…</span><button id="stop">断开连接</button></header>
+<main id="desktop"></main>
+<script type="module" src="/viewer.mjs"></script>
+</html>
