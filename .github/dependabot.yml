@@ -1,0 +1,51 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /packages/js-sdk
+    schedule:
+      interval: monthly
+    groups:
+      node-sdk:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /packages/cli
+    schedule:
+      interval: monthly
+    groups:
+      cli:
+        patterns: ['*']
+  - package-ecosystem: gomod
+    directory: /packages/go-sdk
+    schedule:
+      interval: monthly
+    groups:
+      go-sdk:
+        patterns: ['*']
+  - package-ecosystem: gomod
+    directory: /packages/go-sdk/tools/mobile
+    schedule:
+      interval: monthly
+    groups:
+      go-mobile:
+        patterns: ['*']
+  - package-ecosystem: maven
+    directory: /packages/java-sdk
+    schedule:
+      interval: monthly
+    groups:
+      java-sdk:
+        patterns: ['*']
+  - package-ecosystem: gradle
+    directory: /packages/android-sdk
+    schedule:
+      interval: monthly
+    groups:
+      android-sdk:
+        patterns: ['*']

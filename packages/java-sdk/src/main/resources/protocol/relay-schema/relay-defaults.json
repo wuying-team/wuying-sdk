@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "relay-defaults.json",
+  "title": "relay protocol version 1 constants and default values",
+  "description": "Single machine-readable source for the values frozen by doc 05. IM, Node SDK and Go SDK must agree with this file; a change here requires updating all three ends and the manifest in the same change.",
+  "protocolVersion": 1,
+  "namespace": {
+    "default": "default",
+    "note": "Fixed deployment-scoped identity space name. Never taken from a client frame and never changed by reconnect or version."
+  },
+  "identity": {
+    "groupType": 1001,
+    "conversationType": 1001,
+    "groupIDPrefix": "rlg_",
+    "conversationIDPrefix": "rlc_",
+    "pairHash": "sha256(length-prefixed(namespace, utf8-byte-sorted userA, userB))",
+    "groupID": "rlg_<pairHash>",
+    "conversationID": "rlc_<pairHash>",
+    "peerKind": [
+      "human",
+      "desktop"
+    ],
+    "note": "1001 must pass the COLLISION-GATE read-only scan before any shared-environment write."
+  },
+  "limits": {
+    "dataBytes": 10485760,
+    "frameBytes": 21233664,
+    "maxDepth": 64,
+    "minSyncTimeoutMs": 1000,
+    "defaultSyncTimeoutMs": 30000,
+    "maxSyncTimeoutMs": 120000,
+    "defaultAcceptTimeoutMs": 10000,
+    "requestIdMaxBytes": 128,
+    "helloWaitMs": 5000,
+    "heartbeatMs": 15000,
+    "presenceLeaseMs": 45000,
+    "writeTimeoutMs": 5000,
+    "outboundQueueFrames": 128,
+    "outboundQueueBytes": 42467328,
+    "maxOutstandingSyncPerConn": 64,
+    "maxOutstandingAsyncAckPerConn": 64,
+    "inboundHandlerConcurrencyDefault": 8,
+    "inboundHandlerConcurrencyMax": 64,
+    "inboundCapacityDefault": 64,
+    "maxSessionsPerIdentity": 4,
+    "reservationTtlMs": 5000,
+    "pendingAppendRecoveryWaitMs": 30000,
+    "historyScanMaxRecords": 500,
+    "historyPageDefaultLimit": 20,
+    "historyPageMaxLimit": 100,
+    "historyCursorTtlMs": 900000,
+    "revocationCheckIntervalMs": 15000,
+    "persistDataBytes": 1048576
+  },
+  "retention": {
+    "requestStateTtlMs": 86400000,
+    "businessHistoryTtlMs": 604800000,
+    "dedupTtlMs": 86400000
+  },
+  "requestWindow": {
+    "maxPastIssuedAtSkewMs": 300000,
+    "maxFutureIssuedAtSkewMs": 30000
+  },
+  "reconnect": {
+    "initialBackoffMs": 500,
+    "maxBackoffMs": 30000,
+    "jitter": "full"
+  },
+  "redisBudget": {
+    "requestStateBudgetBytes": 268435456,
+    "rejectNewAdmissionAtUsage": 0.8,
+    "note": "Baseline test configuration; the production value must be sized after load testing. Individual key eviction of request state must be disabled."
+  },
+  "defaults": {
+    "persist": false,
+    "allowHistoryPull": false,
+    "timeoutPolicy": "cancel",
+    "mode": "sync",
+    "enabled": false,
+    "wsListen": "127.0.0.1:18088",
+    "internalListen": "127.0.0.1:18090",
+    "wsPath": "/relay/v1/ws"
+  }
+}

@@ -1,0 +1,2 @@
+# Windows 命令文件允许合法 CRLF；其余行尾/文件末尾空白规则仍生效。
+*.cmd whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

@@ -1,0 +1,7 @@
+# Node、Go 和 Python 与 .aoneci 的主版本配置一致。
+nodejs 22.22.2
+golang 1.24.3
+python 3.11
+# asdf-java 使用发行商与完整版本标识；CI 仅要求 JDK 11。
+java temurin-11.0.29+7
+# JDK 8 另行安装，通过 WY_JDK8_HOME / WY_JDK11_HOME 指定双测试工具链。

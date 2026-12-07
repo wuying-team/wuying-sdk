@@ -1,0 +1,248 @@
+name: Publish Node SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 已审核的公开 main 完整提交 Q
+        required: true
+        type: string
+      ci_run_id:
+        description: 同一 Q 的成功 CI 运行编号（制品须未过期）
+        required: true
+        type: string
+      batch:
+        description: 审核后的发布批次
+        default: '20261202.1'
+        required: true
+        type: string
+      execute:
+        description: 执行 npm 发布与 Release 转正式（默认仅预检）
+        default: false
+        type: boolean
+      approved:
+        description: 已获得本次正式发布批准
+        default: false
+        type: boolean
+      authentication:
+        description: 首包使用批准的初始化 token，后续使用已配置 OIDC
+        type: choice
+        default: oidc
+        options: [oidc, initial-token]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: node-npm-publication
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  CI_RUN_ID: ${{ inputs.ci_run_id }}
+  BATCH: ${{ inputs.batch }}
+
+jobs:
+  preflight:
+    name: 固定 Q、公开准入与三附件预检
+    if: github.repository == 'wuying-team/wuying-sdk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 独立核实 Q 属于 main（执行源码脚本之前）
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 下载指定 CI 的真实 Node 制品
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
+          python3 scripts/release/node-distribution.py preflight-github \
+            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
+            --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --branch main --batch "$BATCH"
+      - name: 运行本地发布门禁测试（无 npm 写身份）
+        run: python3 scripts/release/node_distribution_test.py
+      - name: 请求真实发布时必须获批且平台启用
+        env:
+          EXECUTE_PUBLISH: ${{ inputs.execute }}
+          PUBLICATION_APPROVED: ${{ inputs.approved }}
+          NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [ "$EXECUTE_PUBLISH" = true ]; then
+            test "$PUBLICATION_APPROVED" = true
+            test "$NPM_PUBLISH_ENABLED" = true
+          fi
+      - name: 始终上传脱敏预检审计
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-npm-preflight-audit
+          path: .ci-results/node-publish/**
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+  publish:
+    name: 受保护 npm 正式发布
+    needs: preflight
+    if: inputs.execute && inputs.approved && vars.WUYING_NPM_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm-production
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    env:
+      NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 独立核实 Q 属于 main（执行源码脚本之前）
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 安装已核实的发布客户端（此时无 npm 写凭据）
+        run: npm install --global npm@11.5.2 --ignore-scripts --registry=https://registry.npmjs.org
+      - name: 读取原预检审计与同轮制品（不重建、不替换来源）
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-preflight-audit --dir .ci-results/node-publish
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
+      - name: OIDC 可信发布（禁止 token 回退）
+        if: inputs.authentication == 'oidc'
+        run: |
+          set -euo pipefail
+          python3 scripts/release/node-distribution.py publish-npm \
+            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
+            --commit "$SOURCE_SHA" --branch main --auth oidc --execute --approved
+      - name: 首包初始化发布（仅本步骤临时注入团队 token）
+        if: inputs.authentication == 'initial-token'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.WUYING_NPM_INITIAL_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/npm-initial.npmrc
+        run: |
+          set -euo pipefail
+          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
+          python3 scripts/release/node-distribution.py publish-npm \
+            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
+            --commit "$SOURCE_SHA" --branch main --auth initial-token --execute --approved
+      - name: 始终上传 npm 回读审计（不上传认证配置）
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-npm-publication-audit
+          path: .ci-results/node-publish/**
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+  consumer:
+    name: 无写凭据的远端 npm 安装验收
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: 独立核实 Q 属于 main（执行源码脚本之前）
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+      - name: 获取发布审计与原包，安装锁定消费者工具
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-publication-audit --dir .ci-results/node-publish
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
+          npm ci --include=dev --prefix packages/js-sdk
+          python3 scripts/release/node-distribution.py verify-remote-npm \
+            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" --commit "$SOURCE_SHA" --branch main
+      - name: 始终上传远端消费者审计
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-npm-consumer-audit
+          path: .ci-results/node-publish/**
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+
+  release:
+    name: npm 验收后将草稿转正式 Release
+    needs: consumer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-production
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    env:
+      NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: 独立核实 Q 属于 main（执行源码脚本之前）
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - name: 读取原包与无写身份的消费者结果后完成 Release
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-consumer-audit --dir .ci-results/node-publish
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
+          python3 scripts/release/node-distribution.py finish-release \
+            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" --commit "$SOURCE_SHA" --branch main --execute --approved
+      - name: 始终上传最终渠道状态
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: node-npm-release-audit
+          path: .ci-results/node-publish/**
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error

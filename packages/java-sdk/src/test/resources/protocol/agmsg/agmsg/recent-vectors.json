@@ -1,0 +1,13 @@
+{
+  "operation": "list_recent_virtual_groups",
+  "cases": [
+    {"name":"complete_empty_ots","valid":true,"result":{"groups":[],"selectionComplete":true,"indexSource":"ots","indexGeneration":"persisted-v1","indexUpdatedAtMs":0}},
+    {"name":"complete_one_redis","valid":true,"result":{"groups":[{"groupId":"agv_a","conversationId":"business-a","conversationIdIm":"agc_a","status":"ready","memberRevision":1,"membershipGeneration":1,"joinedAfterSeq":0,"persistedSeq":0,"createdAtMs":100,"lastMessageAtMs":200,"activityAtMs":200}],"selectionComplete":true,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"missing_groups","valid":false,"result":{"selectionComplete":true,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"incomplete_selection","valid":false,"result":{"groups":[],"selectionComplete":false,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"unknown_source","valid":false,"result":{"groups":[],"selectionComplete":true,"indexSource":"cache","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"missing_message_time","valid":false,"result":{"groups":[{"groupId":"agv_a","conversationId":"business-a","conversationIdIm":"agc_a","status":"ready","memberRevision":1,"membershipGeneration":1,"createdAtMs":100,"activityAtMs":200}],"selectionComplete":true,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"wrong_conversation_binding","valid":false,"result":{"groups":[{"groupId":"agv_a","conversationId":"business-a","conversationIdIm":"agc_b","status":"ready","memberRevision":1,"membershipGeneration":1,"createdAtMs":100,"lastMessageAtMs":200,"activityAtMs":200}],"selectionComplete":true,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}},
+    {"name":"duplicate_group","valid":false,"result":{"groups":[{"groupId":"agv_a","conversationId":"business-a","conversationIdIm":"agc_a","status":"ready","memberRevision":1,"membershipGeneration":1,"createdAtMs":100,"lastMessageAtMs":200,"activityAtMs":200},{"groupId":"agv_a","conversationId":"business-a","conversationIdIm":"agc_a","status":"ready","memberRevision":1,"membershipGeneration":1,"createdAtMs":100,"lastMessageAtMs":200,"activityAtMs":200}],"selectionComplete":true,"indexSource":"redis","indexGeneration":"v1","indexUpdatedAtMs":300}}
+  ]
+}

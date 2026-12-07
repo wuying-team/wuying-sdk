@@ -1,0 +1,67 @@
+# 仅供 bootstrap-github.yml 使用；默认预演，不自动合并或发布。
+name: "首次迁移文档仓到 SDK 快照"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 20m
+envs:
+  SOURCE_SHA: "${{git.commitId}}"
+  SOURCE_BRANCH: "${{git.branch}}"
+  AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+  AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
+  AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
+  GITHUB_REPOSITORY: "wuying-team/wuying-sdk"
+  EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+  EXPECTED_PUBLIC_SHA: "${{params.expected_public_sha}}"
+  EXECUTE_BOOTSTRAP: "${{params.execute_bootstrap}}"
+  AGENT_BOOTSTRAP_APPROVED: "${{params.agent_bootstrap_approved}}"
+  PUBLICATION_APPROVED: "${{params.publication_approved}}"
+  DOCS_SITE_READY: "${{params.docs_site_ready}}"
+steps:
+  - name: "检出已通过准入的提交"
+    uses: checkout@1.0.43
+  - name: "安装迁移脚本依赖"
+    shell: bash
+    run: |
+      set -euo pipefail
+      yum -y install git openssl tar python3
+  - name: "配置官方 GitHub Git 代理"
+    uses: setup-github-proxy@1.0.3
+  - name: "初始化无密钥审计记录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/bootstrap
+      printf '{"status":"not-started"}\n' > .ci-results/bootstrap/mapping.json
+  - name: "校验来源和公开 main，仅预演"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      PROMOTION_DRY_RUN=true bash scripts/ci/bootstrap-github-docs.sh
+  - name: "经授权创建迁移分支与 PR"
+    shell: bash
+    envs:
+      GITHUB_APP_ID: "${{secrets.WUYING_GITHUB_APP_ID}}"
+      GITHUB_APP_INSTALLATION_ID: "${{secrets.WUYING_GITHUB_APP_INSTALLATION_ID}}"
+      GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      if [ "$EXECUTE_BOOTSTRAP" = "true" ]; then
+        PROMOTION_DRY_RUN=false bash scripts/ci/bootstrap-github-docs.sh
+      elif [ "$EXECUTE_BOOTSTRAP" = "false" ]; then
+        printf '仅预演完成，没有推送分支或创建 PR。\n'
+      else
+        printf 'execute_bootstrap 参数无效。\n' >&2
+        exit 1
+      fi
+  - name: "上传一次性迁移审计记录"
+    uses: upload-artifact@1.1.4
+    when: ${{always()}}
+    inputs:
+      name: github-bootstrap-mapping
+      path: .ci-results/bootstrap/**
+      # 当前组件仅支持最多 90 天；365 天长期留存需另行落实。
+      retention-days: 90
+      if-no-files-found: error

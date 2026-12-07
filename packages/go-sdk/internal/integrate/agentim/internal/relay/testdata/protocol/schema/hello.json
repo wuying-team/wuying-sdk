@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hello.json",
+  "title": "hello",
+  "description": "First frame after the WSS upgrade. Only credential position accepted by the relay service; token is never placed in the URL, headers or business data. Unauthenticated connections are closed after the hello wait deadline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "auth", "peerKind", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "hello" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "auth": { "$ref": "common.json#/$defs/HelloAuth" },
+    "peerKind": { "$ref": "common.json#/$defs/PeerKind" },
+    "clientInstanceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "maxDataBytes": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+    "handlerCapacity": { "type": "integer", "minimum": 1, "maximum": 64 },
+    "inboundCapacity": { "type": "integer", "minimum": 1, "maximum": 256 },
+    "acceptSyncRequests": { "type": "boolean" },
+    "requestFenceMode": {
+      "description": "可选源会话顺序凭据能力，不属于业务数据或用户身份。",
+      "type": "string", "const": "session_seq_v1"
+    },
+    "deliveryDedupMode": {
+      "description": "可选接收防重能力。新 GC 要求 hello 同时声明 server_once_v1 与 requestFenceMode=session_seq_v1，并获得 welcome 双模式确认；只声明旧模式不足以回收完成记录。",
+      "type": "string", "const": "server_once_v1"
+    },
+    "clientInfo": {
+      "description": "Optional connection-only client declaration; absent legacy clients are unknown. Never an identity or authorization proof.",
+      "type": "object", "additionalProperties": false,
+      "required": ["clientId", "sdkName", "sdkVersion", "sdkBuild"],
+      "properties": {
+        "clientId": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"},
+        "sdkName": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"},
+        "sdkVersion": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"},
+        "sdkBuild": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"},
+        "os": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"},
+        "arch": {"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}
+      }
+    },
+    "data": { "type": "null" }
+  }
+}

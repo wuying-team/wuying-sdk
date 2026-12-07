@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ping.json",
+  "title": "ping",
+  "description": "Heartbeat control frame, sent by either side every 15s. Only an authenticated and live session renews the presence lease (45s).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "ping" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "data": { "type": "null" }
+  }
+}

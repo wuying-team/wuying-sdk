@@ -1,0 +1,189 @@
+# 无 triggers：人工在 master 的固定提交上触发；默认仅预演，不写远端。
+name: "wuying-sdk 发布准备"
+params:
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+  operation:
+    name: 版本准备或完成片段归档
+    default: prepare
+    options: [prepare, archive]
+  expected_source_sha:
+    name: 已确认的完整 master 提交
+    default: ""
+  batch:
+    name: 新发布或归档批次 YYYYMMDD.N
+    default: ""
+  units:
+    name: 发布单元（逗号分隔）
+    default: "js-sdk,cli,java-sdk,go-mobile"
+  initial_versions:
+    name: 缺少基线时明确确认的首版 JSON
+    default: "{}"
+  evidence_runs:
+    name: 前序完成或归档正式验收运行 JSON 数组（publicRunId，Node 还需 anpmRunId）
+    default: "[]"
+  execute:
+    name: 同次流水线创建发布或归档分支及合并申请
+    type: boolean
+    default: false
+  approved:
+    name: 已批准本次受控分支和申请写入
+    type: boolean
+    default: false
+strategy:
+  fast-fail: false
+  concurrency:
+    group: sdk-release-preparation
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  generate:
+    name: "无写身份的发布预演"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 30m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          node-version: "22.22.2"
+          python-version: "3.11"
+      - name: "执行源码脚本前固定 master 来源"
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          SOURCE_BRANCH: "${{git.branch}}"
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$SOURCE_BRANCH" = master
+          test "$TRIGGER_MODE" = MANUAL
+          [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          fetch_args=(--no-tags)
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then fetch_args+=(--unshallow); fi
+          git fetch "${fetch_args[@]}" origin "refs/heads/master:refs/remotes/origin/master"
+          test "$(git rev-parse origin/master)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: "从活跃片段和一次历史索引生成版本准备报告"
+        when: ${{params.operation == 'prepare' && params.evidence_runs == '[]'}}
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          BATCH: "${{params.batch}}"
+          UNITS: "${{params.units}}"
+          INITIAL_VERSIONS: "${{params.initial_versions}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          node scripts/release/release-plan.mjs prepare --source "$SOURCE_SHA" --batch "$BATCH" --units "$UNITS" --initial "$INITIAL_VERSIONS"
+      - name: "只读回读正式验收后生成准备或原文归档报告"
+        when: ${{params.operation == 'archive' || params.evidence_runs != '[]'}}
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          BATCH: "${{params.batch}}"
+          EVIDENCE_RUNS: "${{params.evidence_runs}}"
+          OPERATION: "${{params.operation}}"
+          UNITS: "${{params.units}}"
+          INITIAL_VERSIONS: "${{params.initial_versions}}"
+          READONLY_AUTH_CONFIRMED: "${{vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED ?: 'false'}}"
+          READONLY_HOME: "${{vars.WUYING_ARCHIVE_READONLY_HOME}}"
+          GH_TOKEN: "${{secrets.WUYING_ARCHIVE_GH_READ_TOKEN}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          readonly_home = Path(os.environ.get('READONLY_HOME', ''))
+          if (os.environ.get('READONLY_AUTH_CONFIRMED') != 'true'
+                  or not readonly_home.is_absolute() or readonly_home.resolve() == Path.home().resolve()):
+              raise SystemExit('正式证据回读缺少隔离的只读身份')
+          env = {key: os.environ[key] for key in ('PATH', 'TMPDIR', 'SYSTEMROOT', 'GH_TOKEN') if key in os.environ}
+          env.update(HOME=str(readonly_home.resolve()), GIT_CONFIG_NOSYSTEM='1',
+                     RELEASE_ARCHIVE_READONLY_HOME=str(readonly_home.resolve()),
+                     RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED='true')
+          records = json.loads(os.environ['EVIDENCE_RUNS'])
+          if not isinstance(records, list) or not records:
+              raise SystemExit('归档必须指定可回读的正式验收运行')
+          paths = []
+          for index, record in enumerate(records):
+              if not isinstance(record, dict) or set(record) - {'publicRunId', 'anpmRunId'}:
+                  raise SystemExit('验收运行输入非法')
+              if not re.fullmatch(r'[1-9]\d*', str(record.get('publicRunId', ''))):
+                  raise SystemExit('公开验收运行编号非法')
+              target = '.ci-results/release-evidence/' + str(index) + '.json'
+              args = ['python3', 'scripts/release/batch-release.py', 'fetch-completion', '--public-run-id', str(record['publicRunId']), '--audit', target]
+              if 'anpmRunId' in record:
+                  args += ['--anpm-run-id', str(record['anpmRunId'])]
+              subprocess.run(args, check=True, env=env)
+              paths += ['--evidence' if os.environ['OPERATION'] == 'archive' else '--completed', target]
+          args = ['node', 'scripts/release/release-plan.mjs', os.environ['OPERATION'], '--source', os.environ['SOURCE_SHA'], '--batch', os.environ['BATCH'], *paths]
+          if os.environ['OPERATION'] == 'prepare':
+              args += ['--units', os.environ['UNITS'], '--initial', os.environ['INITIAL_VERSIONS']]
+          subprocess.run(args, check=True, env=env)
+          PY
+      - uses: upload-artifact@1.1.4
+        inputs:
+          name: release-preparation-report
+          path: _output/release-preparation/**
+          retention-days: 30
+          if-no-files-found: error
+  request:
+    name: "隔离验证与合并申请回读"
+    needs: [generate]
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 30m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          node-version: "22.22.2"
+          python-version: "3.11"
+      - uses: download-artifact@0.1.7
+        inputs:
+          name: release-preparation-report
+          path: _output/release-preparation
+          run-id: "${{pipeline.inst.id}}"
+      - name: "重新生成并核对允许文件，通过后才选择受控写身份"
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          SOURCE_BRANCH: "${{git.branch}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+          EXECUTE: "${{params.execute}}"
+          APPROVED: "${{params.approved}}"
+          RELEASE_REPO_WRITE_ENABLED: "${{vars.WUYING_RELEASE_REPO_WRITE_ENABLED ?: 'false'}}"
+          RELEASE_REPO_WRITER_CONFIRMED: "${{vars.WUYING_RELEASE_REPO_WRITER_CONFIRMED ?: 'false'}}"
+          RELEASE_REPO_WRITER_HOME: "${{vars.WUYING_RELEASE_REPO_WRITER_HOME}}"
+          RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED: "${{vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED ?: 'false'}}"
+          RELEASE_ARCHIVE_READONLY_HOME: "${{vars.WUYING_ARCHIVE_READONLY_HOME}}"
+          RELEASE_ARCHIVE_GH_READ_TOKEN: "${{secrets.WUYING_ARCHIVE_GH_READ_TOKEN}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$SOURCE_BRANCH" = master
+          test "$SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git fetch --no-tags origin "refs/heads/master:refs/remotes/origin/master"
+          test "$(git rev-parse origin/master)" = "$SOURCE_SHA"
+          args=()
+          if [ "$EXECUTE" = true ]; then
+            test "$APPROVED" = true
+            args+=(--execute --approved)
+          fi
+          python3 scripts/release/release-request.py "${args[@]}"
+      - uses: upload-artifact@1.1.4
+        when: ${{always()}}
+        inputs:
+          name: release-request-result
+          path: .ci-results/release-request/result.json
+          retention-days: 90
+          if-no-files-found: error

@@ -1,0 +1,45 @@
+# 变更片段检查：校验所有活动片段；开发分支额外要求发布相关 diff 携带片段。
+name: "Changelog 变更片段检查"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 10m
+envs:
+  SOURCE_BRANCH: "${{git.branch}}"
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装 Node"
+    uses: setup-env@2.0.8
+    inputs:
+      node-version: "22.22.2"
+  - name: "校验变更片段"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/changelog-check
+      git rev-parse HEAD > .ci-results/changelog-check/revision.txt
+      if [[ "$SOURCE_BRANCH" == "master" ]]; then
+        node scripts/release/validate-changes.mjs \
+          2>&1 | tee .ci-results/changelog-check/check.log
+      else
+        fetch_args=(--quiet --no-tags)
+        if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+          fetch_args+=(--unshallow)
+        fi
+        git fetch "${fetch_args[@]}" origin \
+          "refs/heads/master:refs/remotes/origin/master"
+        node scripts/release/validate-changes.mjs \
+          --base refs/remotes/origin/master --head HEAD \
+          2>&1 | tee .ci-results/changelog-check/check.log
+      fi
+      node --test scripts/release/*.test.mjs \
+        2>&1 | tee .ci-results/changelog-check/test.log
+  - name: "上传变更片段检查日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: changelog-check-logs
+      path: .ci-results/changelog-check/**
+      retention-days: 7
+      if-no-files-found: error

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request.json",
+  "title": "request",
+  "description": "Business request from an SDK to the relay service. timeoutMs/timeoutPolicy are sync-only; allowHistoryPull=true is only legal with persist=true. issuedAt and dedupEpoch are transport-level fields and never part of business data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "requestId", "targetUserId", "mode", "issuedAt", "dedupEpoch", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "request" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "targetUserId": { "$ref": "common.json#/$defs/UserId" },
+    "mode": { "$ref": "common.json#/$defs/Mode" },
+    "timeoutMs": { "type": "integer", "minimum": 1000, "maximum": 120000 },
+    "timeoutPolicy": { "$ref": "common.json#/$defs/TimeoutPolicy" },
+    "persist": { "type": "boolean" },
+    "allowHistoryPull": { "type": "boolean" },
+    "issuedAt": { "$ref": "common.json#/$defs/UnixMillis" },
+    "dedupEpoch": { "$ref": "common.json#/$defs/Epoch" },
+    "requestFence": { "$ref": "common.json#/$defs/RequestFence" },
+    "data": { "$ref": "common.json#/$defs/JSONValue" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "async" } }, "required": ["mode"] },
+      "then": {
+        "not": { "anyOf": [{ "required": ["timeoutMs"] }, { "required": ["timeoutPolicy"] }] }
+      }
+    },
+    {
+      "if": { "properties": { "allowHistoryPull": { "const": true } }, "required": ["allowHistoryPull"] },
+      "then": { "properties": { "persist": { "const": true } }, "required": ["persist"] }
+    }
+  ]
+}

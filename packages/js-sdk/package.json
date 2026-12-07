@@ -1,0 +1,101 @@
+{
+  "name": "@wuying-team/wuying-sdk",
+  "version": "1.0.0",
+  "description": "阿里云无影 SDK - 浏览器/Node.js 通用版本",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "dist-browser",
+    "CHANGELOG.md",
+    "docs/NodeJS-SDK-API-V3.md",
+    "docs/统一Client与桌面创建.md",
+    "examples/provision-desktop.ts",
+    "docs/Node中继发送与回包独立预算-V1.0.md",
+    "docs/Node中继内存投递接入与验证-V1.0.md",
+    "docs/V1-V3-迁移接口对照.md",
+    "docs/NodeJS-SDK-API-V3-核验记录.md",
+    "docs/流式消息接入指南-v1.md",
+    "docs/群目录分页与元数据对账接入指南-V1.md",
+    "docs/消息合批升级与接入变更指南-V1.md",
+    "docs/JS-新版交互接入.md",
+    "docs/JS-OpenIM退役与迁移.md"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm run generate:sdk-source && tsup",
+    "build:node": "npm run generate:sdk-source && tsup --config tsup.node.config.ts",
+    "dev": "tsup --watch",
+    "generate:sdk-source": "node scripts/generate-sdk-source.mjs",
+    "lint": "echo 'TODO: Add ESLint'",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && node --test scripts/sdk-build-info.test.mjs",
+    "test:build-info": "node --test scripts/sdk-build-info.test.mjs",
+    "test:watch": "vitest",
+    "test:smoke": "node scripts/test-node-artifacts.mjs",
+    "test:relay": "vitest run src/internal/integrate/agentim/relay",
+    "test:ag-message": "vitest run src/internal/integrate/agentim/message",
+    "test:runtime-http": "vitest run src/internal/integrate/cloudapi/runtime-http-client.test.ts",
+    "test:runtime-live": "vitest run --config vitest.runtime-live.config.mts",
+    "clean": "rm -rf dist dist-browser dist-release",
+    "browser:dev": "vite",
+    "browser:build": "vite build",
+    "browser:preview": "vite preview",
+    "release": "node scripts/generate-release.js",
+    "release:v2": "node scripts/generate-release-v2.js",
+    "release:sh": "bash scripts/build-dist.sh",
+    "standalone": "bash scripts/build-standalone.sh",
+    "test:business": "vitest run src/internal/service/business",
+    "test:workflow": "tsx --test examples/conversation-workflow.test.mjs",
+    "typecheck:examples": "tsc -p tsconfig.examples.json",
+    "build:demo:v3": "tsup --config examples/multi-agent-workflow-v3/build.config.ts",
+    "predemo:v3": "npm run build:demo:v3",
+    "demo:v3": "node examples/multi-agent-workflow-v3/server.mjs",
+    "demo:v3:go": "node examples/multi-agent-workflow-v3/server.mjs --go",
+    "test:demo-go-bridge": "node --test examples/multi-agent-workflow-v3/go-demo-client.test.mjs examples/multi-agent-workflow-v3/server.test.mjs"
+  },
+  "keywords": [
+    "wuying",
+    "aliyun",
+    "sdk",
+    "agent",
+    "im"
+  ],
+  "author": "Alibaba Cloud",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wuying-team/wuying-sdk",
+    "directory": "packages/js-sdk"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "devDependencies": {
+    "@types/node": "^25.5.2",
+    "rollup-plugin-node-polyfills": "^0.2.1",
+    "tsup": "^8.5.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2",
+    "vite": "6.4.6",
+    "vitest": "4.1.12",
+    "fake-indexeddb": "^6.2.5"
+  },
+  "overrides": {
+    "tsup": {
+      "esbuild": "0.28.2"
+    },
+    "tsx": {
+      "esbuild": "0.28.2"
+    },
+    "source-map-js": "1.2.2"
+  }
+}

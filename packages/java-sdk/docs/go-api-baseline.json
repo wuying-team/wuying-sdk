@@ -1,0 +1,3564 @@
+{
+  "baseline": "3aa81c2cec4d898d2a4d51f05787b5712f2a4205",
+  "entries": [
+    {
+      "kind": "type",
+      "name": "ClientOptions",
+      "signature": "struct {\n\tAuthCode\tstring\n\tLoginToken\tstring\n\tSessionID\tstring\n\tEndUserID\tstring\n\tLoginRegionID\tstring\n}",
+      "source": "client.go",
+      "line": 18,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Client",
+      "signature": "struct {\n\tmu\tsync.Mutex\n\tservice\t*business.Service\n\tcloud\t*container.ServiceContainer\n\tclosed\tbool\n}",
+      "source": "client.go",
+      "line": 27,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewClient",
+      "signature": "func(opts ClientOptions, cfg *config.UserConfig) (*Client, error)",
+      "source": "client.go",
+      "line": 34,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildAgentManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.AgentManager, error)",
+      "source": "client.go",
+      "line": 82,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildConversationManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.ConversationManager, error)",
+      "source": "client.go",
+      "line": 88,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildResourceManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.ResourceManager, error)",
+      "source": "client.go",
+      "line": 94,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildSkillManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.SkillManager, error)",
+      "source": "client.go",
+      "line": 100,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildModelManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.ModelManager, error)",
+      "source": "client.go",
+      "line": 106,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Close",
+      "receiver": "*Client",
+      "signature": "func() error",
+      "source": "client.go",
+      "line": 112,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildCloudAgentManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.CloudAgentManager, error)",
+      "source": "client.go",
+      "line": 126,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "BuildCreditManager",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context) (*manager.CreditManager, error)",
+      "source": "client.go",
+      "line": 132,
+      "sourceSha256": "cb6fd4cd0631c8729e3ae737eb09c4d5945e333fbdd18ad49e448fb3fc88da5a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncConfig",
+      "signature": "struct {\n\tReadyGroupLimit\t\tint\n\tWaitForAllGroups\tbool\n}",
+      "source": "config/config.go",
+      "line": 20,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "UserConfig",
+      "signature": "struct {\n\tStreaming\t*StreamingConfig\n\n\tRelayMaxDataBytes\tint\n\n\tInitialSync\t*InitialSyncConfig\n\n\tDataPath\tstring\n\n\tAppStreamEndpoint\tstring\n\n\tTimeout\ttime.Duration\n\n\tMaxRetries\tint\n\n\tLogger\t*slog.Logger\n\n\tClientID\tstring\n\n\tIMDataDir\tstring\n\n\tIMPlatformID\tint32\n\n\tSkillMgmtEndpoint\tstring\n\n\tSalesEndpoint\tstring\n\n\tAccessKeyID\tstring\n\n\tAccessKeySecret\tstring\n}",
+      "source": "config/config.go",
+      "line": 27,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Config",
+      "signature": "interface {\n\tTimeout() time.Duration\n\tMaxRetries() int\n\tRetryBaseDelay() time.Duration\n\tRetryMaxDelay() time.Duration\n\tLogger() *slog.Logger\n\tClientID() string\n\tRelayMaxDataBytes() int\n\tInitialSync() InitialSyncConfig\n\n\tIMDataDir() string\n\tIMPlatformID() int32\n\tIMLogLevel() uint32\n\tIMLogFilePath() string\n\n\tAuthCodeRefreshInterval() time.Duration\n\tLoginTokenDefaultExpiry() time.Duration\n\n\tAppStreamEndpoint() string\n\tSkillMgmtEndpoint() string\n\tSalesEndpoint() string\n\n\tAccessKeyID() string\n\tAccessKeySecret() string\n}",
+      "source": "config/config.go",
+      "line": 84,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Timeout",
+      "receiver": "*internalConfig",
+      "signature": "func() time.Duration",
+      "source": "config/config.go",
+      "line": 140,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "MaxRetries",
+      "receiver": "*internalConfig",
+      "signature": "func() int",
+      "source": "config/config.go",
+      "line": 141,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RetryBaseDelay",
+      "receiver": "*internalConfig",
+      "signature": "func() time.Duration",
+      "source": "config/config.go",
+      "line": 142,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RetryMaxDelay",
+      "receiver": "*internalConfig",
+      "signature": "func() time.Duration",
+      "source": "config/config.go",
+      "line": 143,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Logger",
+      "receiver": "*internalConfig",
+      "signature": "func() *slog.Logger",
+      "source": "config/config.go",
+      "line": 144,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ClientID",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 145,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RelayMaxDataBytes",
+      "receiver": "*internalConfig",
+      "signature": "func() int",
+      "source": "config/config.go",
+      "line": 146,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "InitialSync",
+      "receiver": "*internalConfig",
+      "signature": "func() InitialSyncConfig",
+      "source": "config/config.go",
+      "line": 149,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IMDataDir",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 150,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IMPlatformID",
+      "receiver": "*internalConfig",
+      "signature": "func() int32",
+      "source": "config/config.go",
+      "line": 151,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IMLogLevel",
+      "receiver": "*internalConfig",
+      "signature": "func() uint32",
+      "source": "config/config.go",
+      "line": 152,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IMLogFilePath",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 153,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "AuthCodeRefreshInterval",
+      "receiver": "*internalConfig",
+      "signature": "func() time.Duration",
+      "source": "config/config.go",
+      "line": 154,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "LoginTokenDefaultExpiry",
+      "receiver": "*internalConfig",
+      "signature": "func() time.Duration",
+      "source": "config/config.go",
+      "line": 155,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "AppStreamEndpoint",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 156,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SkillMgmtEndpoint",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 157,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SalesEndpoint",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 158,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "AccessKeyID",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 159,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "AccessKeySecret",
+      "receiver": "*internalConfig",
+      "signature": "func() string",
+      "source": "config/config.go",
+      "line": 160,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "MergeToInternal",
+      "signature": "func(user *UserConfig) (Config, error)",
+      "source": "config/config.go",
+      "line": 164,
+      "sourceSha256": "294c32272dcbb09edc7b2fcf229570a9626ffe24e51312ec63ad1e8f7da039f7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamingConfig",
+      "signature": "struct {\n\tEnabled\tbool\n\tOnEvent\tagmessage.StreamHandler\n}",
+      "source": "config/streaming.go",
+      "line": 6,
+      "sourceSha256": "c49129c48140ad47af69a2319e9ba8effe50693ed86baf3c623f7858afad4a2f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Streaming",
+      "receiver": "*internalConfig",
+      "signature": "func() StreamingConfig",
+      "source": "config/streaming.go",
+      "line": 11,
+      "sourceSha256": "c49129c48140ad47af69a2319e9ba8effe50693ed86baf3c623f7858afad4a2f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "StreamingPolicy",
+      "signature": "func(c Config) StreamingConfig",
+      "source": "config/streaming.go",
+      "line": 14,
+      "sourceSha256": "c49129c48140ad47af69a2319e9ba8effe50693ed86baf3c623f7858afad4a2f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentManager",
+      "signature": "struct{ service servicePort }",
+      "source": "manager/agent_manager.go",
+      "line": 9,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewAgentManager",
+      "signature": "func(s *business.Service) *AgentManager",
+      "source": "manager/agent_manager.go",
+      "line": 11,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListRuntimes",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context) (m.Snapshot[[]m.RuntimeSummary], error)",
+      "source": "manager/agent_manager.go",
+      "line": 12,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeRuntimes",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, o m.SubscriptionListener[[]m.RuntimeSummary]) (m.Subscription, error)",
+      "source": "manager/agent_manager.go",
+      "line": 15,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgents",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.RuntimeRef) (m.Snapshot[[]m.Agent], error)",
+      "source": "manager/agent_manager.go",
+      "line": 18,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeAgents",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.RuntimeRef, o m.SubscriptionListener[[]m.Agent]) (m.Subscription, error)",
+      "source": "manager/agent_manager.go",
+      "line": 21,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentModels",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.AgentRef) (m.Snapshot[[]m.Model], error)",
+      "source": "manager/agent_manager.go",
+      "line": 24,
+      "sourceSha256": "31355406deb3d723a648f611fd1f8eac659e7d9f5122545a9396a51586b06831",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Unsubscribe",
+      "receiver": "*subscription",
+      "signature": "func()",
+      "source": "manager/business_common.go",
+      "line": 40,
+      "sourceSha256": "6238ac2a3e16ba85178e11939a6528b278e07d705b17b8909a6e8ba1657e18b0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CallOption",
+      "signature": "func(*callOptions)",
+      "source": "manager/call_options.go",
+      "line": 6,
+      "sourceSha256": "2ba163e51d8cd5b410f9c5e800a662672b1111ac61930e4fa332f4de03bc26b2",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "WithAsync",
+      "signature": "func(callback func(result interface{}, err error)) CallOption",
+      "source": "manager/call_options.go",
+      "line": 25,
+      "sourceSha256": "2ba163e51d8cd5b410f9c5e800a662672b1111ac61930e4fa332f4de03bc26b2",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "CallOptionsFrom",
+      "signature": "func(opts []CallOption) func(result interface{}, err error)",
+      "source": "manager/call_options.go",
+      "line": 33,
+      "sourceSha256": "2ba163e51d8cd5b410f9c5e800a662672b1111ac61930e4fa332f4de03bc26b2",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CloudAgentManager",
+      "signature": "struct{ sc *container.ServiceContainer }",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 14,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewCloudAgentManager",
+      "signature": "func(sc *container.ServiceContainer) *CloudAgentManager",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 16,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditPackageAgents",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, req *DescribeCreditPackageAgentsRequest, opts ...CallOption) ([]*model.CreditPackageAgent, error)",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 40,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditUsageInfo",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, req *DescribeCreditUsageInfoRequest, opts ...CallOption) (*model.CreditUsageInfo, error)",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 83,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateAgentInstance",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, req *UpdateAgentInstanceRequest, opts ...CallOption) error",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 130,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ApproveFotaUpdate",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, req *ApproveFotaUpdateRequest, opts ...CallOption) error",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 204,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GenerateSceneUrl",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, req *GenerateSceneUrlRequest, opts ...CallOption) (*GenerateSceneUrlResponse, error)",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 251,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentInstances",
+      "receiver": "*CloudAgentManager",
+      "signature": "func(ctx context.Context, r *GetAgentListRequest) (*AgentList, error)",
+      "source": "manager/cloud_agent_manager.go",
+      "line": 364,
+      "sourceSha256": "5fec4e34f1c116d3a7ff8df7cd852704525b8ecbe90010146365db00f54a06d6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeWyDrives",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.DescribeWyDrivesRequest) (m.DescribeWyDrivesResult, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 13,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeWyDriveFiles",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.DescribeWyDriveFilesRequest) (m.DescribeWyDriveFilesResult, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 28,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetDownloadURL",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.GetDownloadUrlRequest) (m.DownloadUrlInfo, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 49,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DeleteWyDriveFile",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.DeleteWyDriveFileRequest) error",
+      "source": "manager/cloud_resources.go",
+      "line": 59,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentKnowledgeSpaces",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.ListAgentKnowledgeSpacesRequest) ([]m.KnowledgeSpace, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 66,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListKnowledgeFiles",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.ListKnowledgeFilesRequest) (m.ListKnowledgeFilesResult, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 76,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DownloadKnowledgeFiles",
+      "receiver": "*AgentManager",
+      "signature": "func(ctx context.Context, r m.DownloadKnowledgeFilesRequest) ([]m.DownloadKnowledgeFileResult, error)",
+      "source": "manager/cloud_resources.go",
+      "line": 89,
+      "sourceSha256": "45b5e4e35e543b39fbb8af7c9873cfcd9cbdbfed6c7e09625f04f29b07b57474",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationManager",
+      "signature": "struct{ service servicePort }",
+      "source": "manager/conversation_manager.go",
+      "line": 13,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewConversationManager",
+      "signature": "func(s *business.Service) *ConversationManager",
+      "source": "manager/conversation_manager.go",
+      "line": 15,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "CreateConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.CreateRequest) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 30,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListConversations",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationQuery) (m.Snapshot[m.Page[m.Conversation]], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 134,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[*m.Conversation], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 185,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversationConfig",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[m.EffectiveConfig], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 200,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RenameConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.RenameRequest) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 214,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ArchiveConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 228,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "UnarchiveConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 231,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateConversationConfig",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConfigRequest) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 234,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SetConversationConfigOption",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConfigOptionRequest) (m.ConversationRef, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 251,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListMembers",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MemberQuery) (m.Snapshot[[]m.Member], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 263,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "AddMember",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MemberRequest) (m.MemberResult, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 320,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "UpdateMember",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MemberRequest) (m.MemberResult, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 323,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RemoveMember",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MemberRequest) (m.MemberResult, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 326,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessage",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.SendRequest) (m.MessageAccepted, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 329,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListMessages",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MessageQuery) (m.Snapshot[m.Page[m.Message]], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 368,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetMessageDetail",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MessageDetailQuery) (m.Snapshot[*m.MessageDetail], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 386,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetTurn",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.TurnRef) (m.Snapshot[*m.Turn], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 406,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "CancelTurn",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.TurnRef) (m.StateResult, error)",
+      "source": "manager/conversation_manager.go",
+      "line": 421,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListExecutionActivity",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[[]m.ExecutionActivity], error)",
+      "source": "manager/conversation_manager.go",
+      "line": 436,
+      "sourceSha256": "38b9f0ad65942571032058cbf3acda639c3a6681b301bb95d4ac681bbdb7767a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversations",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationQuery, o m.SubscriptionListener[m.Page[m.Conversation]]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 8,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversationConfig",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.EffectiveConfig]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 11,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeMembers",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MemberQuery, o m.SubscriptionListener[[]m.Member]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 14,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeMessages",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.MessageQuery, o m.SubscriptionListener[m.Page[m.Message]]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 17,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeExecutionActivity",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[[]m.ExecutionActivity]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 20,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeTurn",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.TurnRef, o m.SubscriptionListener[*m.Turn]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 25,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeInteractions",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.InteractionQuery, o m.SubscriptionListener[[]m.Interaction]) (m.Subscription, error)",
+      "source": "manager/conversation_observe.go",
+      "line": 28,
+      "sourceSha256": "414ca40c23358a63cb7fea7f91b2d54d3ba212ba398966800642208efcc856ac",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditManager",
+      "signature": "struct{ cloud *CloudAgentManager }",
+      "source": "manager/credit_manager.go",
+      "line": 9,
+      "sourceSha256": "edc31bc581ed0292dfcde607f62631a1fd5de683cba8ab45dd37fd913462631a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewCreditManager",
+      "signature": "func(sc *container.ServiceContainer) *CreditManager",
+      "source": "manager/credit_manager.go",
+      "line": 11,
+      "sourceSha256": "edc31bc581ed0292dfcde607f62631a1fd5de683cba8ab45dd37fd913462631a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditPackageAgents",
+      "receiver": "*CreditManager",
+      "signature": "func(ctx context.Context, r *DescribeCreditPackageAgentsRequest, opts ...CallOption) ([]*model.CreditPackageAgent, error)",
+      "source": "manager/credit_manager.go",
+      "line": 14,
+      "sourceSha256": "edc31bc581ed0292dfcde607f62631a1fd5de683cba8ab45dd37fd913462631a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DescribeCreditUsageInfo",
+      "receiver": "*CreditManager",
+      "signature": "func(ctx context.Context, r *DescribeCreditUsageInfoRequest, opts ...CallOption) (*model.CreditUsageInfo, error)",
+      "source": "manager/credit_manager.go",
+      "line": 17,
+      "sourceSha256": "edc31bc581ed0292dfcde607f62631a1fd5de683cba8ab45dd37fd913462631a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListGroupSyncStates",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.RuntimeRef) ([]m.GroupSyncState, error)",
+      "source": "manager/group_sync.go",
+      "line": 15,
+      "sourceSha256": "689999d0d29511b6dd0de9c23111cc7be757375737be097866363db497b60042",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SyncConversation",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.GroupSyncState, error)",
+      "source": "manager/group_sync.go",
+      "line": 27,
+      "sourceSha256": "689999d0d29511b6dd0de9c23111cc7be757375737be097866363db497b60042",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeGroupSyncStates",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.RuntimeRef, h func(m.GroupSyncState)) (m.Subscription, error)",
+      "source": "manager/group_sync.go",
+      "line": 39,
+      "sourceSha256": "689999d0d29511b6dd0de9c23111cc7be757375737be097866363db497b60042",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListInteractions",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.InteractionQuery) (m.Snapshot[[]m.Interaction], error)",
+      "source": "manager/interactions.go",
+      "line": 8,
+      "sourceSha256": "9c768e82b28e46cb7cdd8926f64ab2a6fade60074e30923646d9dbd89dc7fd0a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RespondPermission",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.PermissionRequest) (m.InteractionResponse, error)",
+      "source": "manager/interactions.go",
+      "line": 14,
+      "sourceSha256": "9c768e82b28e46cb7cdd8926f64ab2a6fade60074e30923646d9dbd89dc7fd0a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "RespondQuestion",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.QuestionRequest) (m.InteractionResponse, error)",
+      "source": "manager/interactions.go",
+      "line": 20,
+      "sourceSha256": "9c768e82b28e46cb7cdd8926f64ab2a6fade60074e30923646d9dbd89dc7fd0a",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessageStream",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.SendRequest) m.MessageStream",
+      "source": "manager/message_stream.go",
+      "line": 26,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Accepted",
+      "receiver": "*messageStream",
+      "signature": "func(ctx context.Context) (m.MessageAccepted, error)",
+      "source": "manager/message_stream.go",
+      "line": 131,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Next",
+      "receiver": "*messageStream",
+      "signature": "func(ctx context.Context) (m.StreamChunk, error)",
+      "source": "manager/message_stream.go",
+      "line": 144,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Result",
+      "receiver": "*messageStream",
+      "signature": "func(ctx context.Context) (m.Turn, error)",
+      "source": "manager/message_stream.go",
+      "line": 163,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Cancel",
+      "receiver": "*messageStream",
+      "signature": "func(ctx context.Context) (m.StateResult, error)",
+      "source": "manager/message_stream.go",
+      "line": 176,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Close",
+      "receiver": "*messageStream",
+      "signature": "func()",
+      "source": "manager/message_stream.go",
+      "line": 183,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SendMessageAndWait",
+      "receiver": "*ConversationManager",
+      "signature": "func(ctx context.Context, r m.SendRequest) (m.MessageCompletion, error)",
+      "source": "manager/message_stream.go",
+      "line": 184,
+      "sourceSha256": "68ddd994e6b69fa685224c2e377ef21ed603db1e4fecf221a3234fefb82d165d",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ModelManager",
+      "signature": "struct{ sc *container.ServiceContainer }",
+      "source": "manager/model_manager.go",
+      "line": 13,
+      "sourceSha256": "1541d9b1fc8c4a34f71e179d491708f31465a17275f453d9338599c1325463e4",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetAgentInstanceModelConfig",
+      "receiver": "*ModelManager",
+      "signature": "func(ctx context.Context, req *GetModelConfigRequest, opts ...CallOption) (*model.ModelConfig, error)",
+      "source": "manager/model_manager.go",
+      "line": 28,
+      "sourceSha256": "1541d9b1fc8c4a34f71e179d491708f31465a17275f453d9338599c1325463e4",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SetChannelGroupModel",
+      "receiver": "*ModelManager",
+      "signature": "func(ctx context.Context, req *SetChannelGroupModelRequest, opts ...CallOption) (*model.SetChannelGroupModelResult, error)",
+      "source": "manager/model_manager.go",
+      "line": 83,
+      "sourceSha256": "1541d9b1fc8c4a34f71e179d491708f31465a17275f453d9338599c1325463e4",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewModelManager",
+      "signature": "func(sc *container.ServiceContainer) *ModelManager",
+      "source": "manager/model_manager.go",
+      "line": 130,
+      "sourceSha256": "1541d9b1fc8c4a34f71e179d491708f31465a17275f453d9338599c1325463e4",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceManager",
+      "signature": "struct{ service servicePort }",
+      "source": "manager/resource_manager.go",
+      "line": 9,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewResourceManager",
+      "signature": "func(s *business.Service) *ResourceManager",
+      "source": "manager/resource_manager.go",
+      "line": 11,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListResources",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.ResourceQuery) (m.Snapshot[[]m.Resource], error)",
+      "source": "manager/resource_manager.go",
+      "line": 12,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeResources",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.ResourceQuery, o m.SubscriptionListener[[]m.Resource]) (m.Subscription, error)",
+      "source": "manager/resource_manager.go",
+      "line": 21,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetConversationResources",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef) (m.Snapshot[m.ResourceSelection], error)",
+      "source": "manager/resource_manager.go",
+      "line": 24,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SubscribeConversationResources",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.ConversationRef, o m.SubscriptionListener[m.ResourceSelection]) (m.Subscription, error)",
+      "source": "manager/resource_manager.go",
+      "line": 33,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SetConversationResources",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.ResourceRequest) (m.ResourceSelection, error)",
+      "source": "manager/resource_manager.go",
+      "line": 38,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "StageAttachment",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.StageAttachmentRequest) (m.StagedAttachment, error)",
+      "source": "manager/resource_manager.go",
+      "line": 47,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DiscardAttachment",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.AttachmentRef) (m.StateResult, error)",
+      "source": "manager/resource_manager.go",
+      "line": 53,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetAttachmentAccess",
+      "receiver": "*ResourceManager",
+      "signature": "func(ctx context.Context, r m.AttachmentAccessRequest) (m.AttachmentAccess, error)",
+      "source": "manager/resource_manager.go",
+      "line": 59,
+      "sourceSha256": "ba739a45dc7ce31bc0d4d70a3a5dd98df16caf4b0af109625231a252008b6aa3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SkillManager",
+      "signature": "struct{ sc *container.ServiceContainer }",
+      "source": "manager/skill_manager.go",
+      "line": 13,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListCategories",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *ListCategoriesRequest, opts ...CallOption) ([]*model.SkillCategory, error)",
+      "source": "manager/skill_manager.go",
+      "line": 28,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListInstalledSkills",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *ListInstalledSkillsRequest, opts ...CallOption) ([]*model.InstalledSkill, error)",
+      "source": "manager/skill_manager.go",
+      "line": 89,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "SetSkillEnabled",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *SetSkillEnabledRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "source": "manager/skill_manager.go",
+      "line": 132,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "ListAgentAuthedSkills",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *ListAgentAuthedSkillsRequest, opts ...CallOption) (*model.ListAgentAuthedSkillsResult, error)",
+      "source": "manager/skill_manager.go",
+      "line": 175,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "EntInstallSkills",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *EntInstallSkillsRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "source": "manager/skill_manager.go",
+      "line": 212,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "EntUninstallSkills",
+      "receiver": "*SkillManager",
+      "signature": "func(ctx context.Context, req *EntUninstallSkillsRequest, opts ...CallOption) ([]*model.OperationTask, error)",
+      "source": "manager/skill_manager.go",
+      "line": 250,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewSkillManager",
+      "signature": "func(sc *container.ServiceContainer) *SkillManager",
+      "source": "manager/skill_manager.go",
+      "line": 288,
+      "sourceSha256": "e095a39e5d023dc2b4e3182ada0215752e6c78423b62e628c9530452039f3629",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GetAgentListRequest",
+      "signature": "struct {\n\tPageNum\t\tint\t`json:\"page_num,omitempty\"`\n\tPageSize\tint\t`json:\"page_size,omitempty\"`\n\tKeyword\t\tstring\t`json:\"keyword,omitempty\"`\n\tAgentPlatform\tstring\t`json:\"agent_platform,omitempty\"`\n\n\tQueryFotaUpdate\tbool\t`json:\"query_fota_update,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 9,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GetAgentStatusRequest",
+      "signature": "struct {\n\tAgentID string `json:\"agent_id\"`\n}",
+      "source": "manager/types.go",
+      "line": 19,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListCategoriesRequest",
+      "signature": "struct {\n}",
+      "source": "manager/types.go",
+      "line": 25,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListSkillsRequest",
+      "signature": "struct {\n\tSkillIDs\t[]string\t`json:\"skill_ids,omitempty\"`\n\tSupplierType\tstring\t\t`json:\"supplier_type,omitempty\"`\n\tSkillChannel\tstring\t\t`json:\"skill_channel,omitempty\"`\n\tCategoryId\tstring\t\t`json:\"category_id,omitempty\"`\n\tFilter\t\tstring\t\t`json:\"filter,omitempty\"`\n\tPageSize\tint32\t\t`json:\"page_size,omitempty\"`\n\tPageNumber\tint32\t\t`json:\"page_number,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 29,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListInstalledSkillsRequest",
+      "signature": "struct {\n\tRuntimeId\tstring\t`json:\"runtime_id,omitempty\"`\n\tDesktopID\tstring\t`json:\"desktop_id,omitempty\"`\n\tCategoryID\tstring\t`json:\"category_id,omitempty\"`\n\tSkillName\tstring\t`json:\"skill_name,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 39,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SetSkillEnabledRequest",
+      "signature": "struct {\n\tRuntimeId\tstring\t\t`json:\"runtime_id,omitempty\"`\n\tDesktopID\tstring\t\t`json:\"desktop_id,omitempty\"`\n\tSkillNames\t[]string\t`json:\"skill_names\"`\n\tEnabled\t\tbool\t\t`json:\"enabled\"`\n}",
+      "source": "manager/types.go",
+      "line": 46,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentAuthedSkillsRequest",
+      "signature": "struct {\n\tRuntimeId\tstring\t`json:\"runtime_id\"`\n\tAgentPlatform\tstring\t`json:\"agent_platform,omitempty\"`\n\tAgentProvider\tstring\t`json:\"agent_provider,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 54,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EntInstallSkillsRequest",
+      "signature": "struct {\n\tRuntimeId\tstring\t\t`json:\"runtime_id\"`\n\tSkillIDs\t[]string\t`json:\"skill_ids\"`\n}",
+      "source": "manager/types.go",
+      "line": 61,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EntUninstallSkillsRequest",
+      "signature": "struct {\n\tRuntimeId\tstring\t\t\t\t`json:\"runtime_id\"`\n\tSkillInfos\t[]model.UninstallSkillInfo\t`json:\"skill_infos\"`\n}",
+      "source": "manager/types.go",
+      "line": 67,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditPackageAgentsRequest",
+      "signature": "struct {\n\tAgentType\tstring\t\t`json:\"agent_type,omitempty\"`\n\tAgentIds\t[]string\t`json:\"agent_ids,omitempty\"`\n\tFillAgent\tbool\t\t`json:\"fill_agent,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 74,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditUsageInfoRequest",
+      "signature": "struct {\n\tUsageType\tstring\t\t`json:\"usage_type,omitempty\"`\n\tAgentIds\t[]string\t`json:\"agent_ids,omitempty\"`\n\tFillAgent\tbool\t\t`json:\"fill_agent,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 80,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GetModelConfigRequest",
+      "signature": "struct {\n\tAgentInstanceId\t\tstring\t`json:\"agent_instance_id\"`\n\tAgentProvider\t\tstring\t`json:\"agent_provider,omitempty\"`\n\tAgentPlatform\t\tstring\t`json:\"agent_platform,omitempty\"`\n\tChannelSessionId\tstring\t`json:\"channel_session_id,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 89,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelRequest",
+      "signature": "struct {\n\tAgentInstanceId\tstring\t`json:\"agent_instance_id\"`\n\tGroupId\t\tstring\t`json:\"group_id\"`\n\tProviderName\tstring\t`json:\"provider_name\"`\n\tLlmCode\t\tstring\t`json:\"llm_code\"`\n}",
+      "source": "manager/types.go",
+      "line": 97,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "UpdateAgentInstanceRequest",
+      "signature": "struct {\n\tAgentInstanceId\t\tstring\t`json:\"agent_instance_id\"`\n\tAgentInstanceName\tstring\t`json:\"agent_instance_name,omitempty\"`\n\tAvatarUrl\t\tstring\t`json:\"avatar_url,omitempty\"`\n\tDescription\t\tstring\t`json:\"description,omitempty\"`\n\tSimplePersonaType\tstring\t`json:\"simple_persona_type,omitempty\"`\n\tSimpleModelType\t\tstring\t`json:\"simple_model_type,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 107,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ApproveFotaUpdateRequest",
+      "signature": "struct {\n\tResourceId\tstring\t`json:\"resource_id\"`\n\n\tAppVersion\tstring\t`json:\"app_version\"`\n\n\tUuid\tstring\t`json:\"uuid,omitempty\"`\n\n\tTargetStatus\tstring\t`json:\"target_status,omitempty\"`\n\n\tRegionId\tstring\t`json:\"region_id,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 129,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GenerateSceneUrlRequest",
+      "signature": "struct {\n\tDesktopId\tstring\t`json:\"desktop_id\"`\n\n\tRegionId\tstring\t`json:\"region_id,omitempty\"`\n\n\tScene\tstring\t`json:\"scene,omitempty\"`\n\n\tClientOS\tstring\t`json:\"client_os,omitempty\"`\n\n\tClientType\tstring\t`json:\"client_type,omitempty\"`\n\n\tUuid\tstring\t`json:\"uuid,omitempty\"`\n}",
+      "source": "manager/types.go",
+      "line": 143,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GenerateSceneUrlResponse",
+      "signature": "struct {\n\tRequestId\tstring\t`json:\"request_id\"`\n\tUrl\t\tstring\t`json:\"url\"`\n\tExpireTime\tstring\t`json:\"expire_time\"`\n}",
+      "source": "manager/types.go",
+      "line": 159,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentList",
+      "signature": "struct {\n\tAgents\t[]*model.Agent\t`json:\"agents\"`\n\tTotal\tint\t\t`json:\"total\"`\n}",
+      "source": "manager/types.go",
+      "line": 167,
+      "sourceSha256": "1b2a912658041486981316c76764bb83ab87e60277b63a82952daa13963b0659",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentStatus",
+      "signature": "string",
+      "source": "model/agent.go",
+      "line": 8,
+      "sourceSha256": "f91fac11d28930027ec59efc80f27280caa17b6a700dcc0c74d158792cde5ec5",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentPlatform",
+      "signature": "string",
+      "source": "model/agent.go",
+      "line": 16,
+      "sourceSha256": "f91fac11d28930027ec59efc80f27280caa17b6a700dcc0c74d158792cde5ec5",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeResourceInfo",
+      "signature": "struct {\n\tResourceId\tstring\t`json:\"resource_id\"`\n\tResourceStatus\tstring\t`json:\"resource_status\"`\n\tResourceName\tstring\t`json:\"resource_name\"`\n\tLocalDeviceName\tstring\t`json:\"local_device_name\"`\n}",
+      "source": "model/agent.go",
+      "line": 26,
+      "sourceSha256": "f91fac11d28930027ec59efc80f27280caa17b6a700dcc0c74d158792cde5ec5",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentFotaUpdate",
+      "signature": "struct {\n\tNewFotaVersion\tstring\n\n\tCurrentFotaVersion\tstring\n}",
+      "source": "model/agent.go",
+      "line": 35,
+      "sourceSha256": "f91fac11d28930027ec59efc80f27280caa17b6a700dcc0c74d158792cde5ec5",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Agent",
+      "signature": "struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name\"`\n\tType\t\tstring\t\t\t`json:\"type\"`\n\tSessionID\tstring\t\t\t`json:\"session_id,omitempty\"`\n\tMetadata\tmap[string]string\t`json:\"metadata,omitempty\"`\n\tCreatedAt\ttime.Time\t\t`json:\"created_at\"`\n\n\tAvatarUrl\t\tstring\t`json:\"avatar_url,omitempty\"`\n\tDescription\t\tstring\t`json:\"description,omitempty\"`\n\tRuntimeID\t\tstring\t`json:\"runtime_id,omitempty\"`\n\tRuntimeType\t\tstring\t`json:\"runtime_type,omitempty\"`\n\tRegionID\t\tstring\t`json:\"region_id,omitempty\"`\n\tOsType\t\t\tstring\t`json:\"os_type,omitempty\"`\n\tIMID\t\t\tstring\t`json:\"im_id,omitempty\"`\n\tSimplePersonaType\tstring\t`json:\"simple_persona_type,omitempty\"`\n\tSimpleModelType\t\tstring\t`json:\"simple_model_type,omitempty\"`\n\tAgentPlatform\t\tstring\t`json:\"agent_platform,omitempty\"`\n\n\tRuntimeResourceInfo\t*RuntimeResourceInfo\t`json:\"runtime_resource_info,omitempty\"`\n\n\tFotaUpdate\t*AgentFotaUpdate\t`json:\"fota_update,omitempty\"`\n\n\tStatus\tAgentStatus\t`json:\"status,omitempty\"`\n}",
+      "source": "model/agent.go",
+      "line": 43,
+      "sourceSha256": "f91fac11d28930027ec59efc80f27280caa17b6a700dcc0c74d158792cde5ec5",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Int64",
+      "signature": "string",
+      "source": "model/business.go",
+      "line": 6,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeRef",
+      "signature": "struct {\n\tRuntimeID string `json:\"runtimeId\"`\n}",
+      "source": "model/business.go",
+      "line": 7,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentRef",
+      "signature": "struct {\n\tRuntimeRef\n\tAgentID\tstring\t`json:\"agentId\"`\n}",
+      "source": "model/business.go",
+      "line": 10,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationRef",
+      "signature": "struct {\n\tRuntimeRef\n\tConversationID\tstring\t`json:\"conversationId\"`\n}",
+      "source": "model/business.go",
+      "line": 14,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Capability",
+      "signature": "struct {\n\tSupported\tbool\t`json:\"supported\"`\n\tReasonCode\tstring\t`json:\"reasonCode,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 18,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Projection",
+      "signature": "struct {\n\tPhase\t\tstring\t`json:\"phase\"`\n\tCoverage\tstring\t`json:\"coverage\"`\n\tGeneration\tstring\t`json:\"generation\"`\n\tCommitID\tstring\t`json:\"commitId,omitempty\"`\n\tViewVersion\tstring\t`json:\"viewVersion\"`\n\tStatusVersion\tstring\t`json:\"statusVersion\"`\n\tLastSyncedAt\tInt64\t`json:\"lastSyncedAt,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 22,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Snapshot",
+      "signature": "struct {\n\tData\t\tT\t\t`json:\"data\"`\n\tProjection\tProjection\t`json:\"projection\"`\n}",
+      "source": "model/business.go",
+      "line": 31,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Page",
+      "signature": "struct {\n\tItems\t\t[]T\t`json:\"items\"`\n\tNextCursor\t*string\t`json:\"nextCursor\"`\n}",
+      "source": "model/business.go",
+      "line": 35,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SubscriptionListener",
+      "signature": "struct {\n\tOnSnapshot\tfunc(Snapshot[T])\n\tOnError\t\tfunc(error)\n}",
+      "source": "model/business.go",
+      "line": 39,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Subscription",
+      "signature": "interface{ Unsubscribe() }",
+      "source": "model/business.go",
+      "line": 45,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeCapabilities",
+      "signature": "struct {\n\tAgentQuery\t\tCapability\t`json:\"agentQuery\"`\n\tConversationCreate\tCapability\t`json:\"conversationCreate\"`\n\tResourceQuery\t\tCapability\t`json:\"resourceQuery\"`\n}",
+      "source": "model/business.go",
+      "line": 46,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RuntimeSummary",
+      "signature": "struct {\n\tRuntimeRef\n\tName\t\tstring\t\t\t`json:\"name\"`\n\tState\t\tstring\t\t\t`json:\"state\"`\n\tCapabilities\tRuntimeCapabilities\t`json:\"capabilities\"`\n}",
+      "source": "model/business.go",
+      "line": 51,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentCapabilities",
+      "signature": "struct {\n\tGroup\t\tCapability\t`json:\"group\"`\n\tModelConfig\tCapability\t`json:\"modelConfig\"`\n\tCancel\t\tCapability\t`json:\"cancel\"`\n\tResources\tCapability\t`json:\"resources\"`\n}",
+      "source": "model/business.go",
+      "line": 57,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Agent",
+      "signature": "struct {\n\tAgentRef\n\tName\t\tstring\t\t\t`json:\"name\"`\n\tEnabled\t\tbool\t\t\t`json:\"enabled\"`\n\tAvailability\tstring\t\t\t`json:\"availability\"`\n\tCategory\tstring\t\t\t`json:\"category,omitempty\"`\n\tProbeStatus\tstring\t\t\t`json:\"probeStatus,omitempty\"`\n\tCapabilities\tAgentCapabilities\t`json:\"capabilities\"`\n\tRevision\tInt64\t\t\t`json:\"revision\"`\n}",
+      "source": "model/business.go",
+      "line": 63,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Model",
+      "signature": "struct {\n\tModelID\t\tstring\t`json:\"modelId\"`\n\tName\t\tstring\t`json:\"name\"`\n\tAvailable\tbool\t`json:\"available\"`\n\tRevision\tInt64\t`json:\"revision\"`\n}",
+      "source": "model/business.go",
+      "line": 73,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Actor",
+      "signature": "struct {\n\tKind\t\tstring\t`json:\"kind\"`\n\tUserID\t\tstring\t`json:\"userId,omitempty\"`\n\tRuntimeID\tstring\t`json:\"runtimeId,omitempty\"`\n\tAgentID\t\tstring\t`json:\"agentId,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 79,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Sender",
+      "signature": "struct {\n\tActor\t\tActor\t`json:\"actor\"`\n\tMemberID\tstring\t`json:\"memberId,omitempty\"`\n\tDisplayName\tstring\t`json:\"displayName,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 85,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationSettings",
+      "signature": "struct {\n\tPermissionPreset\t*string\t`json:\"permissionPreset,omitempty\"`\n\tModelID\t\t\t*string\t`json:\"modelId,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 90,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EffectiveConfig",
+      "signature": "struct {\n\tDesired\t\tConversationSettings\t`json:\"desired\"`\n\tApplied\t\t*ConversationSettings\t`json:\"applied,omitempty\"`\n\tRevision\tInt64\t\t\t`json:\"revision\"`\n\tWriteVersion\tstring\t\t\t`json:\"writeVersion,omitempty\"`\n\tApplication\tstring\t\t\t`json:\"application\"`\n}",
+      "source": "model/business.go",
+      "line": 94,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreateMember",
+      "signature": "struct {\n\tAgentID\t\tstring\t`json:\"agentId\"`\n\tDisplayName\tstring\t`json:\"displayName,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 101,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreateRequest",
+      "signature": "struct {\n\tRuntimeRef\n\tName\t\t\tstring\t\t\t`json:\"name\"`\n\tMode\t\t\tstring\t\t\t`json:\"mode\"`\n\tAgentID\t\t\tstring\t\t\t`json:\"agentId,omitempty\"`\n\tCoordinatorAgentID\tstring\t\t\t`json:\"coordinatorAgentId,omitempty\"`\n\tMembers\t\t\t[]CreateMember\t\t`json:\"members,omitempty\"`\n\tConfig\t\t\t*ConversationSettings\t`json:\"config,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 105,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationCapabilities",
+      "signature": "struct {\n\tSend\t\tCapability\t`json:\"send\"`\n\tConfigure\tCapability\t`json:\"configure\"`\n\tMembers\t\tCapability\t`json:\"members\"`\n\tResources\tCapability\t`json:\"resources\"`\n}",
+      "source": "model/business.go",
+      "line": 114,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Conversation",
+      "signature": "struct {\n\tConversationRef\n\tName\t\tstring\t\t\t\t`json:\"name\"`\n\tMode\t\tstring\t\t\t\t`json:\"mode\"`\n\tAgentID\t\tstring\t\t\t\t`json:\"agentId,omitempty\"`\n\tRevision\tInt64\t\t\t\t`json:\"revision\"`\n\tExecutionState\tstring\t\t\t\t`json:\"executionState\"`\n\tAvailability\tstring\t\t\t\t`json:\"availability\"`\n\tArchived\tbool\t\t\t\t`json:\"archived\"`\n\tPinned\t\tbool\t\t\t\t`json:\"pinned\"`\n\tLastActivityAt\tInt64\t\t\t\t`json:\"lastActivityAt\"`\n\tCapabilities\tConversationCapabilities\t`json:\"capabilities\"`\n}",
+      "source": "model/business.go",
+      "line": 120,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConversationQuery",
+      "signature": "struct {\n\tRuntimeID\tstring\t`json:\"runtimeId,omitempty\"`\n\tSearch\t\tstring\t`json:\"search,omitempty\"`\n\tArchive\t\tstring\t`json:\"archive,omitempty\"`\n\tAgentID\t\tstring\t`json:\"agentId,omitempty\"`\n\tLimit\t\tint\t`json:\"limit,omitempty\"`\n\tCursor\t\tstring\t`json:\"cursor,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 133,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Member",
+      "signature": "struct {\n\tMemberID\tstring\t`json:\"memberId\"`\n\tActor\t\tActor\t`json:\"actor\"`\n\tDisplayName\tstring\t`json:\"displayName\"`\n\tRole\t\tstring\t`json:\"role\"`\n\tStatus\t\tstring\t`json:\"status\"`\n\tModelID\t\tstring\t`json:\"modelId,omitempty\"`\n\tRevision\tInt64\t`json:\"revision\"`\n\tWriteVersion\tstring\t`json:\"writeVersion,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 141,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Block",
+      "signature": "struct {\n\tKind\t\tstring\t`json:\"kind\"`\n\tText\t\tstring\t`json:\"text,omitempty\"`\n\tAttachmentID\tstring\t`json:\"attachmentId,omitempty\"`\n\tName\t\tstring\t`json:\"name,omitempty\"`\n\tMime\t\tstring\t`json:\"mime,omitempty\"`\n\tToolCallID\tstring\t`json:\"toolCallId,omitempty\"`\n\tStatus\t\tstring\t`json:\"status,omitempty\"`\n\tSummary\t\tstring\t`json:\"summary,omitempty\"`\n\tInteractionID\tstring\t`json:\"interactionId,omitempty\"`\n\tTypeName\tstring\t`json:\"typeName,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 151,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Message",
+      "signature": "struct {\n\tConversationRef\n\tMessageID\tstring\t`json:\"messageId\"`\n\tClientMessageID\tstring\t`json:\"clientMessageId,omitempty\"`\n\tTurnID\t\tstring\t`json:\"turnId,omitempty\"`\n\tSender\t\tSender\t`json:\"sender\"`\n\tBlocks\t\t[]Block\t`json:\"blocks\"`\n\tState\t\tstring\t`json:\"state\"`\n\tPosition\tInt64\t`json:\"position\"`\n\tCreatedAt\tInt64\t`json:\"createdAt\"`\n\tRevision\tInt64\t`json:\"revision\"`\n}",
+      "source": "model/business.go",
+      "line": 163,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ExecutionActivity",
+      "signature": "struct {\n\tConversationRef\n\tActivityID\tstring\t`json:\"activityId\"`\n\tTurnID\t\tstring\t`json:\"turnId\"`\n\tKind\t\tstring\t`json:\"kind\"`\n\tName\t\tstring\t`json:\"name\"`\n\tText\t\tstring\t`json:\"text\"`\n\tResult\t\tstring\t`json:\"result,omitempty\"`\n\tState\t\tstring\t`json:\"state\"`\n\tSequence\tInt64\t`json:\"sequence\"`\n\tRevision\tInt64\t`json:\"revision\"`\n\tFrameCount\tint\t`json:\"frameCount\"`\n}",
+      "source": "model/business.go",
+      "line": 175,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageQuery",
+      "signature": "struct {\n\tConversationRef\n\tCursor\tstring\t`json:\"cursor,omitempty\"`\n\tLimit\tint\t`json:\"limit,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 188,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Item",
+      "signature": "struct {\n\tItemID\t\tstring\t`json:\"itemId\"`\n\tTurnID\t\tstring\t`json:\"turnId\"`\n\tMessageID\tstring\t`json:\"messageId\"`\n\tBlocks\t\t[]Block\t`json:\"blocks\"`\n\tState\t\tstring\t`json:\"state\"`\n\tOutcome\t\tstring\t`json:\"outcome,omitempty\"`\n\tPosition\tInt64\t`json:\"position\"`\n\tRevision\tInt64\t`json:\"revision\"`\n}",
+      "source": "model/business.go",
+      "line": 193,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageDetail",
+      "signature": "struct {\n\tMessage\t\tMessage\t`json:\"message\"`\n\tItems\t\t[]Item\t`json:\"items\"`\n\tComplete\tbool\t`json:\"complete\"`\n\tNextItemCursor\t*string\t`json:\"nextItemCursor\"`\n}",
+      "source": "model/business.go",
+      "line": 203,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SendRequest",
+      "signature": "struct {\n\tConversationRef\n\tText\t\tstring\t\t`json:\"text\"`\n\tTargetMemberID\tstring\t\t`json:\"targetMemberId,omitempty\"`\n\tAttachmentIDs\t[]string\t`json:\"attachmentIds,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 209,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageAccepted",
+      "signature": "struct {\n\tConversationRef\n\tClientMessageID\tstring\t`json:\"clientMessageId\"`\n\tMessageID\tstring\t`json:\"messageId\"`\n\tTurnID\t\tstring\t`json:\"turnId\"`\n}",
+      "source": "model/business.go",
+      "line": 215,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Turn",
+      "signature": "struct {\n\tConversationRef\n\tTurnID\t\tstring\t\t`json:\"turnId\"`\n\tMessageIDs\t[]string\t`json:\"messageIds\"`\n\tState\t\tstring\t\t`json:\"state\"`\n\tErrorCode\tstring\t\t`json:\"errorCode,omitempty\"`\n\tRevision\tInt64\t\t`json:\"revision\"`\n}",
+      "source": "model/business.go",
+      "line": 221,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamChunk",
+      "signature": "struct {\n\tKind\t\tstring\t\t`json:\"kind\"`\n\tMessage\t\t*Message\t`json:\"message,omitempty\"`\n\tTurn\t\t*Turn\t\t`json:\"turn,omitempty\"`\n\tMessageID\tstring\t\t`json:\"messageId,omitempty\"`\n\tTurnID\t\tstring\t\t`json:\"turnId,omitempty\"`\n\tItemID\t\tstring\t\t`json:\"itemId,omitempty\"`\n\tSequence\tInt64\t\t`json:\"sequence,omitempty\"`\n\tDelta\t\tstring\t\t`json:\"delta,omitempty\"`\n\tContent\t\tstring\t\t`json:\"content,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 229,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageCompletion",
+      "signature": "struct {\n\tAccepted\tMessageAccepted\t`json:\"accepted\"`\n\tTurn\t\tTurn\t\t`json:\"turn\"`\n}",
+      "source": "model/business.go",
+      "line": 240,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageStream",
+      "signature": "interface {\n\tAccepted(context.Context) (MessageAccepted, error)\n\tNext(context.Context) (StreamChunk, error)\n\tResult(context.Context) (Turn, error)\n\tCancel(context.Context) (StateResult, error)\n\tClose()\n}",
+      "source": "model/business.go",
+      "line": 246,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StateResult",
+      "signature": "struct {\n\tState string `json:\"state\"`\n}",
+      "source": "model/business.go",
+      "line": 253,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberResult",
+      "signature": "struct {\n\tConversationRef\n\tMemberID\tstring\t`json:\"memberId\"`\n}",
+      "source": "model/business.go",
+      "line": 256,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberQuery",
+      "signature": "struct {\n\tConversationRef\n\tIncludeRemoved\tbool\t`json:\"includeRemoved,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 260,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberRequest",
+      "signature": "struct {\n\tConversationRef\n\tMemberID\tstring\t`json:\"memberId,omitempty\"`\n\tAgentID\t\tstring\t`json:\"agentId,omitempty\"`\n\tDisplayName\t*string\t`json:\"displayName,omitempty\"`\n\tModelID\t\t*string\t`json:\"modelId,omitempty\"`\n\tExpectedVersion\tstring\t`json:\"expectedVersion,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 264,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConfigRequest",
+      "signature": "struct {\n\tConversationRef\n\tConfig\t\tConversationSettings\t`json:\"config\"`\n\tExpectedVersion\tstring\t\t\t`json:\"expectedVersion\"`\n}",
+      "source": "model/business.go",
+      "line": 272,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ConfigOptionRequest",
+      "signature": "struct {\n\tConversationRef\n\tOptionID\tstring\t`json:\"optionId\"`\n\tValue\t\tstring\t`json:\"value\"`\n}",
+      "source": "model/business.go",
+      "line": 277,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RenameRequest",
+      "signature": "struct {\n\tConversationRef\n\tName\tstring\t`json:\"name\"`\n}",
+      "source": "model/business.go",
+      "line": 282,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TurnRef",
+      "signature": "struct {\n\tConversationRef\n\tTurnID\tstring\t`json:\"turnId\"`\n}",
+      "source": "model/business.go",
+      "line": 286,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageDetailQuery",
+      "signature": "struct {\n\tConversationRef\n\tMessageID\tstring\t`json:\"messageId\"`\n\tItemCursor\tstring\t`json:\"itemCursor,omitempty\"`\n\tLimit\t\tint\t`json:\"limit,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 290,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Interaction",
+      "signature": "struct {\n\tConversationRef\n\tInteractionID\t\tstring\t\t\t`json:\"interactionId\"`\n\tTurnID\t\t\tstring\t\t\t`json:\"turnId\"`\n\tKind\t\t\tstring\t\t\t`json:\"kind\"`\n\tState\t\t\tstring\t\t\t`json:\"state\"`\n\tOutcome\t\t\tstring\t\t\t`json:\"outcome,omitempty\"`\n\tDeliveryState\t\tstring\t\t\t`json:\"deliveryState\"`\n\tTitle\t\t\tstring\t\t\t`json:\"title\"`\n\tRevision\t\tstring\t\t\t`json:\"revision\"`\n\tWriteVersion\t\tstring\t\t\t`json:\"writeVersion,omitempty\"`\n\tOptions\t\t\t[]InteractionOption\t`json:\"options,omitempty\"`\n\tQuestions\t\t[]Question\t\t`json:\"questions,omitempty\"`\n\tAllowSkip\t\tbool\t\t\t`json:\"allowSkip,omitempty\"`\n\tAgentID\t\t\tstring\t\t\t`json:\"agentId,omitempty\"`\n\tOwnerConversationID\tstring\t\t\t`json:\"ownerConversationId,omitempty\"`\n\tExpiresAt\t\tstring\t\t\t`json:\"expiresAt,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 296,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionOption",
+      "signature": "struct {\n\tOptionID\tstring\t`json:\"optionId\"`\n\tLabel\t\tstring\t`json:\"label\"`\n\tKind\t\tstring\t`json:\"kind,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 314,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Question",
+      "signature": "struct {\n\tQuestionID\tstring\t\t\t`json:\"questionId\"`\n\tTitle\t\tstring\t\t\t`json:\"title\"`\n\tOptions\t\t[]InteractionOption\t`json:\"options\"`\n\tAllowText\tbool\t\t\t`json:\"allowText\"`\n\tAllowMultiple\tbool\t\t\t`json:\"allowMultiple\"`\n\tRequired\tbool\t\t\t`json:\"required\"`\n}",
+      "source": "model/business.go",
+      "line": 319,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionQuery",
+      "signature": "struct {\n\tConversationRef\n\tState\tstring\t`json:\"state,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 327,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PermissionRequest",
+      "signature": "struct {\n\tConversationRef\n\tInteractionID\tstring\t`json:\"interactionId\"`\n\tOptionID\tstring\t`json:\"optionId\"`\n\tExpectedVersion\tstring\t`json:\"expectedVersion\"`\n}",
+      "source": "model/business.go",
+      "line": 331,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "QuestionAnswer",
+      "signature": "struct {\n\tQuestionID\tstring\t\t`json:\"questionId\"`\n\tOptionIDs\t[]string\t`json:\"optionIds\"`\n\tText\t\tstring\t\t`json:\"text,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 337,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "QuestionRequest",
+      "signature": "struct {\n\tConversationRef\n\tInteractionID\tstring\t`json:\"interactionId\"`\n\tExpectedVersion\tstring\t`json:\"expectedVersion\"`\n\tAnswer\t\tstruct {\n\t\tAnswers\t[]QuestionAnswer\t`json:\"answers,omitempty\"`\n\t\tSkip\tbool\t\t\t`json:\"skip,omitempty\"`\n\t}\t`json:\"answer\"`\n}",
+      "source": "model/business.go",
+      "line": 342,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InteractionResponse",
+      "signature": "struct {\n\tInteractionID\t\tstring\t`json:\"interactionId\"`\n\tState\t\t\tstring\t`json:\"state\"`\n\tStatus\t\t\tstring\t`json:\"status,omitempty\"`\n\tOutcome\t\t\tstring\t`json:\"outcome,omitempty\"`\n\tSelectedOptionID\tstring\t`json:\"selectedOptionId,omitempty\"`\n\tResolvedAt\t\tstring\t`json:\"resolvedAt,omitempty\"`\n\tIsAuto\t\t\tbool\t`json:\"isAuto,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 351,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Resource",
+      "signature": "struct {\n\tResourceID\tstring\t`json:\"resourceId\"`\n\tRuntimeID\tstring\t`json:\"runtimeId\"`\n\tKind\t\tstring\t`json:\"kind\"`\n\tName\t\tstring\t`json:\"name\"`\n\tAvailability\tstring\t`json:\"availability\"`\n\tRevision\tstring\t`json:\"revision\"`\n\tCapabilities\tstruct {\n\t\tAttach\tCapability\t`json:\"attach\"`\n\t\tPreview\tCapability\t`json:\"preview\"`\n\t}\t`json:\"capabilities\"`\n}",
+      "source": "model/business.go",
+      "line": 360,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceQuery",
+      "signature": "struct {\n\tRuntimeRef\n\tKind\tstring\t`json:\"kind,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 372,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceSelection",
+      "signature": "struct {\n\tConversationRef\n\tResourceIDs\t[]string\t`json:\"resourceIds\"`\n\tRevision\tstring\t\t`json:\"revision\"`\n\tWriteVersion\tstring\t\t`json:\"writeVersion,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 376,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ResourceRequest",
+      "signature": "struct {\n\tConversationRef\n\tResourceIDs\t[]string\t`json:\"resourceIds\"`\n\tExpectedVersion\tstring\t\t`json:\"expectedVersion\"`\n}",
+      "source": "model/business.go",
+      "line": 382,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StagedAttachment",
+      "signature": "struct {\n\tAttachmentID\tstring\t`json:\"attachmentId\"`\n\tName\t\tstring\t`json:\"name\"`\n\tMime\t\tstring\t`json:\"mime\"`\n\tSize\t\tstring\t`json:\"size\"`\n\tExpiresAt\tstring\t`json:\"expiresAt,omitempty\"`\n}",
+      "source": "model/business.go",
+      "line": 387,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentRef",
+      "signature": "struct {\n\tConversationRef\n\tAttachmentID\tstring\t`json:\"attachmentId\"`\n}",
+      "source": "model/business.go",
+      "line": 394,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentAccessRequest",
+      "signature": "struct {\n\tAttachmentRef\n\tPurpose\tstring\t`json:\"purpose\"`\n}",
+      "source": "model/business.go",
+      "line": 398,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AttachmentAccess",
+      "signature": "struct {\n\tURL\t\tstring\t`json:\"url\"`\n\tExpiresAt\tstring\t`json:\"expiresAt\"`\n}",
+      "source": "model/business.go",
+      "line": 402,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StageAttachmentRequest",
+      "signature": "struct {\n\tConversationRef\n\tData\t[]byte\t`json:\"-\"`\n\tName\tstring\t`json:\"name\"`\n\tMime\tstring\t`json:\"mime\"`\n}",
+      "source": "model/business.go",
+      "line": 407,
+      "sourceSha256": "8532064cac9a76965f8e25ebc64b54de36bd6062dee78e491f9e86d27606c1c6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "BusinessError",
+      "signature": "struct {\n\tCode\t\tstring\t`json:\"code\"`\n\tOutcome\t\tstring\t`json:\"outcome\"`\n\tRetryable\tbool\t`json:\"retryable\"`\n\tTraceID\t\tstring\t`json:\"traceId,omitempty\"`\n}",
+      "source": "model/business_error.go",
+      "line": 5,
+      "sourceSha256": "fe8853dd4dcdf06d1c257c61083cb64134648590fad420c182c10c97ae3ebdd0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*BusinessError",
+      "signature": "func() string",
+      "source": "model/business_error.go",
+      "line": 12,
+      "sourceSha256": "fe8853dd4dcdf06d1c257c61083cb64134648590fad420c182c10c97ae3ebdd0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewBusinessError",
+      "signature": "func(code, outcome string) *BusinessError",
+      "source": "model/business_error.go",
+      "line": 15,
+      "sourceSha256": "fe8853dd4dcdf06d1c257c61083cb64134648590fad420c182c10c97ae3ebdd0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "WyDrive",
+      "signature": "struct {\n\tWyDriveID\tstring\t`json:\"wyDriveId\"`\n\tCreatedTime\tstring\t`json:\"createdTime\"`\n\tRegionID\tstring\t`json:\"regionId\"`\n\tName\t\tstring\t`json:\"name\"`\n\tOwnerID\t\tstring\t`json:\"ownerId\"`\n\tTotalSize\tint64\t`json:\"totalSize\"`\n\tUsedSize\tint64\t`json:\"usedSize\"`\n\tStatus\t\tstring\t`json:\"status\"`\n\tBotID\t\tstring\t`json:\"botId\"`\n\tBotIcon\t\tstring\t`json:\"botIcon\"`\n\tDeletable\tbool\t`json:\"deletable\"`\n\tEnableAutoSync\tbool\t`json:\"enableAutoSync\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 3,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "WyDriveFile",
+      "signature": "struct {\n\tFileID\t\t\tstring\t\t`json:\"fileId\"`\n\tFileName\t\tstring\t\t`json:\"fileName\"`\n\tPath\t\t\tstring\t\t`json:\"path\"`\n\tFileType\t\tstring\t\t`json:\"fileType\"`\n\tSize\t\t\tint64\t\t`json:\"size\"`\n\tStatus\t\t\tstring\t\t`json:\"status\"`\n\tFileFormatIconURL\tstring\t\t`json:\"fileFormatIconUrl\"`\n\tGmtCreate\t\tstring\t\t`json:\"gmtCreate\"`\n\tGmtModified\t\tstring\t\t`json:\"gmtModified\"`\n\tETag\t\t\tstring\t\t`json:\"eTag\"`\n\tParentFileID\t\tstring\t\t`json:\"parentFileId\"`\n\tParentFileName\t\tstring\t\t`json:\"parentFileName\"`\n\tSupportPreview\t\tbool\t\t`json:\"supportPreview\"`\n\tCreator\t\t\tstring\t\t`json:\"creator\"`\n\tTags\t\t\t[]FileTag\t`json:\"tags\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 17,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "FileTag",
+      "signature": "struct {\n\tValue\tstring\t`json:\"value\"`\n\tDesc\tstring\t`json:\"desc\"`\n\tStyle\tstring\t`json:\"style\"`\n\tType\tstring\t`json:\"type\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 34,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadUrlInfo",
+      "signature": "struct {\n\tURL\t\tstring\t`json:\"url\"`\n\tExpireTime\tstring\t`json:\"expireTime\"`\n\tFileName\tstring\t`json:\"fileName\"`\n\tSize\t\tint64\t`json:\"size\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 40,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDrivesRequest",
+      "signature": "struct {\n\tProductType\tstring\t`json:\"productType,omitempty\"`\n\tBotID\t\tstring\t`json:\"botId,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 46,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDriveFilesRequest",
+      "signature": "struct {\n\tRegionID\t\tstring\t`json:\"regionId\"`\n\tWyDriveID\t\tstring\t`json:\"wyDriveId,omitempty\"`\n\tParentFolderID\t\tstring\t`json:\"parentFolderId,omitempty\"`\n\tParentFolderPath\tstring\t`json:\"parentFolderPath,omitempty\"`\n\tFileNameFilter\t\tstring\t`json:\"fileNameFilter,omitempty\"`\n\tPageSize\t\tint64\t`json:\"pageSize,omitempty\"`\n\tPageNumber\t\tint64\t`json:\"pageNumber,omitempty\"`\n\tOrderType\t\tstring\t`json:\"orderType,omitempty\"`\n\tProductType\t\tstring\t`json:\"productType,omitempty\"`\n\tJvsSessionID\t\tstring\t`json:\"jvsSessionId,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 50,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DeleteWyDriveFileRequest",
+      "signature": "struct {\n\tRegionID\t\tstring\t`json:\"regionId\"`\n\tFileID\t\t\tstring\t`json:\"fileId,omitempty\"`\n\tFilePath\t\tstring\t`json:\"filePath,omitempty\"`\n\tWyDriveID\t\tstring\t`json:\"wyDriveId,omitempty\"`\n\tFileName\t\tstring\t`json:\"fileName,omitempty\"`\n\tETag\t\t\tstring\t`json:\"eTag,omitempty\"`\n\tIsSyncDisk\t\t*bool\t`json:\"isSyncDisk,omitempty\"`\n\tProductType\t\tstring\t`json:\"productType,omitempty\"`\n\tParentFolderPath\tstring\t`json:\"parentFolderPath,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 62,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GetDownloadUrlRequest",
+      "signature": "struct {\n\tRegionID\tstring\t`json:\"regionId\"`\n\tFileID\t\tstring\t`json:\"fileId,omitempty\"`\n\tFilePath\tstring\t`json:\"filePath,omitempty\"`\n\tWyDriveID\tstring\t`json:\"wyDriveId,omitempty\"`\n\tEndpointType\tstring\t`json:\"endpointType,omitempty\"`\n\tProductType\tstring\t`json:\"productType,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 73,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "KnowledgeSpace",
+      "signature": "struct {\n\tSpaceID\t\tstring\t`json:\"spaceId\"`\n\tSpaceName\tstring\t`json:\"spaceName\"`\n\tRegionID\tstring\t`json:\"regionId\"`\n\tWyDriveID\tstring\t`json:\"wyDriveId\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 81,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "KnowledgeFile",
+      "signature": "struct {\n\tID\t\tint64\t`json:\"id\"`\n\tFileID\t\tstring\t`json:\"fileId\"`\n\tFileName\tstring\t`json:\"fileName\"`\n\tFileSize\tint64\t`json:\"fileSize\"`\n\tFileType\tstring\t`json:\"fileType\"`\n\tFileIconURL\tstring\t`json:\"fileIconUrl\"`\n\tFileMD5\t\tstring\t`json:\"fileMd5\"`\n\tCategoryID\tstring\t`json:\"categoryId\"`\n\tStatus\t\tstring\t`json:\"status\"`\n\tFailReason\tstring\t`json:\"failReason,omitempty\"`\n\tBailianFileID\tstring\t`json:\"bailianFileId,omitempty\"`\n\tGmtCreated\tstring\t`json:\"gmtCreated\"`\n\tGmtModified\tstring\t`json:\"gmtModified\"`\n\tGmtCompleted\tstring\t`json:\"gmtCompleted,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 87,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadFileRef",
+      "signature": "struct {\n\tFileID\t\tstring\t`json:\"fileId\"`\n\tFileName\tstring\t`json:\"fileName,omitempty\"`\n\tFilePath\tstring\t`json:\"filePath,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 103,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentKnowledgeSpacesRequest",
+      "signature": "struct {\n\tAgentID\t\tstring\t`json:\"agentId\"`\n\tAgentType\tstring\t`json:\"agentType,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 108,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListKnowledgeFilesRequest",
+      "signature": "struct {\n\tKnowledgeSpaceID\tstring\t`json:\"knowledgeSpaceId\"`\n\tCategoryID\t\tstring\t`json:\"categoryId,omitempty\"`\n\tFileNameFilter\t\tstring\t`json:\"fileNameFilter,omitempty\"`\n\tPageNumber\t\tint64\t`json:\"pageNumber,omitempty\"`\n\tPageSize\t\tint64\t`json:\"pageSize,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 112,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadKnowledgeFileResult",
+      "signature": "struct {\n\tTaskID\t\tstring\t`json:\"taskId\"`\n\tFileID\t\tstring\t`json:\"fileId\"`\n\tFileName\tstring\t`json:\"fileName\"`\n\tURL\t\tstring\t`json:\"url\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 119,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDrivesResult",
+      "signature": "struct {\n\tRequestID\t\tstring\t\t`json:\"requestId\"`\n\tDrives\t\t\t[]WyDrive\t`json:\"drives\"`\n\tTotalSize\t\tint64\t\t`json:\"totalSize\"`\n\tUsedSize\t\tint64\t\t`json:\"usedSize\"`\n\tCapacityNotEnough\tbool\t\t`json:\"capacityNotEnough\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 126,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeWyDriveFilesResult",
+      "signature": "struct {\n\tRequestID\tstring\t\t`json:\"requestId\"`\n\tFiles\t\t[]WyDriveFile\t`json:\"files\"`\n\tTotalCount\tint64\t\t`json:\"totalCount\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 133,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListKnowledgeFilesResult",
+      "signature": "struct {\n\tRequestID\tstring\t\t`json:\"requestId\"`\n\tFiles\t\t[]KnowledgeFile\t`json:\"files\"`\n\tTotalCount\tint64\t\t`json:\"totalCount\"`\n\tPageNumber\tint64\t\t`json:\"pageNumber\"`\n\tPageSize\tint64\t\t`json:\"pageSize\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 138,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DownloadKnowledgeFilesRequest",
+      "signature": "struct {\n\tKnowledgeSpaceID\tstring\t\t\t`json:\"knowledgeSpaceId\"`\n\tFiles\t\t\t[]DownloadFileRef\t`json:\"files\"`\n\tUUID\t\t\tstring\t\t\t`json:\"uuid,omitempty\"`\n}",
+      "source": "model/cloud_resources.go",
+      "line": 145,
+      "sourceSha256": "b79fc175065d86ce97c4289c7bb6425349ded44549b4cee3000dc8abad923fa0",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AuthType",
+      "signature": "int",
+      "source": "model/credential.go",
+      "line": 9,
+      "sourceSha256": "3c2fcf4ddb64b829aa92d1784ec4314e28a161aea447f623ba8826137414dcb6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "String",
+      "receiver": "AuthType",
+      "signature": "func() string",
+      "source": "model/credential.go",
+      "line": 16,
+      "sourceSha256": "3c2fcf4ddb64b829aa92d1784ec4314e28a161aea447f623ba8826137414dcb6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PermissionLevel",
+      "signature": "int",
+      "source": "model/credential.go",
+      "line": 26,
+      "sourceSha256": "3c2fcf4ddb64b829aa92d1784ec4314e28a161aea447f623ba8826137414dcb6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Credential",
+      "signature": "interface {\n\tType() AuthType\n\tPermissionLevel() PermissionLevel\n\tSignRequest(req *http.Request) error\n\tIsExpired() bool\n\tRefresh(ctx context.Context) error\n}",
+      "source": "model/credential.go",
+      "line": 33,
+      "sourceSha256": "3c2fcf4ddb64b829aa92d1784ec4314e28a161aea447f623ba8826137414dcb6",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditPackageAgent",
+      "signature": "struct {\n\tAgentId\t\tstring\t`json:\"agent_id\"`\n\tUsedCredit\tstring\t`json:\"used_credit\"`\n\tTotalCredit\tstring\t`json:\"total_credit\"`\n\tExpiredTime\tstring\t`json:\"expired_time\"`\n}",
+      "source": "model/credit.go",
+      "line": 4,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageInfo",
+      "signature": "struct {\n\tUsageInfoList []CreditUsageInfoItem `json:\"usage_info_list\"`\n}",
+      "source": "model/credit.go",
+      "line": 12,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageInfoItem",
+      "signature": "struct {\n\tUsageInfoKey\tstring\t\t`json:\"usage_info_key\"`\n\tUsageInfo\tCreditUsageData\t`json:\"usage_info\"`\n}",
+      "source": "model/credit.go",
+      "line": 17,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditTrendItem",
+      "signature": "struct {\n\tUsedCredit\tint64\t`json:\"used_credit\"`\n\tTimePoint\tstring\t`json:\"time_point\"`\n}",
+      "source": "model/credit.go",
+      "line": 23,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreditUsageData",
+      "signature": "struct {\n\tTotalUsedCredit\tint64\t`json:\"total_used_credit\"`\n\tDayUsedCredit\tint64\t`json:\"day_used_credit\"`\n\tWeekUsedCredit\tint64\t`json:\"week_used_credit\"`\n\n\tPeriodTotalCredit\tfloat64\t`json:\"period_total_credit\"`\n\tPeriodUsedCredit\tfloat64\t`json:\"period_used_credit\"`\n\n\tTotalCredit\tint64\t`json:\"total_credit\"`\n\tWarnPercent\tint32\t`json:\"warn_percent\"`\n\n\tCurrentRemainCredit\tint64\t\t\t`json:\"current_remain_credit\"`\n\tCurrentInstanceId\tstring\t\t\t`json:\"current_instance_id\"`\n\tRemainCredit\t\tint64\t\t\t`json:\"remain_credit\"`\n\tCurrentTotalCredit\tint64\t\t\t`json:\"current_total_credit\"`\n\tCurrentUsedCredit\tint64\t\t\t`json:\"current_used_credit\"`\n\tCreditTrendList\t\t[]CreditTrendItem\t`json:\"credit_trend_list\"`\n}",
+      "source": "model/credit.go",
+      "line": 31,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DescribeCreditUsageInfoRequest",
+      "signature": "struct {\n\tUsageType\tstring\t\t`json:\"usage_type,omitempty\"`\n\tAgentIds\t[]string\t`json:\"agent_ids,omitempty\"`\n\tFillAgent\tbool\t\t`json:\"fill_agent,omitempty\"`\n}",
+      "source": "model/credit.go",
+      "line": 55,
+      "sourceSha256": "1b224c04f185c72040a5d40ed29534ea53689eb6c50c5126c8732cf58331643f",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ProtocolType",
+      "signature": "string",
+      "source": "model/desktop.go",
+      "line": 10,
+      "sourceSha256": "899b8ebd44cb85dfecaf1987d7edf67cdcff889c8e481d5d1d308f752a7dd669",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "FotaUpdate",
+      "signature": "struct {\n\tNewDcdVersion\tstring\t`json:\"new_dcd_version\"`\n\n\tCurrentAppVersion\tstring\t`json:\"current_app_version\"`\n\n\tNewAppVersion\tstring\t`json:\"new_app_version\"`\n\n\tReleaseNote\tstring\t`json:\"release_note\"`\n\n\tSize\tint64\t`json:\"size\"`\n}",
+      "source": "model/desktop.go",
+      "line": 21,
+      "sourceSha256": "899b8ebd44cb85dfecaf1987d7edf67cdcff889c8e481d5d1d308f752a7dd669",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Desktop",
+      "signature": "struct {\n\tDesktopId\tstring\t`json:\"desktop_id\"`\n\n\tDesktopName\tstring\t`json:\"desktop_name\"`\n\n\tStatus\tstring\t`json:\"status\"`\n\n\tFotaUpdate\t*FotaUpdate\t`json:\"fota_update,omitempty\"`\n}",
+      "source": "model/desktop.go",
+      "line": 35,
+      "sourceSha256": "899b8ebd44cb85dfecaf1987d7edf67cdcff889c8e481d5d1d308f752a7dd669",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DesktopList",
+      "signature": "struct {\n\tDesktops\t[]*Desktop\t`json:\"desktops\"`\n\n\tNextToken\tstring\t`json:\"next_token,omitempty\"`\n}",
+      "source": "model/desktop.go",
+      "line": 47,
+      "sourceSha256": "899b8ebd44cb85dfecaf1987d7edf67cdcff889c8e481d5d1d308f752a7dd669",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SDKError",
+      "signature": "struct {\n\tCode\t\tint\t`json:\"code\"`\n\tCodeStr\t\tstring\t`json:\"code_str\"`\n\tMessage\t\tstring\t`json:\"message\"`\n\tRequestID\tstring\t`json:\"request_id,omitempty\"`\n}",
+      "source": "model/errors.go",
+      "line": 10,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*SDKError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 17,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "GetCode",
+      "receiver": "*SDKError",
+      "signature": "func() int",
+      "source": "model/errors.go",
+      "line": 25,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "NetworkError",
+      "signature": "struct {\n\tSDKError\n\tCause\terror\n}",
+      "source": "model/errors.go",
+      "line": 30,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*NetworkError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 35,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Unwrap",
+      "receiver": "*NetworkError",
+      "signature": "func() error",
+      "source": "model/errors.go",
+      "line": 39,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TimeoutError",
+      "signature": "struct {\n\tSDKError\n\tCause\terror\n}",
+      "source": "model/errors.go",
+      "line": 42,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*TimeoutError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 47,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Unwrap",
+      "receiver": "*TimeoutError",
+      "signature": "func() error",
+      "source": "model/errors.go",
+      "line": 51,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AuthError",
+      "signature": "struct {\n\tSDKError\n}",
+      "source": "model/errors.go",
+      "line": 54,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*AuthError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 58,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PermissionError",
+      "signature": "struct {\n\tSDKError\n\tRequired\tstring\n\tCurrent\t\tstring\n}",
+      "source": "model/errors.go",
+      "line": 63,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*PermissionError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 69,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CloudBusinessError",
+      "signature": "struct {\n\tSDKError\n\tErrorCode\tstring\t`json:\"error_code\"`\n}",
+      "source": "model/errors.go",
+      "line": 74,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*CloudBusinessError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 79,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RateLimitError",
+      "signature": "struct {\n\tSDKError\n\tRetryAfterMs\tint64\n}",
+      "source": "model/errors.go",
+      "line": 84,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*RateLimitError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 89,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ServerError",
+      "signature": "struct {\n\tSDKError\n\tStatusCode\tint\n}",
+      "source": "model/errors.go",
+      "line": 94,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*ServerError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 99,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "APIError",
+      "signature": "struct {\n\tStatusCode\tint\n\tAction\t\tstring\n\tVersion\t\tstring\n\tEndpoint\tstring\n\tCode\t\tstring\t`json:\"Code\"`\n\tMessage\t\tstring\t`json:\"Message\"`\n\tRequestID\tstring\t`json:\"RequestId\"`\n\tRawBody\t\t[]byte\n}",
+      "source": "model/errors.go",
+      "line": 104,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "Error",
+      "receiver": "*APIError",
+      "signature": "func() string",
+      "source": "model/errors.go",
+      "line": 115,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewSDKError",
+      "signature": "func(code sdkerr.ErrorCode, message string) *SDKError",
+      "source": "model/errors.go",
+      "line": 132,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "NewSDKErrorWithRequestID",
+      "signature": "func(code sdkerr.ErrorCode, message, requestID string) *SDKError",
+      "source": "model/errors.go",
+      "line": 141,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "WrapError",
+      "signature": "func(code sdkerr.ErrorCode, message string, err error) *SDKError",
+      "source": "model/errors.go",
+      "line": 151,
+      "sourceSha256": "a57d498b3fe815db4e11efdafcadfb446ec7b4c94342850b440d358d59eef210",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GroupSyncState",
+      "signature": "struct {\n\tGroupID\t\t\tstring\t`json:\"groupId\"`\n\tConversationID\t\tstring\t`json:\"conversationId\"`\n\tControllerUserID\tstring\t`json:\"controllerUserId\"`\n\tGroupName\t\tstring\t`json:\"groupName\"`\n\tMembershipGeneration\tuint64\t`json:\"membershipGeneration\"`\n\tState\t\t\tstring\t`json:\"state\"`\n\tTargetSeq\t\tstring\t`json:\"targetSeq\"`\n\tReceivedSeq\t\tstring\t`json:\"receivedSeq\"`\n\tAppliedSeq\t\tstring\t`json:\"appliedSeq\"`\n\tHasUpdates\t\tbool\t`json:\"hasUpdates\"`\n\tErrorCode\t\tstring\t`json:\"errorCode,omitempty\"`\n}",
+      "source": "model/group_sync.go",
+      "line": 4,
+      "sourceSha256": "6455b1b66490a58f6d27d823f653b1f831c3248d0d599b061a0b04e1a454fc77",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ModelConfig",
+      "signature": "struct {\n\tModelTemplateId\t\tstring\t\t`json:\"model_template_id\"`\n\tModelTemplateName\tstring\t\t`json:\"model_template_name\"`\n\tDefaultModel\t\tstring\t\t`json:\"default_model\"`\n\tChannelSessionModel\tstring\t\t`json:\"channel_session_model\"`\n\tModelProviderList\t[]ModelProvider\t`json:\"model_provider_list\"`\n}",
+      "source": "model/model_config.go",
+      "line": 4,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ModelProvider",
+      "signature": "struct {\n\tModelProviderTemplateId\tstring\t\t`json:\"model_provider_template_id\"`\n\tProviderName\t\tstring\t\t`json:\"provider_name\"`\n\tName\t\t\tstring\t\t`json:\"name\"`\n\tProviderAvatarUrl\tstring\t\t`json:\"provider_avatar_url\"`\n\tLlmInfoList\t\t[]LlmInfo\t`json:\"llm_info_list\"`\n}",
+      "source": "model/model_config.go",
+      "line": 13,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "LlmInfo",
+      "signature": "struct {\n\tLlmCode\t\t\tstring\t\t\t`json:\"llm_code\"`\n\tName\t\t\tstring\t\t\t`json:\"name\"`\n\tDescription\t\tstring\t\t\t`json:\"description\"`\n\tPublishedTime\t\tstring\t\t\t`json:\"published_time\"`\n\tFeatures\t\t[]string\t\t`json:\"features\"`\n\tRiskType\t\tstring\t\t\t`json:\"risk_type\"`\n\tInferenceMetadata\t*InferenceMetadata\t`json:\"inference_metadata\"`\n\tModelInfo\t\tmap[string]interface{}\t`json:\"model_info\"`\n\tPrices\t\t\t[]PriceRange\t\t`json:\"prices\"`\n}",
+      "source": "model/model_config.go",
+      "line": 22,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InferenceMetadata",
+      "signature": "struct {\n\tRequestModality\t\t[]string\t`json:\"request_modality\"`\n\tResponseModality\t[]string\t`json:\"response_modality\"`\n}",
+      "source": "model/model_config.go",
+      "line": 35,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PriceRange",
+      "signature": "struct {\n\tRangeName\tstring\t\t`json:\"range_name\"`\n\tPrices\t\t[]PriceItem\t`json:\"prices\"`\n}",
+      "source": "model/model_config.go",
+      "line": 41,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PriceItem",
+      "signature": "struct {\n\tPriceName\tstring\t`json:\"price_name\"`\n\tPrice\t\tstring\t`json:\"price\"`\n\tPriceUnit\tstring\t`json:\"price_unit\"`\n}",
+      "source": "model/model_config.go",
+      "line": 47,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GetModelConfigRequest",
+      "signature": "struct {\n\tAgentInstanceId string `json:\"agent_instance_id\"`\n}",
+      "source": "model/model_config.go",
+      "line": 54,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelRequest",
+      "signature": "struct {\n\tChannelGroupId\tstring\t`json:\"channel_group_id\"`\n\tModelId\t\tstring\t`json:\"model_id\"`\n}",
+      "source": "model/model_config.go",
+      "line": 59,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SetChannelGroupModelResult",
+      "signature": "struct {\n\tSuccess bool `json:\"success\"`\n}",
+      "source": "model/model_config.go",
+      "line": 65,
+      "sourceSha256": "6d6d5228b7e64a568de28aa1b8878b40832a3404883289a4f5757d00cdb6d6e3",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SkillInfo",
+      "signature": "struct {\n\tSkillId\t\tstring\t\t`json:\"skill_id\"`\n\tDefaultVersion\tstring\t\t`json:\"default_version\"`\n\tSlug\t\tstring\t\t`json:\"slug\"`\n\tDescription\tstring\t\t`json:\"description\"`\n\tSkillName\tstring\t\t`json:\"skill_name\"`\n\tDisplayName\tstring\t\t`json:\"display_name\"`\n\tSkillIconUrl\tstring\t\t`json:\"skill_icon_url\"`\n\tCategoryName\tstring\t\t`json:\"category_name\"`\n\tTags\t\t[]SkillTag\t`json:\"tags\"`\n\tSupportOSList\t[]SkillTag\t`json:\"support_os_list\"`\n\tSupplierType\tstring\t\t`json:\"supplier_type\"`\n\tSourceMarket\tstring\t\t`json:\"source_market\"`\n}",
+      "source": "model/skill.go",
+      "line": 4,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SkillTag",
+      "signature": "struct {\n\tTagId\t\tstring\t`json:\"tag_id\"`\n\tTagValue\tstring\t`json:\"tag_value\"`\n\tTagType\t\tstring\t`json:\"tag_type,omitempty\"`\n}",
+      "source": "model/skill.go",
+      "line": 20,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SkillItem",
+      "signature": "struct {\n\tSkillId\t\tstring\t\t`json:\"skill_id\"`\n\tSkillName\tstring\t\t`json:\"skill_name\"`\n\tSlug\t\tstring\t\t`json:\"slug\"`\n\tSkillIconUrl\tstring\t\t`json:\"skill_icon_url\"`\n\tDisplayName\tstring\t\t`json:\"display_name\"`\n\tCategoryName\tstring\t\t`json:\"category_name\"`\n\tTags\t\t[]SkillTag\t`json:\"tags\"`\n\tSupportOSList\t[]SkillTag\t`json:\"support_os_list\"`\n\tDefaultVersion\tstring\t\t`json:\"default_version\"`\n\tDescription\tstring\t\t`json:\"description\"`\n\tSupplierType\tstring\t\t`json:\"supplier_type\"`\n\tSourceMarket\tstring\t\t`json:\"source_market\"`\n\tEnable\t\tstring\t\t`json:\"enable\"`\n}",
+      "source": "model/skill.go",
+      "line": 27,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InstalledSkill",
+      "signature": "struct {\n\tSkillId\t\tstring\t\t`json:\"skill_id\"`\n\tSkillName\tstring\t\t`json:\"skill_name\"`\n\tSlug\t\tstring\t\t`json:\"slug\"`\n\tVersion\t\tstring\t\t`json:\"version\"`\n\tDisplayName\tstring\t\t`json:\"display_name\"`\n\tDescription\tstring\t\t`json:\"description\"`\n\tSkillSummary\tstring\t\t`json:\"skill_summary\"`\n\tSkillIcon\tstring\t\t`json:\"skill_icon\"`\n\tSkillIconUrl\tstring\t\t`json:\"skill_icon_url\"`\n\tCategoryId\tstring\t\t`json:\"category_id\"`\n\tCategoryName\tstring\t\t`json:\"category_name\"`\n\tUserEnabled\tbool\t\t`json:\"user_enabled\"`\n\tAdminEnabled\tbool\t\t`json:\"admin_enabled\"`\n\tGmtInstalled\tstring\t\t`json:\"gmt_installed\"`\n\tOperationStatus\tstring\t\t`json:\"operation_status\"`\n\tOperationType\tstring\t\t`json:\"operation_type\"`\n\tSupplierType\tstring\t\t`json:\"supplier_type\"`\n\tAuthor\t\tstring\t\t`json:\"author\"`\n\tSourceMarket\tstring\t\t`json:\"source_market\"`\n\tSourceLink\tstring\t\t`json:\"source_link\"`\n\tGmtCreated\tstring\t\t`json:\"gmt_created\"`\n\tTags\t\t[]SkillTag\t`json:\"tags\"`\n\tSupportOSList\t[]SkillTag\t`json:\"support_os_list\"`\n\tTaskId\t\tstring\t\t`json:\"task_id\"`\n\tAutoInstall\tbool\t\t`json:\"auto_install\"`\n}",
+      "source": "model/skill.go",
+      "line": 44,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "SkillCategory",
+      "signature": "struct {\n\tCategoryId\tstring\t`json:\"category_id\"`\n\tCategoryName\tstring\t`json:\"category_name\"`\n}",
+      "source": "model/skill.go",
+      "line": 73,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "OperationTask",
+      "signature": "struct {\n\tTaskId\t\tstring\t`json:\"task_id\"`\n\tSkillId\t\tstring\t`json:\"skill_id\"`\n\tOperationType\tstring\t`json:\"operation_type\"`\n\tOperationStatus\tstring\t`json:\"operation_status\"`\n\tErrorMsg\tstring\t`json:\"error_msg\"`\n\tGmtComplete\tstring\t`json:\"gmt_complete\"`\n\tSkillName\tstring\t`json:\"skill_name\"`\n}",
+      "source": "model/skill.go",
+      "line": 79,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AgentAuthedSkill",
+      "signature": "struct {\n\tSkillId\t\t\tstring\t\t`json:\"skill_id\"`\n\tAutoInstall\t\tbool\t\t`json:\"auto_install\"`\n\tChannel\t\t\tstring\t\t`json:\"channel\"`\n\tSkillName\t\tstring\t\t`json:\"skill_name\"`\n\tSlug\t\t\tstring\t\t`json:\"slug\"`\n\tDisplayName\t\tstring\t\t`json:\"display_name\"`\n\tDescription\t\tstring\t\t`json:\"description\"`\n\tSkillIcon\t\tstring\t\t`json:\"skill_icon\"`\n\tSkillIconUrl\t\tstring\t\t`json:\"skill_icon_url\"`\n\tSkillSummary\t\tstring\t\t`json:\"skill_summary\"`\n\tCategoryId\t\tstring\t\t`json:\"category_id\"`\n\tCategoryName\t\tstring\t\t`json:\"category_name\"`\n\tCategoryIcon\t\tstring\t\t`json:\"category_icon\"`\n\tSupplierType\t\tstring\t\t`json:\"supplier_type\"`\n\tAuthor\t\t\tstring\t\t`json:\"author\"`\n\tSourceMarket\t\tstring\t\t`json:\"source_market\"`\n\tSourceLink\t\tstring\t\t`json:\"source_link\"`\n\tGmtCreated\t\tstring\t\t`json:\"gmt_created\"`\n\tVersion\t\t\tstring\t\t`json:\"version\"`\n\tAdminEnabled\t\tbool\t\t`json:\"admin_enabled\"`\n\tSupportOSList\t\t[]string\t`json:\"support_os_list\"`\n\tIdentityResourceId\tstring\t\t`json:\"identity_resource_id\"`\n\tInstalled\t\tbool\t\t`json:\"installed\"`\n\tUserEnabled\t\tbool\t\t`json:\"user_enabled\"`\n\tGmtInstalled\t\tstring\t\t`json:\"gmt_installed\"`\n\tTaskId\t\t\tstring\t\t`json:\"task_id\"`\n\tOperationStatus\t\tstring\t\t`json:\"operation_status\"`\n\tOperationType\t\tstring\t\t`json:\"operation_type\"`\n\tTriggerWords\t\t[]string\t`json:\"trigger_words\"`\n\tTags\t\t\t[]SkillTag\t`json:\"tags\"`\n}",
+      "source": "model/skill.go",
+      "line": 90,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ListAgentAuthedSkillsResult",
+      "signature": "struct {\n\tSkills\t\t[]*AgentAuthedSkill\t`json:\"skills\"`\n\tTotalCount\tint32\t\t\t`json:\"total_count\"`\n}",
+      "source": "model/skill.go",
+      "line": 124,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EntOperationTask",
+      "signature": "struct {\n\tSkillId\tstring\t`json:\"skill_id\"`\n\tTaskId\tstring\t`json:\"task_id\"`\n}",
+      "source": "model/skill.go",
+      "line": 130,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EntInstallSkillsResult",
+      "signature": "struct {\n\tOperationTasks\t[]EntOperationTask\t`json:\"operation_tasks\"`\n\tSkippedSkillIds\t[]string\t\t`json:\"skipped_skill_ids\"`\n}",
+      "source": "model/skill.go",
+      "line": 136,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "EntUninstallSkillsResult",
+      "signature": "struct {\n\tOperationTasks\t[]EntOperationTask\t`json:\"operation_tasks\"`\n\tSkippedSkillIds\t[]string\t\t`json:\"skipped_skill_ids\"`\n}",
+      "source": "model/skill.go",
+      "line": 142,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "UninstallSkillInfo",
+      "signature": "struct {\n\tSkillID\t\tstring\t`json:\"skill_id\"`\n\tSkillName\tstring\t`json:\"skill_name\"`\n}",
+      "source": "model/skill.go",
+      "line": 148,
+      "sourceSha256": "7e7affcbb92c30595469e5a6b33eff0baa141e0ef7e25496351894f543907174",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "OnStreamEvent",
+      "receiver": "*Client",
+      "signature": "func(ctx context.Context, handler agmessage.StreamHandler) (func(), error)",
+      "source": "stream_events.go",
+      "line": 10,
+      "sourceSha256": "67180de583b271a8f83f7a82ddf14469f3d22c1d568eea26400cb821705b7856",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AGMessageError",
+      "signature": "impl.AGMessageError",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 8,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AppendResult",
+      "signature": "impl.AppendResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 9,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AtomicInstanceIDStore",
+      "signature": "impl.AtomicInstanceIDStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 10,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AuditPage",
+      "signature": "impl.AuditPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 11,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AuditRecord",
+      "signature": "impl.AuditRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 12,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Client",
+      "signature": "impl.Client",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 13,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Clock",
+      "signature": "impl.Clock",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 14,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Config",
+      "signature": "impl.Config",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 15,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ControllerProof",
+      "signature": "impl.ControllerProof",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 16,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ControllerProofProvider",
+      "signature": "impl.ControllerProofProvider",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 17,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CreateVirtualGroupRequest",
+      "signature": "impl.CreateVirtualGroupRequest",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 18,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Credential",
+      "signature": "impl.Credential",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 19,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "CredentialProvider",
+      "signature": "impl.CredentialProvider",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 20,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DevicePresence",
+      "signature": "impl.DevicePresence",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 21,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Direction",
+      "signature": "impl.Direction",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 22,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DurableHandler",
+      "signature": "impl.DurableHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 23,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DurableMessage",
+      "signature": "impl.DurableMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 24,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DurableRecord",
+      "signature": "impl.DurableRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 25,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ErrorCode",
+      "signature": "impl.ErrorCode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 26,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GroupState",
+      "signature": "impl.GroupState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 27,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "GroupSyncState",
+      "signature": "impl.GroupSyncState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 28,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "DirectoryBaselineStore",
+      "signature": "impl.DirectoryBaselineStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 29,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "IDSource",
+      "signature": "impl.IDSource",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 30,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "IdentityRole",
+      "signature": "impl.IdentityRole",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 31,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncConfig",
+      "signature": "impl.InitialSyncConfig",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 34,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "InitialSyncProgress",
+      "signature": "impl.InitialSyncProgress",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 35,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Link",
+      "signature": "impl.Link",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 36,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "LinkState",
+      "signature": "impl.LinkState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 37,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Member",
+      "signature": "impl.Member",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 38,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberChangeResult",
+      "signature": "impl.MemberChangeResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 39,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberOperationResult",
+      "signature": "impl.MemberOperationResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 40,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MemberPage",
+      "signature": "impl.MemberPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 41,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageReceiveMode",
+      "signature": "impl.MessageReceiveMode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 42,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "MessageStateStore",
+      "signature": "impl.MessageStateStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 43,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "OutboundEnvelope",
+      "signature": "impl.OutboundEnvelope",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 44,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "ProfileUpdate",
+      "signature": "impl.ProfileUpdate",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 45,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PublishReceipt",
+      "signature": "impl.PublishReceipt",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 46,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PublishRetry",
+      "signature": "impl.PublishRetry",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 47,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "PublishState",
+      "signature": "impl.PublishState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 48,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Rand",
+      "signature": "impl.Rand",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 49,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayCancelResult",
+      "signature": "impl.RelayCancelResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 50,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayConfig",
+      "signature": "impl.RelayConfig",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 51,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayDedupRecord",
+      "signature": "impl.RelayDedupRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 52,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayDedupStore",
+      "signature": "impl.RelayDedupStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 53,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayError",
+      "signature": "impl.RelayError",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 54,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayErrorCode",
+      "signature": "impl.RelayErrorCode",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 55,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayHistoryPage",
+      "signature": "impl.RelayHistoryPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 56,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayHistoryQuery",
+      "signature": "impl.RelayHistoryQuery",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 57,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayInboundRequest",
+      "signature": "impl.RelayInboundRequest",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 58,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayMessage",
+      "signature": "impl.RelayMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 59,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayMessageHandler",
+      "signature": "impl.RelayMessageHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 60,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayPeerKind",
+      "signature": "impl.RelayPeerKind",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 61,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayReceipt",
+      "signature": "impl.RelayReceipt",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 62,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestHandler",
+      "signature": "impl.RelayRequestHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 63,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestOptions",
+      "signature": "impl.RelayRequestOptions",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 64,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayRequestState",
+      "signature": "impl.RelayRequestState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 65,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayResponse",
+      "signature": "impl.RelayResponse",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 66,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayRetryEnvelope",
+      "signature": "impl.RelayRetryEnvelope",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 67,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayRetryResult",
+      "signature": "impl.RelayRetryResult",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 68,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelaySendOptions",
+      "signature": "impl.RelaySendOptions",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 69,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "RelayTimeoutPolicy",
+      "signature": "impl.RelayTimeoutPolicy",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 70,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamEvent",
+      "signature": "impl.StreamEvent",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 71,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamHandler",
+      "signature": "impl.StreamHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 72,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamHistoryPage",
+      "signature": "impl.StreamHistoryPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 73,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamInfo",
+      "signature": "impl.StreamInfo",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 74,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamListPage",
+      "signature": "impl.StreamListPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 75,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamMeta",
+      "signature": "impl.StreamMeta",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 76,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamRecord",
+      "signature": "impl.StreamRecord",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 77,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamSend",
+      "signature": "impl.StreamSend",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 78,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "AtomicStreamOutboxStore",
+      "signature": "impl.AtomicStreamOutboxStore",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 79,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamSendState",
+      "signature": "impl.StreamSendState",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 80,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "StreamPacketOutcome",
+      "signature": "impl.StreamPacketOutcome",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 81,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "Timer",
+      "signature": "impl.Timer",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 82,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TransientHandler",
+      "signature": "impl.TransientHandler",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 83,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TransientMessage",
+      "signature": "impl.TransientMessage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 84,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TransportConn",
+      "signature": "impl.TransportConn",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 85,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "TransportDialer",
+      "signature": "impl.TransportDialer",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 86,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "VirtualGroup",
+      "signature": "impl.VirtualGroup",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 87,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "VirtualGroupPage",
+      "signature": "impl.VirtualGroupPage",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 88,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "type",
+      "name": "VisibleGroup",
+      "signature": "impl.VisibleGroup",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 89,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "New",
+      "signature": "func(cfg Config, credentials CredentialProvider) (*Client, error)",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 201,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "DefaultConfig",
+      "signature": "func() Config",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 206,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IsVirtualGroupID",
+      "signature": "func(id string) bool",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 209,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    },
+    {
+      "kind": "function",
+      "name": "IsVirtualConversationID",
+      "signature": "func(id string) bool",
+      "source": "transport/agmessage/agmessage.go",
+      "line": 212,
+      "sourceSha256": "dca09acd97f69634c73cdc0261051e5d58c348af2c40f5abeef592894d682bd7",
+      "javaStatus": "planned"
+    }
+  ],
+  "historical_evidence_only": true,
+  "current_contract": "These frozen baseline ledgers are not the current public surface. Reserved resource catalog/selection APIs and DTOs were removed on 2026-11-17; use current source and generated SDK Reference."
+}
