@@ -1,0 +1,102 @@
+# 独立人工入口：平台须锁定已审核 master 的配置来源及只读身份，不能挂入业务 MR 流水线。
+# 文件存在、默认分支或运行时检查都不能代替平台侧的配置来源限制；未确认时拒绝运行。
+name: "wuying-sdk 发布申请证据复核"
+params:
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+  expected_source_sha:
+    name: 当前已审核的完整 master 提交
+    default: ""
+  preparation_run_id:
+    name: 成功的发布准备运行编号
+    default: ""
+  request_id:
+    name: 待复核的内网合并申请唯一编号
+    default: ""
+  expected_head_sha:
+    name: 待复核申请的完整源提交
+    default: ""
+strategy:
+  fast-fail: false
+  concurrency:
+    group: sdk-release-evidence-check
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  verify:
+    name: "固定 master 程序只读复核候选树与正式证据"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 30m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          node-version: "22.22.2"
+          python-version: "3.11"
+      - name: "确认可信入口及本次固定来源"
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          SOURCE_BRANCH: "${{git.branch}}"
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+          PREPARATION_RUN_ID: "${{params.preparation_run_id}}"
+          REQUEST_ID: "${{params.request_id}}"
+          EXPECTED_HEAD_SHA: "${{params.expected_head_sha}}"
+          TRUSTED_ENTRY_CONFIRMED: "${{vars.WUYING_RELEASE_CHECK_TRUSTED_ENTRY_CONFIRMED ?: 'false'}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$TRUSTED_ENTRY_CONFIRMED" = true
+          test "$SOURCE_BRANCH" = master
+          test "$TRIGGER_MODE" = MANUAL
+          [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PREPARATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$REQUEST_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          fetch_args=(--no-tags)
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then fetch_args+=(--unshallow); fi
+          git fetch "${fetch_args[@]}" origin "refs/heads/master:refs/remotes/origin/master"
+          test "$(git rev-parse origin/master)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: download-artifact@0.1.7
+        inputs:
+          name: release-preparation-report
+          path: _output/release-preparation
+          run-id: "${{params.preparation_run_id}}"
+      - name: "下载报告后再次核对可信源码未被改写"
+        shell: bash
+        envs:
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          git diff --quiet HEAD --
+          git diff --cached --quiet --
+      - name: "重新生成报告并复核申请，不执行候选源码"
+        shell: bash
+        envs:
+          PREPARATION_RUN_ID: "${{params.preparation_run_id}}"
+          REQUEST_ID: "${{params.request_id}}"
+          EXPECTED_HEAD_SHA: "${{params.expected_head_sha}}"
+          RELEASE_ARCHIVE_READONLY_AUTH_CONFIRMED: "${{vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED ?: 'false'}}"
+          RELEASE_ARCHIVE_READONLY_HOME: "${{vars.WUYING_ARCHIVE_READONLY_HOME}}"
+          RELEASE_ARCHIVE_GH_READ_TOKEN: "${{secrets.WUYING_ARCHIVE_GH_READ_TOKEN}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          python3 -I scripts/release/release-request.py --check-request \
+            --request-id "$REQUEST_ID" --expected-head "$EXPECTED_HEAD_SHA" \
+            --preparation-run-id "$PREPARATION_RUN_ID"
+      - uses: upload-artifact@1.1.4
+        inputs:
+          name: release-request-evidence-check
+          path: .ci-results/release-request/result.json
+          retention-days: 7
+          if-no-files-found: error

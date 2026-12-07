@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request_state.json",
+  "title": "request_state",
+  "description": "Answer to request_get. lookup=unknown_or_expired is a successful query result, not a 404-style proof that the request never ran. waiterState and execution are independent facts: a sync call can have waiterState=timed_out while execution becomes succeeded later.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "frameId", "requestId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "request_state" },
+    "frameId": { "$ref": "common.json#/$defs/FrameId" },
+    "requestId": { "$ref": "common.json#/$defs/RequestId" },
+    "groupId": { "type": ["string", "null"], "maxLength": 128 },
+    "data": { "$ref": "common.json#/$defs/RequestStateData" },
+    "error": { "type": "null" }
+  }
+}

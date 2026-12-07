@@ -1,0 +1,310 @@
+{
+  "set": "state-semantics",
+  "description": "State-machine assertions that plain serialization vectors cannot express. 'owner' says which end must prove the assertion: sdk (testable with a fake server inside Node/Go SDK tests), server (IM application/store tests), or both. faultId references the F-matrix in doc 06.",
+  "scenarios": [
+    {
+      "id": "sem-data-falsy-preserved",
+      "owner": "both",
+      "faultId": "F29",
+      "given": "data values false, 0, \"\", null, [] and {}",
+      "when": "a request is sent and delivered",
+      "then": "the handler sees the identical value; missing data is rejected with INVALID_ARGUMENT instead of being treated as null"
+    },
+    {
+      "id": "sem-response-before-ack",
+      "owner": "sdk",
+      "faultId": "F13",
+      "given": "a sync request with an outstanding local waiter",
+      "when": "response arrives before ack",
+      "then": "the sync call completes exactly once from the response; the later ack is accepted as duplicate admission evidence and never rewrites the terminal result"
+    },
+    {
+      "id": "sem-ack-then-response",
+      "owner": "sdk",
+      "faultId": "F13",
+      "given": "a sync request with an outstanding local waiter",
+      "when": "ack arrives first, then response",
+      "then": "ack updates acceptance only; request() settles on the response and never on the ack"
+    },
+    {
+      "id": "sem-same-requestid-both-directions",
+      "owner": "both",
+      "faultId": "F18",
+      "given": "human and desktop both use requestId \"shared-1\" simultaneously",
+      "when": "each sends a sync request to the other",
+      "then": "two independent requests exist keyed by (requesterUserId, requestId); each handler receives its own data and each caller receives only its own result"
+    },
+    {
+      "id": "sem-conflicting-reuse",
+      "owner": "server",
+      "faultId": "F19",
+      "given": "an existing request record for (sender, requestId) with hash H",
+      "when": "the same sender submits a different target, mode, policy or data under the same requestId",
+      "then": "REQUEST_CONFLICT is returned, zero additional handler invocations occur and the original record is untouched"
+    },
+    {
+      "id": "sem-idempotent-retry",
+      "owner": "both",
+      "faultId": "F08",
+      "given": "an accepted request whose ack was lost",
+      "when": "the caller resends the identical envelope (same requestId, issuedAt, epoch, content)",
+      "then": "the original state/ack/result is returned; the receiving handler still runs at most once"
+    },
+    {
+      "id": "sem-epoch-reset",
+      "owner": "server",
+      "faultId": "F21",
+      "given": "a controlled new dedupEpoch after request-state loss",
+      "when": "a client retries an envelope carrying the old epoch",
+      "then": "REQUEST_STATE_LOST is returned, the request is never re-dispatched and history reads stay available to authorized members"
+    },
+    {
+      "id": "sem-issuedat-window",
+      "owner": "server",
+      "faultId": "F22",
+      "given": "no existing record for the request",
+      "when": "issuedAt is more than 5 minutes in the past or more than 30 seconds in the future",
+      "then": "REQUEST_EXPIRED is returned; an existing record inside its 24h state retention is still queryable through request_get with lookup=found"
+    },
+    {
+      "id": "sem-timeout-continue",
+      "owner": "both",
+      "faultId": "F15",
+      "given": "timeoutPolicy=continue and a handler that finishes after the deadline",
+      "when": "the sync deadline elapses",
+      "then": "the caller fails with RESPONSE_TIMEOUT while acceptance=accepted; the business result is recorded later and visible through request_get (waiterState=timed_out, execution=succeeded) and the late-response event"
+    },
+    {
+      "id": "sem-timeout-cancel",
+      "owner": "both",
+      "faultId": "F16",
+      "given": "timeoutPolicy=cancel",
+      "when": "the deadline elapses before dispatch",
+      "then": "the request is not dispatched, cancelState proves not_started, handler count is zero, and the caller reports CANCELLED only with that evidence"
+    },
+    {
+      "id": "sem-cancel-requested-is-not-cancelled",
+      "owner": "both",
+      "faultId": "F17",
+      "given": "a cancel intent delivered to the target SDK",
+      "when": "the handler has not yet reported how it stopped",
+      "then": "the caller sees cancelState=requested, not cancelled; only cancel_result=cancelled produces execution=cancelled, and side effects are never claimed to be rolled back"
+    },
+    {
+      "id": "sem-cancel-too-late",
+      "owner": "both",
+      "faultId": "F17",
+      "given": "a handler that already produced a result when the cancel signal arrives",
+      "when": "the SDK reports cancel_result=too_late",
+      "then": "the recorded execution fact stays succeeded and the cancel state becomes too_late, never cancelled"
+    },
+    {
+      "id": "sem-timeout-vs-response-same-tick",
+      "owner": "sdk",
+      "faultId": "F14",
+      "given": "a response arriving in the same tick as the local deadline",
+      "when": "both events are pending",
+      "then": "the waiter has exactly one terminal state; a response that wins records success, a deadline that wins still allows the result to be observed through request_get or the late event"
+    },
+    {
+      "id": "sem-accept-timeout-unknown",
+      "owner": "sdk",
+      "faultId": "F04",
+      "given": "no ack and no response within acceptTimeoutMs",
+      "when": "the local accept deadline elapses",
+      "then": "the caller gets ACCEPT_TIMEOUT with acceptance=unknown, retryEnvelope populated, and no automatic resend of the payload"
+    },
+    {
+      "id": "sem-offline-peer",
+      "owner": "server",
+      "faultId": "F05",
+      "given": "the target identity has no live relay session while being online in normal IM",
+      "when": "a new request arrives",
+      "then": "PEER_OFFLINE is returned before admission and no group history row is written for the request"
+    },
+    {
+      "id": "sem-storage-unavailable",
+      "owner": "server",
+      "faultId": "F21",
+      "given": "persist=true and the history store cannot confirm the append",
+      "when": "admission is attempted",
+      "then": "the ACK is not sent with persisted=true; the caller sees STORAGE_UNAVAILABLE or an unknown acceptance and the request is not reported as executed"
+    },
+    {
+      "id": "sem-duplicate-response-idempotent",
+      "owner": "both",
+      "faultId": "F12",
+      "given": "a recorded result for one deliveryId",
+      "when": "the target SDK resends the identical response (response_ack lost)",
+      "then": "the same response hash is accepted idempotently, exactly one history row exists and response_ack is re-sent"
+    },
+    {
+      "id": "sem-conflicting-response",
+      "owner": "both",
+      "faultId": "F12",
+      "given": "a terminal recorded result for one deliveryId",
+      "when": "a different payload is submitted for the same deliveryId",
+      "then": "REQUEST_CONFLICT is returned and the stored terminal result is never overwritten"
+    },
+    {
+      "id": "sem-forged-response-rejected",
+      "owner": "both",
+      "faultId": "F20",
+      "given": "an authenticated third identity or a non-target session",
+      "when": "it submits a response for a deliveryId it does not own",
+      "then": "FORBIDDEN or PROTOCOL_ERROR is returned and the original result is unchanged"
+    },
+    {
+      "id": "sem-async-accepted-is-not-success",
+      "owner": "both",
+      "faultId": "F03",
+      "given": "an async send whose receiver has no handler or fails locally",
+      "when": "the receiver reports the failure locally",
+      "then": "the sender keeps status=accepted, execution stays unknown and no business success is synthesized"
+    },
+    {
+      "id": "sem-multi-session-fixed-target",
+      "owner": "both",
+      "faultId": "F36",
+      "given": "two live sessions of the same target identity",
+      "when": "a request is admitted",
+      "then": "exactly one ready session is frozen and used; the other session never receives a copy, and closing the losing session does not change the stored presence of the winner"
+    },
+    {
+      "id": "sem-no-auto-migration",
+      "owner": "both",
+      "faultId": "F06",
+      "given": "a dispatched request whose target session or node disappears",
+      "when": "the target reconnects",
+      "then": "the request is not re-dispatched to the new session; the state shows an unknown execution and only an explicit retry with the original envelope may query or resume it"
+    },
+    {
+      "id": "sem-release-does-not-mean-success",
+      "owner": "both",
+      "faultId": "F30",
+      "given": "a handler that failed locally after accepting an async delivery",
+      "when": "the SDK sends delivery_release",
+      "then": "IM returns exactly one inbound credit, records no business outcome and never sets execution=succeeded"
+    },
+    {
+      "id": "sem-history-no-replay",
+      "owner": "both",
+      "faultId": "F27",
+      "given": "history records that include requests previously handled by this SDK",
+      "when": "the SDK pages through history",
+      "then": "records are returned to the caller only; no onRequest/onMessage handler is invoked and local dedup state is not mutated as if the records were live deliveries"
+    },
+    {
+      "id": "sem-history-snapshot-boundary",
+      "owner": "server",
+      "faultId": "F26",
+      "given": "a first history page that froze snapshotMaxSeq",
+      "when": "a late append commits a smaller seq after the page was returned",
+      "then": "records at seq <= snapshotMaxSeq cannot be skipped by the cursor; a tombstone can never be overwritten by a late payload write"
+    },
+    {
+      "id": "sem-handler-error-isolation",
+      "owner": "sdk",
+      "faultId": "F35",
+      "given": "a business handler that panics or throws",
+      "when": "the delivery is processed",
+      "then": "the SDK reports a local error (Go: REMOTE_ERROR to the caller), other requests keep flowing, the read loop stays alive and the inbound credit is released"
+    },
+    {
+      "id": "sem-close-once",
+      "owner": "sdk",
+      "faultId": "F32",
+      "given": "a connected client",
+      "when": "close() is called repeatedly",
+      "then": "close is idempotent, timers/readers/writers stop and any later operation fails with CLIENT_CLOSED without network access"
+    },
+    {
+      "id": "sem-server-once-explicit-negotiation",
+      "owner": "both",
+      "faultId": "F08",
+      "given": "hello 同时声明 deliveryDedupMode=server_once_v1 与 requestFenceMode=session_seq_v1",
+      "when": "服务端接受握手并启用最终目标节点一次投递保护",
+      "then": "仅双声明的客户端获得 welcome 双模式回显；旧单模式不确认新 GC，未协商或逐条 delivery 缺少 fence 时仍使用旧本地防重保护"
+    },
+    {
+      "id": "sem-server-once-final-dispatch-gate",
+      "owner": "server",
+      "faultId": "F08",
+      "given": "同一已受理 deliveryId 的本地或跨节点并发重复分发",
+      "when": "最终目标节点校验冻结请求、目标节点和会话并原子取得 dispatch 权",
+      "then": "至多一方将该投递加入目标连接队列；已 claimed、sent、终态或不存在的记录不得重新执行或重新建档"
+    },
+    {
+      "id": "sem-server-once-completed-reclaim",
+      "owner": "sdk",
+      "faultId": "F08",
+      "given": "已获 welcome 双模式确认且每条 delivery 含合法 requestFence 的客户端，累计完成超过 1024 个不同请求",
+      "when": "同步响应收到有效 response_ack 或异步业务处理结束",
+      "then": "完成记录可回收，累计完成数不阻断后续新请求；实际 queued、running 和待确认响应仍按真实在途容量背压"
+    },
+    {
+      "id": "sem-server-once-unknown-not-redispatched",
+      "owner": "both",
+      "faultId": "F21",
+      "given": "最终分发 CAS 结果未知，或取得投递权后连接断开、进程崩溃",
+      "when": "调用方重试或目标客户端重连",
+      "then": "保留 unknown 并查询原状态，不重置投递权、不改绑新会话、不自动重新调用业务函数；源会话凭据缺失或 owner 证据丢失也不能重建执行权，不声称所有故障都恰好执行一次"
+    },
+    {
+      "id": "sem-request-fence-per-frame-legacy-isolation",
+      "owner": "both",
+      "faultId": "F08",
+      "given": "同一已协商双模式的接收连接同时收到带 fence 的新来源投递和不带 fence 的旧来源投递",
+      "when": "两类请求分别完成",
+      "then": "仅带 fence 的条目使用新 GC；无 fence 条目继续 legacy 防重窗口，不能因连接级开关提前释放"
+    },
+    {
+      "id": "sem-request-fence-legacy-retry-query-only",
+      "owner": "sdk",
+      "faultId": "F21",
+      "given": "SDK 恢复一条原来没有 requestFence 的旧未决请求，但当前连接已协商新 fence 模式",
+      "when": "调用方重试或 SDK 恢复该请求",
+      "then": "只查询旧请求状态，不为旧请求新造 sessionId 或 sequence，不将旧请求改装为新的执行机会"
+    },
+    {
+      "id": "sem-request-fence-no-downgrade",
+      "owner": "sdk",
+      "faultId": "F21",
+      "given": "已冻结 requestFence 的请求遇到未协商 session_seq_v1 的服务端",
+      "when": "重连或恢复重试",
+      "then": "不得去掉 fence 或替换内部凭据降级发送，不伪造 accepted；可以安全查询原请求状态"
+    },
+    {
+      "id": "sem-request-fence-old-session-query-only",
+      "owner": "both",
+      "faultId": "F21",
+      "given": "请求仍带原源会话 sessionId 与 sequence，但用户已建立新连接",
+      "when": "从新连接恢复旧请求",
+      "then": "沿用原凭据查询已有状态，不换成新会话凭据；不存在的旧状态不能重建 owner、重新取得投递权或执行"
+    },
+    {
+      "id": "sem-request-fence-missing-owner-not-recreated",
+      "owner": "server",
+      "faultId": "F21",
+      "given": "原 SID/sequence 的请求 body、owner 或高水位之一丢失，或者 Redis 状态回滚使证据不完整",
+      "when": "相同已冻结凭据的请求再次到达",
+      "then": "单个 key 缺失不是从未执行的证明；缺少完整所有权证据时拒绝重新取得 owner，不回退为新请求，也不自动重执"
+    },
+    {
+      "id": "sem-request-fence-immutable-business-hash",
+      "owner": "both",
+      "faultId": "F19",
+      "given": "业务 requestId、发送人、目标、策略、issuedAt、epoch 和 data 完全相同",
+      "when": "添加或恢复 SDK 内部 requestFence 重试元数据",
+      "then": "原业务 ImmutableHash 不变；sessionId/sequence 的一致性由独立源会话 HWM 与 owner 规则校验，内部凭据不写入业务 data"
+    },
+    {
+      "id": "sem-request-fence-receive-gc-boundary",
+      "owner": "both",
+      "faultId": "F08",
+      "given": "同一原 SID/sequence 的合法冻结请求在 SDK 已回收完成记录后被重试",
+      "when": "IM 处理该原凭据重试",
+      "then": "源会话 HWM 与 owner 防止重新创建执行权，最终目标节点防止再次入队；该保证不覆盖调用方重新生成新请求或新凭据表达的业务重复"
+    }
+  ]
+}

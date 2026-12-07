@@ -1,0 +1,6 @@
+target/
+.local/
+.toolchains.xml
+*.db
+*.db-*
+*.lock

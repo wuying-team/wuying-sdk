@@ -1,0 +1,53 @@
+# 无影多语言 SDK
+
+> 无影 SDK（Software Development Kit，软件开发工具包）提供 Agent、会话、消息、资源及云管理能力；本仓维护 Node.js/浏览器、Go、Java、Android、iOS 和 CLI。本文是 LLM（Large Language Model，大语言模型）友好的文档索引。
+
+现行接口以对应包公开源码、测试及接入指南为准，不能将所有语言视为完全等价或全部正式发布。Python 仅规划中。运行时源码在 packages/{js-sdk,go-sdk,java-sdk,android-sdk,ios-sdk,cli}，目录命名参考 E2B，不改变 SDK 功能或对外包名。非 Optional 分组按固定顺序生成 llms-full.txt；Optional 只用于查历史背景，不拼入合集。
+
+## 总览与开发
+
+- [仓库说明](README.md): 真实语言矩阵、目录与开发入口。
+- [文档导航](docs/README.md): 按语言与场景查当前指南。
+- [当前架构](docs/architecture.md): 跨语言关系、移动生成、锁定提交路径例外。
+- [仓库迁移说明](docs/repository-migration.md): 目录映射、开发影响、收益与准入阻塞项。
+- [CI/CD 与公开晋级](docs/ci-cd.md): Aone 准入、审计快照、GitHub 保护与正式发布规划。
+- [文档站检查接入方案](docs/docs-site-ci.md): Mintlify 站点四项检查、流水线门禁与覆盖边界。
+- [贡献指南](CONTRIBUTING.md): 工具链、安装、验证与文档维护。
+- [AI 仓库约定](AGENTS.md): 代码工作边界与跨包注意事项。
+
+## Node.js 与浏览器
+
+- [Node.js SDK](packages/js-sdk/README.md): @wuying-team/wuying-sdk 的安装和运行端边界。
+- [API V3](packages/js-sdk/docs/NodeJS-SDK-API-V3.md): 当前公开接口的参数、返回、错误及能力约束。
+- [V1–V3 迁移](packages/js-sdk/docs/V1-V3-迁移接口对照.md): 区分复用与真实变更。
+- [流式消息](packages/js-sdk/docs/流式消息接入指南-v1.md): 原始事件、回放、顺序补拉与结束条件。
+- [消息合批升级](packages/js-sdk/docs/消息合批升级与接入变更指南-V1.md): 默认开关、存储前提及必须适配项。
+- [群目录分页](packages/js-sdk/docs/群目录分页与元数据对账接入指南-V1.md): 分页、单群同步与目录对账。
+
+## Go 与移动端
+
+- [Go SDK](packages/go-sdk/README.md): 统一根业务入口及宿主传输。
+- [Go 云管理](packages/go-sdk/docs/CLOUD_MANAGERS.md): Skill、Model、CloudAgent 与 Credit 接口。
+- [统一移动绑定合同](packages/go-sdk/docs/MOBILE_BINDING.md): 移动方法清单、所有权、预算与错误语义。
+- [Go 流式消息](packages/go-sdk/docs/流式消息接入指南-v1.md): 根业务接收与机器宿主发布合同。
+- [Go 消息合批升级](packages/go-sdk/docs/消息合批升级与接入变更指南-V1.md): 存储、协商、构建依赖与验证。
+- [Go 群目录分页](packages/go-sdk/docs/群目录分页与元数据对账接入指南-V1.md): 群管理与低频对账。
+- [Android SDK](packages/android-sdk/README.md): Java 包装、主机测试与原生制品要求。
+- [iOS SDK](packages/ios-sdk/README.md): Swift 包装、宿主合同与完整 Xcode 前置。
+
+## Java
+
+- [Java SDK](packages/java-sdk/README.md): JDK 8/11 接入、公开能力及发布与平台限制。
+- [Java API 绑定](packages/java-sdk/docs/java-binding.md): 异步、Int64、Store 与失败结果合同。
+
+## CLI
+
+- [Wuying CLI](packages/cli/README.md): 授权云电脑的任务委派、输出、恢复与退出码。
+- [CLI 命令合同](packages/cli/CONTRACT.md): SDK 所有权、身份、稳定请求 ID 和未知结果。
+- [云电脑 Agent 使用指南](packages/cli/skills/wuying-remote-desktop/SKILL.md): 已安装 CLI 的受控调用方式；不代表自动获得真实操作授权。
+
+## Optional
+
+- [旧版跨语言设计](docs/design/README.md): 历史伪代码与已退役 V1/OpenIM/全局单例，不用于当前接入。
+- [历史报告索引](docs/archive/README.md): 原根目录调研、比较与旧 Go 文档。
+- [AgentShell Demo](demos/agentshell-web-demo/README.md): 从锁定旧提交导出，不随当前工作区 SDK 自动升级。

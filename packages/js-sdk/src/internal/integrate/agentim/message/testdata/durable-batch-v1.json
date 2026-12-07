@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "basic",
+      "payload": {
+        "version": 1,
+        "batchId": "batch-basic",
+        "groupId": "agv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "items": [
+          {
+            "clientMessageId": "m-1",
+            "data": {
+              "type": "event",
+              "value": 1
+            }
+          }
+        ]
+      },
+      "hash": "sha256:5b58f229298bb6cc7b0f852e9e06eb19361eec34e7538206e7e039af9ce26520"
+    },
+    {
+      "name": "unicode-numbers",
+      "payload": {
+        "version": 1,
+        "batchId": "batch-unicode",
+        "groupId": "agv_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          {
+            "clientMessageId": "m-1",
+            "data": {
+              "type": "event",
+              "text": "<你好>😀",
+              "n": 1.5,
+              "zero": 0,
+              "small": 0.000001,
+              "": 1,
+              "𐀀": 2
+            }
+          },
+          {
+            "clientMessageId": "m-2",
+            "data": {
+              "type": "event",
+              "nested": {
+                "b": [
+                  true,
+                  null,
+                  "end"
+                ],
+                "a": 100
+              }
+            }
+          }
+        ]
+      },
+      "hash": "sha256:6402dff6c894b624b00b8400d8654cc10a71670052bc23884821686a5ab2c889"
+    }
+  ]
+}

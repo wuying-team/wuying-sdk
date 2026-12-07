@@ -1,0 +1,55 @@
+name: Reusable CLI checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: AlmaLinux 8 / glibc 2.28
+    runs-on: ubuntu-latest
+    container: quay.io/almalinuxorg/almalinux@sha256:18fb4641b9cb006781070b26180ea00e9d33c30ed0de7a1e3d6a30bc1eb09a2f # AlmaLinux 8, amd64
+    env:
+      PYTHON_BIN: python3.9
+    steps:
+      - name: Install native build prerequisites
+        run: |
+          set -eu
+          dnf -y install dnf-plugins-core
+          dnf config-manager --set-enabled powertools
+          dnf -y install gcc-c++ make python3 python39 git tar gzip curl xz pkgconf-pkg-config \
+            pixman-devel cairo-devel pango-devel libjpeg-turbo-devel giflib-devel
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: |
+            packages/js-sdk/package-lock.json
+            packages/cli/package-lock.json
+      - name: Install from lock files and source-build native modules
+        run: |
+          set -eu
+          node_prefix="$(dirname "$(dirname "$(command -v node)")")"
+          test -f "$node_prefix/include/node/common.gypi"
+          export npm_config_nodedir="$node_prefix"
+          export npm_config_build_from_source=true
+          npm ci --include=dev --prefix packages/js-sdk
+          npm ci --include=dev --install-links --prefix packages/cli
+          npm run ci:build-native-sqlite --prefix packages/cli
+      # AlmaLinux 使用系统 Python 3.9，不依赖 Ubuntu 的 setup-python 预编译包。
+      - name: Build and test CLI
+        run: |
+          bash scripts/ci/package-artifacts.sh begin cli --platform github --run-id "$GITHUB_RUN_ID"
+          npm run build:sdk --prefix packages/cli
+          npm test --prefix packages/cli
+      - name: 收集 CLI 包并验证独立消费者
+        run: bash scripts/ci/package-artifacts.sh collect cli --platform github --run-id "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-package
+          path: _output/ci-artifacts/cli/**
+          retention-days: 7
+          if-no-files-found: error

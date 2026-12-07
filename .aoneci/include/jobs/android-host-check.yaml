@@ -1,0 +1,49 @@
+# 只生成绑定并验证主机 JVM，不构建 AAR、不运行模拟器或真机。
+name: "Android 主机侧构建与测试"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 30m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "初始化日志目录"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/android-host-check
+      git rev-parse HEAD > .ci-results/android-host-check/revision.txt
+  - name: "安装 Go 与 JDK 11"
+    uses: setup-env@2.0.8
+    inputs:
+      go-version: "1.24.3"
+      go-mod-cache: true
+      go-cache: true
+      java-version: "11"
+  - name: "安装固定版本的移动绑定工具"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      {
+        go version
+        java -version
+        javac -version
+        bash packages/go-sdk/scripts/mobile.sh setup
+      } 2>&1 | tee .ci-results/android-host-check/setup.log
+  - name: "生成绑定、编译 Java 与 JUnit 主机测试"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash packages/android-sdk/scripts/test-jvm.sh \
+        2>&1 | tee .ci-results/android-host-check/test.log
+      grep -Eq '^OK \([1-9][0-9]* tests?\)' .ci-results/android-host-check/test.log
+  - name: "上传 Android 主机测试日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: android-host-check-logs
+      path: .ci-results/android-host-check/**
+      retention-days: 7
+      if-no-files-found: error

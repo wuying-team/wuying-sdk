@@ -1,0 +1,297 @@
+{
+  "jsBaseline": "0afc46bee5536f9bae46d14e8b939611629aac3f",
+  "cases": [
+    {
+      "name": "single-int64",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "store",
+          "DataType": "conversation",
+          "EntityKey": "root",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"conversation_role\":\"primary\",\"name\":\"demo\",\"model\":\"provider/model\",\"permission_preset\":\"ask\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "2",
+          "Source": "store",
+          "DataType": "conversation_message",
+          "EntityKey": "bubble",
+          "Payload": "{\"conversation_id\":\"root\",\"id\":\"bubble\",\"member_id\":\"__user__\",\"turn_id\":\"run\",\"message_sequence\":\"9007199254740993\",\"revision\":\"1\",\"created_at\":\"10\",\"execution_status\":\"completed\",\"summary_output_json\":\"{\\\"text\\\": \\\"hello\\\"}\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "3",
+          "Source": "store",
+          "DataType": "turn",
+          "EntityKey": "run",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"turn_id\":\"run\",\"status\":\"completed\"}",
+          "RootConversationID": "root"
+        }
+      ],
+      "expected": {
+        "name": "single-int64",
+        "conversations": [
+          {
+            "conversationId": "root",
+            "name": "demo",
+            "mode": "single",
+            "revision": "1"
+          }
+        ],
+        "messages": [
+          {
+            "conversationId": "root",
+            "messageId": "bubble",
+            "turnId": "run",
+            "state": "completed",
+            "position": "9007199254740993",
+            "revision": "1",
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "hello"
+              }
+            ],
+            "actor": {
+              "kind": "unresolved"
+            },
+            "displayName": "用户"
+          }
+        ],
+        "turns": [
+          {
+            "conversationId": "root",
+            "turnId": "run",
+            "state": "completed",
+            "revision": "3"
+          }
+        ],
+        "configs": {
+          "root": {
+            "desired": {
+              "modelId": "provider/model",
+              "permissionPreset": "ask"
+            },
+            "writeVersion": "cfg:ee802b9cec20695530088de9de09fc904e0a278a2da16fd4a8a069b6a04ce090",
+            "application": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "hub-replay",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "store",
+          "DataType": "conversation",
+          "EntityKey": "root",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"conversation_role\":\"primary\",\"name\":\"demo\",\"model\":\"provider/model\",\"permission_preset\":\"ask\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "3",
+          "Source": "store",
+          "DataType": "turn",
+          "EntityKey": "run",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"turn_id\":\"run\",\"status\":\"completed\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "4",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_START\",\"sequence\":\"1\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"role\":\"assistant\",\"type\":\"TEXT_MESSAGE_START\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "5",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"delta\":\"answer\",\"type\":\"TEXT_MESSAGE_CONTENT\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "6",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_END\",\"sequence\":\"3\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"type\":\"TEXT_MESSAGE_END\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "20",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"delta\":\"answer\",\"type\":\"TEXT_MESSAGE_CONTENT\"}}",
+          "RootConversationID": "root"
+        }
+      ],
+      "expected": {
+        "name": "hub-replay",
+        "conversations": [
+          {
+            "conversationId": "root",
+            "name": "demo",
+            "mode": "single",
+            "revision": "1"
+          }
+        ],
+        "messages": [
+          {
+            "conversationId": "root",
+            "messageId": "live:root:run:msg_reply",
+            "turnId": "run",
+            "state": "completed",
+            "position": "1",
+            "revision": "20",
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "answer"
+              }
+            ],
+            "actor": {
+              "kind": "unresolved"
+            },
+            "displayName": "Agent"
+          }
+        ],
+        "turns": [
+          {
+            "conversationId": "root",
+            "turnId": "run",
+            "state": "completed",
+            "revision": "3"
+          }
+        ],
+        "configs": {
+          "root": {
+            "desired": {
+              "modelId": "provider/model",
+              "permissionPreset": "ask"
+            },
+            "writeVersion": "cfg:ee802b9cec20695530088de9de09fc904e0a278a2da16fd4a8a069b6a04ce090",
+            "application": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "deleted-root",
+      "rows": [
+        {
+          "ID": "30",
+          "Source": "store",
+          "DataType": "conversation",
+          "EntityKey": "root",
+          "Payload": "{\"op\":\"delete\",\"conversation_id\":\"root\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "2",
+          "Source": "store",
+          "DataType": "conversation_message",
+          "EntityKey": "bubble",
+          "Payload": "{\"conversation_id\":\"root\",\"id\":\"bubble\",\"member_id\":\"__user__\",\"turn_id\":\"run\",\"message_sequence\":\"9007199254740993\",\"revision\":\"1\",\"created_at\":\"10\",\"execution_status\":\"completed\",\"summary_output_json\":\"{\\\"text\\\": \\\"hello\\\"}\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "3",
+          "Source": "store",
+          "DataType": "turn",
+          "EntityKey": "run",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"turn_id\":\"run\",\"status\":\"completed\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "4",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_START\",\"sequence\":\"1\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"role\":\"assistant\",\"type\":\"TEXT_MESSAGE_START\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "5",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"delta\":\"answer\",\"type\":\"TEXT_MESSAGE_CONTENT\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "6",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_END\",\"sequence\":\"3\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"type\":\"TEXT_MESSAGE_END\"}}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "20",
+          "Source": "hub",
+          "DataType": "hub_frame",
+          "EntityKey": "frame",
+          "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"message_id\":\"msg_reply\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"timestamp\":\"100\",\"visibility\":\"public\",\"body\":{\"delta\":\"answer\",\"type\":\"TEXT_MESSAGE_CONTENT\"}}",
+          "RootConversationID": "root"
+        }
+      ],
+      "expected": {
+        "name": "deleted-root",
+        "conversations": [],
+        "messages": [],
+        "turns": [],
+        "configs": {}
+      }
+    },
+    {
+      "name": "group-config",
+      "rows": [
+        {
+          "ID": "1",
+          "Source": "store",
+          "DataType": "conversation",
+          "EntityKey": "root",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"conversation_role\":\"group\",\"group_config_revision\":\"7\",\"name\":\"group\",\"permission_preset\":\"ask\"}",
+          "RootConversationID": "root"
+        },
+        {
+          "ID": "2",
+          "Source": "store",
+          "DataType": "conversation_member",
+          "EntityKey": "m",
+          "Payload": "{\"op\":\"upsert\",\"conversation_id\":\"root\",\"root_conversation_id\":\"root\",\"member_id\":\"m\",\"agent_identity_id\":\"agent\",\"identity_name\":\"Agent\",\"role\":\"coordinator\",\"status\":\"active\",\"model\":\"provider/model\"}",
+          "RootConversationID": "root"
+        }
+      ],
+      "expected": {
+        "name": "group-config",
+        "conversations": [
+          {
+            "conversationId": "root",
+            "name": "group",
+            "mode": "group",
+            "revision": "1"
+          }
+        ],
+        "messages": [],
+        "turns": [],
+        "configs": {
+          "root": {
+            "desired": {
+              "permissionPreset": "ask",
+              "modelId": "provider/model"
+            },
+            "writeVersion": "7",
+            "application": "unknown"
+          }
+        }
+      }
+    }
+  ]
+}

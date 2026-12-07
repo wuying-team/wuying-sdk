@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delivery_release.json",
+  "title": "delivery_release",
+  "description": "Target SDK returns one inbound capacity credit for a deliveryId. IM honors it exactly once (idempotent per deliveryId). It is internal flow control: the async sender never waits for it, and it must never be translated into execution=succeeded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "deliveryId", "data"],
+  "properties": {
+    "version": { "$ref": "common.json#/$defs/Version" },
+    "type": { "const": "delivery_release" },
+    "deliveryId": { "$ref": "common.json#/$defs/DeliveryId" },
+    "data": { "type": "null" }
+  }
+}

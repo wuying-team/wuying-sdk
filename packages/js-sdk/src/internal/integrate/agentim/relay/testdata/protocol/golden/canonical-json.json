@@ -1,0 +1,37 @@
+{
+  "set": "canonical-json",
+  "description": "Canonical JSON (RFC 8785 JCS subset with ECMAScript number formatting) vectors. The IM service is authoritative for request hashing; the SDKs use the same algorithm for local dedup comparison. Keys sort by UTF-16 code units, strings escape only what the spec requires, numbers use ES6 Number::toString.",
+  "vectors": [
+    { "id": "canon-key-order", "raw": "{\"b\":1,\"a\":2}", "canonical": "{\"a\":2,\"b\":1}" },
+    { "id": "canon-key-order-utf16", "raw": "{\"b\":1,\"a\":2,\"B\":1,\"A\":2}", "canonical": "{\"A\":2,\"B\":1,\"a\":2,\"b\":1}" },
+    { "id": "canon-nested-objects", "raw": "{\"a\":{\"d\":1,\"c\":2}}", "canonical": "{\"a\":{\"c\":2,\"d\":1}}" },
+    { "id": "canon-empty-containers", "raw": "{\"o\":{},\"a\":[]}", "canonical": "{\"a\":[],\"o\":{}}" },
+    { "id": "canon-array-order-preserved", "raw": "[3,1,2]", "canonical": "[3,1,2]" },
+    { "id": "canon-number-integer-float", "raw": "{\"v\":1.0}", "canonical": "{\"v\":1}" },
+    { "id": "canon-number-negative-zero", "raw": "{\"v\":-0}", "canonical": "{\"v\":0}" },
+    { "id": "canon-number-hundred", "raw": "{\"v\":1e2}", "canonical": "{\"v\":100}" },
+    { "id": "canon-number-1e20", "raw": "{\"v\":1e20}", "canonical": "{\"v\":100000000000000000000}" },
+    { "id": "canon-number-1e21", "raw": "{\"v\":1e21}", "canonical": "{\"v\":1e+21}" },
+    { "id": "canon-number-1e30", "raw": "{\"v\":1e30}", "canonical": "{\"v\":1e+30}" },
+    { "id": "canon-number-small-fraction", "raw": "{\"v\":0.1}", "canonical": "{\"v\":0.1}" },
+    { "id": "canon-number-1e-6", "raw": "{\"v\":1e-6}", "canonical": "{\"v\":0.000001}" },
+    { "id": "canon-number-1e-7", "raw": "{\"v\":1e-7}", "canonical": "{\"v\":1e-7}" },
+    { "id": "canon-number-safe-max", "raw": "{\"v\":9007199254740991}", "canonical": "{\"v\":9007199254740991}" },
+    { "id": "canon-number-safe-min", "raw": "{\"v\":-9007199254740991}", "canonical": "{\"v\":-9007199254740991}" },
+    { "id": "canon-number-negative-exp", "raw": "{\"v\":-1.5e-8}", "canonical": "{\"v\":-1.5e-8}" },
+    { "id": "canon-string-raw-unicode", "raw": "{\"k\":\"é\"}", "canonical": "{\"k\":\"é\"}" },
+    { "id": "canon-string-escaped-unicode", "raw": "{\"k\":\"\\u00e9\"}", "canonical": "{\"k\":\"é\"}" },
+    { "id": "canon-string-emoji-pair", "raw": "{\"k\":\"\\ud83d\\ude00\"}", "canonical": "{\"k\":\"😀\"}" },
+    { "id": "canon-string-control-escapes", "raw": "{\"k\":\"\\u0007\\b\\t\\n\\f\\r\\u001f\"}", "canonical": "{\"k\":\"\\u0007\\b\\t\\n\\f\\r\\u001f\"}" },
+    { "id": "canon-string-quote-backslash", "raw": "{\"k\":\"\\\"\\\\\"}", "canonical": "{\"k\":\"\\\"\\\\\"}" },
+    { "id": "canon-unicode-key-order", "raw": "{\"é\":1,\"e\":2}", "canonical": "{\"e\":2,\"é\":1}" },
+    { "id": "canon-data-null-vs-missing", "raw": "{\"a\":null}", "canonical": "{\"a\":null}" },
+    { "id": "canon-boolean-and-empty-string", "raw": "{\"b\":false,\"s\":\"\"}", "canonical": "{\"b\":false,\"s\":\"\"}" }
+  ],
+  "requestHashInput": {
+    "description": "Server-side hash input for request dedup. Field order in the canonical form is lexicographic; the IM computes it, clients may compute the same value locally for diagnostics only.",
+    "fields": ["namespace", "senderUserId", "requestId", "targetUserId", "mode", "timeoutMs", "timeoutPolicy", "persist", "allowHistoryPull", "issuedAt", "dedupEpoch", "data"],
+    "excluded": ["frameId", "deliveryId", "sessionId", "nodeId", "networkTimeout", "token", "requestFence"],
+    "normalization": "defaults are expanded before hashing: persist=false, allowHistoryPull=false; timeoutPolicy/timeoutMs appear only for mode=sync and are omitted for async; data is canonicalized as-is and never re-encoded from a parsed map."
+  }
+}

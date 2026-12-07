@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>无影 SDK · Multi Agent Workflow V3</title><link rel="stylesheet" href="./style.css"></head>
+<body>
+<header><h1>无影 SDK · Multi Agent Workflow <small>V3 · 开发预览</small></h1><div><span id="sdk-active" role="status"></span> <span id="status">未连接</span> <button id="login-open">连接工作空间</button><button id="disconnect" hidden>退出连接</button></div></header>
+<p class="banner">V3 联调工作台：会话、审批、技能及附件入口。仅使用新 SDK 通信链路，功能以目标服务支持为准。Runtime 类型尚未开放，不按设备名称猜测 AI 云电脑。</p>
+<p id="notice" role="status" aria-live="polite"></p>
+<nav class="business-nav" aria-label="业务功能"><button data-business="skills">技能市场 / 我的技能</button><button data-business="files">文件空间</button><button data-business="knowledge">知识库</button><button data-business="credits">积分消耗记录</button></nav>
+<main id="workspace">
+  <aside class="navigation">
+    <section><h2>运行环境 <button id="refresh" disabled>刷新</button></h2><label for="runtime">选择设备</label><select id="runtime" disabled><option value="">连接后选择</option></select><p id="sync">等待连接</p></section>
+    <section class="agent-panel"><h2>Agents <button id="agent-filter" type="button" aria-pressed="false" aria-controls="agents">显示全部</button></h2><label class="sr-only" for="agent-search">搜索 Agent</label><input type="search" id="agent-search" placeholder="搜索 Agent 名称或 ID"><p id="agent-count" class="result-meta">显示 0 项，共 0 项</p><div id="agents"></div><p class="help-text">可用表示探测通过，不代表模型配置完整。</p></section>
+    <section class="conversation-panel"><h2>会话 <span><button id="conversation-refresh" disabled aria-label="刷新会话" title="刷新会话">↻</button> <button id="create-open" disabled>＋ 新建</button></span></h2><form id="conversation-search-form" class="search-row"><label class="sr-only" for="conversation-search">搜索会话</label><input type="search" id="conversation-search" placeholder="搜索会话名称"><button type="submit" id="conversation-search-submit" disabled>搜索</button></form><label class="sr-only" for="archive-filter">会话范围</label><select id="archive-filter"><option value="active">进行中</option><option value="archived">已归档</option><option value="all">全部会话</option></select><p id="conversation-status" class="result-meta" role="status">连接后加载会话</p><div id="conversations"></div><button id="conversations-more" hidden>加载更多会话</button></section>
+  </aside>
+  <section class="center">
+    <div class="chat-heading"><div><h2 id="conversation-title">选择或创建会话</h2><small id="conversation-meta"></small></div><div><button id="rename" disabled>重命名</button><button id="archive" disabled>归档会话</button><button id="settings-toggle" aria-expanded="false" aria-controls="inspector">会话设置与诊断</button></div></div>
+    <div class="conversation-tools"><button id="conversation-detail" disabled>会话详情</button><button id="config-open" disabled>模型与审批设置</button><button id="messages-refresh" disabled>刷新消息</button><button id="messages-bottom" disabled>回到最新</button></div>
+    <button id="messages-more" hidden>加载更早消息</button><div id="messages" aria-live="polite"><p>连接设备后，可选择单 Agent 会话或多 Agent 群聊。</p></div>
+    <section id="interactions" class="interaction-panel" aria-label="工具审批与问题回答"></section>
+    <form id="composer"><label for="prompt">消息</label><textarea id="prompt" rows="3" disabled placeholder="输入消息，Enter 发送，Shift+Enter 换行；可粘贴图片"></textarea><div id="attachments" class="attachment-list" hidden></div><div class="toolbar"><span><button id="image-pick" type="button" disabled>图片</button> <button id="file-pick" type="button" disabled>文件</button><input id="image-input" type="file" accept="image/*" multiple hidden><input id="file-input" type="file" multiple hidden></span><span id="send-state"></span><span><button id="stop" type="button" hidden>停止回复</button> <button id="send" disabled>发送</button></span></div><small class="help-text">附件最大 10 MiB；上传、访问取决于目标 Gateway 的远程接口支持。</small></form>
+    <details><summary>云桌面 ASP / 场景入口 / 升级</summary><p>保留 V1 独立桌面面板；目标资源字段与授权链路待接入。当前没有发送任何升级或流化请求。</p></details>
+  </section>
+  <aside id="inspector" class="inspector" hidden>
+    <section><h2>会话设置</h2><h3>成员</h3><div id="members">未选择会话</div><h3>模型与审批模式</h3><form id="config-form"><label for="model">模型</label><select id="model" disabled><option value="">使用默认模型</option></select><label for="permission">审批模式</label><select id="permission" disabled><option value="">保持当前</option><option value="ask">每次询问</option><option value="approve-for-me">帮我审批</option><option value="full-access">完全访问</option></select><button id="config-save" disabled>保存配置</button></form><p id="config-status">根据 SDK 能力开放，不绕过下游限制。</p></section>
+    <details open><summary>技能市场 / 我的技能</summary>
+      <p class="panel-description">查询云端授权及安装状态；本机磁盘技能目录不是这条 HTTP 链路。</p>
+      <label for="skill-target-id">云技能目标桌面 ID（必填）</label><input id="skill-target-id" placeholder="填写服务确认的 DesktopId，例如 ecd-…" autocomplete="off">
+      <p class="help-text">当前设备目录只有 IM Runtime ID，尚无权威 DesktopId 映射。请明确填写云技能目标；不自动将 r-… 当作桌面 ID。</p>
+      <div class="catalog-toolbar">
+        <div><label for="skill-kind">查看范围</label><select id="skill-kind"><option value="market">授权技能市场</option><option value="installed">我的技能</option></select></div>
+        <div class="catalog-search"><label for="skill-search">搜索本次结果</label><input type="search" id="skill-search" placeholder="名称、描述或技能 ID" disabled></div>
+        <div><label for="skill-category">分类</label><select id="skill-category" disabled><option value="">全部分类</option></select></div><button id="skills-refresh" disabled>加载技能</button>
+      </div>
+      <div class="scope-fields"><label for="skill-provider">AgentProvider（可选）<input id="skill-provider" placeholder="服务确认的 Provider；留空按桌面"></label><label for="skill-platform">AgentPlatform（可选）<input id="skill-platform" placeholder="服务确认的平台；留空按桌面"></label></div>
+      <p id="skills-status" class="result-meta" role="status">连接并明确云技能目标后加载。</p><p id="skills-operation" role="status"></p><div id="skills" aria-live="polite"><p class="empty-state">尚未加载技能</p></div>
+      <p class="help-text">安装、卸载沿用相同查询范围；启停仅支持桌面级范围。任务执行后读回目录；结果未知时不重复提交。云端已装列表不代表本机探测结果，也不代表绑定到当前会话。</p>
+    </details>
+    <details><summary>积分消耗记录</summary><p>按 Runtime 查询套餐与聚合用量，不是逐笔流水。不包含购买、充值。</p>
+      <form id="credits-form">
+        <label for="credits-mode">查询范围</label><select id="credits-mode"><option value="agent">指定 Runtime 用量</option><option value="user">当前账号总用量（不按设备区分）</option></select>
+        <div id="credits-scope">
+          <label for="credits-runtime">运行环境 Runtime</label><select id="credits-runtime"><option value="">连接后选择 Runtime</option></select>
+          <label for="credits-type">计费类型 AgentType（联调配置）</label><input id="credits-type" placeholder="填写服务端确认的 AI 云电脑计费类型">
+          <p class="help-text">设备列表来自当前账号的授权目录。AI 云电脑计费类型尚待确认，不沿用旧版 OpenClaw 默认值。本地调试 Runtime 不保证有计费套餐。</p>
+        </div>
+        <button id="credits-refresh" disabled>查询积分</button>
+      </form><p id="credits-status" role="status">连接账号并选择 Runtime 后可查询。</p><div id="credits-results"></div>
+    </details>
+    <details><summary>知识库</summary><p>通过顶部知识库入口查询云端空间和文件；AI 云电脑绑定参数需服务确认。文件消息不等于知识库，消息附件保存到知识库尚未接通。</p></details>
+    <details open><summary>诊断记录</summary><button id="clear-events">清空</button><pre id="events">尚无记录</pre></details>
+  </aside>
+</main>
+<dialog id="business-dialog" aria-labelledby="business-title"><div class="dialog-heading"><div><small class="eyebrow">WORKSPACE TOOLS</small><h2 id="business-title">业务功能</h2></div><button data-close="business-dialog" aria-label="关闭业务面板">✕</button></div><div id="business-content"></div></dialog>
+<dialog id="login-dialog"><form id="login-form"><h2>连接工作空间</h2><label for="sdk-backend">测试 SDK</label><select id="sdk-backend"><option value="node">Node SDK</option><option value="go">Go SDK（本机测试桥）</option></select><p>Go 模式需启用本机测试桥；首次连接会编译 Go 测试进程。切换 SDK 请先退出连接。</p><p>凭据仅在内存中使用。不在浏览器保存 AK/SK 或登录凭据。</p><label for="login-mode">登录方式</label><select id="login-mode"><option value="desktop">本机 AgentShell 登录态</option><option value="code">AuthCode</option><option value="login">LoginToken</option></select><div id="code-fields" hidden><label for="auth-code">AuthCode</label><input id="auth-code" type="password" autocomplete="off"></div><div id="login-fields" hidden><label for="login-token">LoginToken</label><input id="login-token" type="password" autocomplete="off"><label for="session-id">登录 SessionId</label><input id="session-id" autocomplete="off"><label for="user-id">EndUserId</label><input id="user-id" autocomplete="off"></div><div id="login-region-fields" hidden><label for="login-region">登录地域（可选）</label><input id="login-region" autocomplete="off" aria-describedby="login-region-help"><p id="login-region-help">使用登录服务返回的 LoginRegionId；需要地域的登录态请填写，不使用目标桌面的地域代替。</p></div><label for="client-id">Client ID</label><input id="client-id" value="sdk-v3-demo" required><p id="login-error" role="alert"></p><button id="connect">连接</button><button type="button" data-close="login-dialog">关闭</button></form></dialog>
+<dialog id="create-dialog"><form id="create-form"><h2>创建会话</h2><label for="new-name">名称</label><input id="new-name" required maxlength="120"><label for="new-mode">类型</label><select id="new-mode"><option value="single">单 Agent 会话（联调）</option><option value="group">多 Agent 群聊</option></select><label id="new-agent-label" for="new-agent">执行 Agent</label><select id="new-agent" required></select><div id="group-members" hidden><h3>参与成员</h3><p>协调者自动加入；其他可用 Agent 可作为成员。</p><div id="member-options"></div></div><p id="create-state" role="status" aria-live="polite"></p><p id="create-error" role="alert"></p><button id="create-submit">创建</button><button type="button" data-close="create-dialog">关闭</button></form></dialog>
+<dialog id="member-dialog" aria-labelledby="member-title"><form id="member-form"><h2 id="member-title">管理成员</h2><label for="member-agent">Agent</label><select id="member-agent"></select><label for="member-name">显示名称</label><input id="member-name" maxlength="120"><p id="member-description"></p><p id="member-error" role="alert"></p><button id="member-save">保存</button><button type="button" data-close="member-dialog">取消</button></form></dialog>
+<dialog id="detail-dialog"><h2>详情</h2><pre id="detail"></pre><button data-close="detail-dialog">关闭</button></dialog>
+<dialog id="config-dialog" aria-label="模型与审批设置"><div id="config-content"></div><button id="config-refresh" type="button">刷新模型与配置</button><button data-close="config-dialog">关闭</button></dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-title"><form id="edit-form"><h2 id="edit-title">修改会话名称</h2><label id="edit-label" for="edit-name">会话名称</label><input id="edit-name" maxlength="120" autocomplete="off"><p id="edit-description"></p><p id="edit-error" role="alert"></p><button id="edit-save" type="submit">保存</button><button type="button" data-close="edit-dialog">取消</button></form></dialog>
+<script type="module" src="./bootstrap.mjs"></script>
+</body></html>

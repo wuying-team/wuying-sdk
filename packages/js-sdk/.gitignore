@@ -1,0 +1,42 @@
+# IDE 和编辑器
+.idea
+.vscode
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# Node.js 相关
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+pnpm-lock.yaml
+
+# 编译和构建
+dist/
+dist-browser/
+*.tsbuildinfo
+# bundle-require creates these files while tsup loads its config. Keep the
+# generated config out of build identity without hiding untracked SDK source.
+/tsup.config.bundled_*.mjs
+/tsup.node.config.bundled_*.mjs
+
+# 环境配置
+.env
+.env.local
+.env.*.local
+
+# 临时文件和备份
+*.bak
+*.tmp
+*.temp
+*.log
+
+# 项目特定
+.wuying-im-data/
+examples/browser-demo/.vite/

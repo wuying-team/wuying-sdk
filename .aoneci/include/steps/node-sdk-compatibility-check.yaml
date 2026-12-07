@@ -1,0 +1,26 @@
+# 两个精确版本共用完整检查；入口在安装后传入对应的预期版本。
+name: "锁定安装与完整 Node 兼容检查"
+shell: bash
+run: |
+  set -euo pipefail
+  case "$NODE_COMPATIBILITY_VERSION" in
+    22.12.0|24.23.0) ;;
+    *) printf '不支持的兼容检查版本：%s\n' "$NODE_COMPATIBILITY_VERSION" >&2; exit 1 ;;
+  esac
+  cd "$AONE_CI_SOURCE"
+  log_dir="$AONE_CI_SOURCE/.ci-results/node-sdk-compatibility-$NODE_COMPATIBILITY_VERSION"
+  mkdir -p "$log_dir"
+  git rev-parse HEAD > "$log_dir/revision.txt"
+  cd packages/js-sdk
+  {
+    test "$(node --version)" = "v$NODE_COMPATIBILITY_VERSION"
+    node --version
+    npm --version
+    npm ci --include=dev
+    npm run typecheck
+    npm test
+    npm run build
+    npm run typecheck:examples
+    npm run test:workflow
+    npm run test:smoke
+  } 2>&1 | tee "$log_dir/check.log"

@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>无影 SDK - ASP 流化 Demo</title>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f7fa;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 顶部鉴权区域 */
+    .auth-header {
+      background: white;
+      padding: 16px 24px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .auth-header h1 { font-size: 20px; color: #333; white-space: nowrap; }
+    .auth-form {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 200px;
+    }
+    .form-group label { font-size: 12px; color: #666; font-weight: 500; }
+    .form-group input {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: monospace;
+      transition: border-color 0.2s;
+    }
+    .form-group input:focus {
+      outline: none;
+      border-color: #0070f3;
+      box-shadow: 0 0 0 3px rgba(0,112,243,0.1);
+    }
+
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    button:disabled { background: #ccc; cursor: not-allowed; opacity: 0.6; }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(102,126,234,0.4);
+    }
+    .btn-success { background: #28a745; color: white; }
+    .btn-success:hover:not(:disabled) { background: #218838; }
+    .btn-danger { background: #dc3545; color: white; }
+    .btn-danger:hover:not(:disabled) { background: #c82333; }
+    .btn-secondary { background: #6c757d; color: white; }
+    .btn-secondary:hover:not(:disabled) { background: #5a6268; }
+
+    /* 主体区域 */
+    .main-layout {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 流化配置区域 */
+    .stream-config {
+      padding: 16px 24px;
+      background: white;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .config-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .config-group label { font-size: 12px; color: #666; font-weight: 500; }
+    .config-group input,
+    .config-group select {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+    .config-group input:focus,
+    .config-group select:focus {
+      outline: none;
+      border-color: #0070f3;
+      box-shadow: 0 0 0 3px rgba(0,112,243,0.1);
+    }
+    .stream-controls {
+      display: flex;
+      gap: 8px;
+    }
+    .stream-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #666;
+      margin-left: auto;
+    }
+
+    /* 流化展示区域 */
+    .stream-container {
+      flex: 1;
+      background: #000;
+      position: relative;
+    }
+    .stream-placeholder {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #888;
+      font-size: 15px;
+      gap: 12px;
+    }
+    .stream-placeholder .icon {
+      font-size: 64px;
+      opacity: 0.3;
+    }
+    .stream-placeholder .hint {
+      font-size: 13px;
+      color: #666;
+    }
+    #stream-container {
+      width: 100%;
+      height: 100%;
+    }
+    #stream-container iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    /* 状态指示器 */
+    .status-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .status-indicator.online { background: #28a745; }
+    .status-indicator.offline { background: #dc3545; }
+    .status-indicator.connecting { background: #ffc107; }
+
+    .hidden { display: none !important; }
+
+    /* 日志区域 */
+    .logs-panel {
+      height: 150px;
+      background: #1e1e1e;
+      color: #d4d4d4;
+      border-top: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .logs-header {
+      padding: 8px 16px;
+      background: #2d2d2d;
+      border-bottom: 1px solid #404040;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .logs-header h3 { font-size: 13px; color: #d4d4d4; font-weight: 500; }
+    .logs-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 16px;
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .log-entry { margin: 2px 0; }
+    .log-info { color: #4fc3f7; }
+    .log-error { color: #ef5350; }
+    .log-success { color: #66bb6a; }
+    .log-warning { color: #ffb74d; }
+    .log-step { color: #ba68c8; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <!-- 顶部鉴权区域 -->
+  <div class="auth-header">
+    <h1>Wuying SDK · ASP 流化</h1>
+    <div class="auth-form">
+      <div class="form-group">
+        <label>AccessKey ID</label>
+        <input type="text" id="accessKeyId" placeholder="your-access-key-id">
+      </div>
+      <div class="form-group">
+        <label>AccessKey Secret</label>
+        <input type="password" id="accessKeySecret" placeholder="your-access-key-secret">
+      </div>
+      <div class="form-group">
+        <label>End User ID</label>
+        <input type="text" id="endUserId" placeholder="user ID">
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;">
+        <button id="initBtn" class="btn-primary" onclick="initWorkflow()">初始化</button>
+      </div>
+    </div>
+  </div>
+  <div style="background:#fff8e1; border-bottom:1px solid #ffe082; padding:6px 24px; font-size:12px; color:#e65100;">
+    <strong>⚠ 安全提示：</strong>AK/SK 获取 AuthCode 属于服务端行为，此处仅用于测试。生产环境请在服务端完成认证。
+  </div>
+
+  <!-- 主体区域 -->
+  <div class="main-layout">
+    <!-- 流化配置栏 -->
+    <div class="stream-config">
+      <div class="config-group">
+        <label>Resource ID</label>
+        <input type="text" id="resourceId" placeholder="输入云资源 ID（如 ecd-xxx）">
+      </div>
+      <div class="config-group">
+        <label>Region ID</label>
+        <input type="text" id="regionId" value="cn-shanghai" placeholder="输入区域 ID（如 cn-shanghai）">
+      </div>
+      <div class="config-group">
+        <label>Stream Type</label>
+        <select id="streamTypeSelect">
+          <option value="desktop">Desktop (云桌面)</option>
+        </select>
+      </div>
+      <div class="config-group">
+        <label>Open Type</label>
+        <select id="openType">
+          <option value="inline">Inline (内嵌)</option>
+          <option value="newTab">NewTab (新标签页)</option>
+        </select>
+      </div>
+      <div class="config-group" id="containerElementGroup">
+        <label>Container Element ID</label>
+        <input type="text" id="containerElementId" value="stream-container">
+      </div>
+      <div class="stream-controls">
+        <button id="startStreamBtn" class="btn-success" onclick="startStream()" disabled>启动流化</button>
+        <button id="stopStreamBtn" class="btn-danger" onclick="stopStream()" disabled>停止流化</button>
+      </div>
+      <div class="stream-status" id="streamStatus">
+        <span class="status-indicator offline"></span>未连接
+      </div>
+    </div>
+
+    <!-- 流化展示区域 -->
+    <div class="stream-container">
+      <div class="stream-placeholder" id="streamPlaceholder">
+        <div class="icon">🖥</div>
+        <div>请先完成初始化，然后点击"启动流化"</div>
+        <div class="hint">支持远程桌面/云应用流化</div>
+      </div>
+      <div id="stream-container"></div>
+    </div>
+  </div>
+
+  <!-- 日志区域 -->
+  <div class="logs-panel">
+    <div class="logs-header">
+      <h3>日志</h3>
+      <button class="btn-secondary" style="padding:4px 12px;font-size:12px;" onclick="clearLogs()">清空</button>
+    </div>
+    <div class="logs-content" id="logs"></div>
+  </div>
+
+  <script type="module">
+    // ============================================================
+    // ESM 模块导入
+    // ============================================================
+    import { Client, CloudClient, getAuthCode, AspManager, AspStreamType } from '../dist-browser/index.mjs';
+
+    // ============================================================
+    // 全局变量
+    // ============================================================
+    const API_ENDPOINT = 'https://appstream-center.cn-shanghai.aliyuncs.com';
+
+    let client = null;
+    let aspManager = null;
+    let context = {};
+
+    let akConfig = {
+      accessKeyID: localStorage.getItem('ALIBABA_CLOUD_ACCESS_KEY_ID') || '',
+      accessKeySecret: localStorage.getItem('ALIBABA_CLOUD_ACCESS_KEY_SECRET') || '',
+      endUserId: localStorage.getItem('END_USER_ID') || 'fengyu',
+      clientId: 'browser-asp-streaming-demo',
+    };
+
+    // ============================================================
+    // 工具函数
+    // ============================================================
+
+    function updateStreamStatus(message, status) {
+      const el = document.getElementById('streamStatus');
+      if (el) el.innerHTML = '<span class="status-indicator ' + status + '"></span>' + message;
+    }
+
+    function addLog(message, type) {
+      const logsEl = document.getElementById('logs');
+      if (!logsEl) return;
+      const entry = document.createElement('div');
+      entry.className = 'log-entry log-' + type;
+      entry.textContent = '[' + new Date().toLocaleTimeString() + '] ' + message;
+      logsEl.appendChild(entry);
+      logsEl.scrollTop = logsEl.scrollHeight;
+    }
+
+    function clearLogs() {
+      const logsEl = document.getElementById('logs');
+      if (logsEl) logsEl.innerHTML = '';
+    }
+
+    function setButtonEnabled(buttonId, enabled) {
+      const btn = document.getElementById(buttonId);
+      if (btn) btn.disabled = !enabled;
+    }
+
+    // ============================================================
+    // Step 1: 获取认证码
+    // ============================================================
+    async function step1_GetAuthCode() {
+      updateStreamStatus('认证中', 'connecting');
+      addLog('Step 1: 调用 GetAuthCode API...', 'step');
+
+      const akskClient = new CloudClient({
+        endpoint: API_ENDPOINT,
+        accessKeyID: akConfig.accessKeyID,
+        accessKeySecret: akConfig.accessKeySecret,
+        timeout: 30000,
+        logger: {
+          info: function(msg) { addLog('  ' + msg, 'info'); },
+          warn: function(msg) { addLog('  ' + msg, 'warning'); },
+          error: function(msg) { addLog('  ' + msg, 'error'); },
+          debug: function() {},
+        },
+      });
+
+      const authCodeResp = await getAuthCode(akskClient, context, {
+        endUserId: akConfig.endUserId,
+        tokenType: 'LoginToken',
+        autoCreateUser: true,
+      });
+
+      addLog('✓ AuthCode 获取成功: ' + authCodeResp.authCode.substring(0, 20) + '...', 'success');
+      return authCodeResp.authCode;
+    }
+
+    // ============================================================
+    // Step 2: 创建 SDK Client
+    // ============================================================
+    async function step2_CreateClient(authCode) {
+      addLog('Step 2: 创建 SDK Client...', 'step');
+
+      client = new Client(
+        { authCode: authCode },
+        { clientId: akConfig.clientId }
+      );
+
+      addLog('✓ SDK Client 创建成功', 'success');
+      addLog('  等待认证完成...', 'info');
+
+      const credential = client.getAuthCodeCredential();
+      await credential.waitForReady(context);
+
+      addLog('✓ 认证完成', 'success');
+      updateStreamStatus('已认证', 'online');
+      return client;
+    }
+
+    // ============================================================
+    // Step 3: 构建 AspManager
+    // ============================================================
+    async function step3_BuildAspManager(clientInstance) {
+      addLog('Step 3: 构建 AspManager...', 'step');
+
+      // 构建 AspManager
+      aspManager = await clientInstance.buildAspManager(context);
+      addLog('✓ AspManager 构建成功', 'success');
+    }
+
+    // ============================================================
+    // Step 4: 启用流化控制
+    // ============================================================
+    function step4_EnableStreamControls() {
+      addLog('Step 4: 启用流化控制...', 'step');
+
+      setButtonEnabled('startStreamBtn', true);
+      updateStreamStatus('就绪', 'online');
+
+      // Open Type 切换时控制 Container Element ID 的显示
+      const openTypeSelect = document.getElementById('openType');
+      const containerGroup = document.getElementById('containerElementGroup');
+      if (openTypeSelect && containerGroup) {
+        openTypeSelect.addEventListener('change', function() {
+          containerGroup.style.display = this.value === 'inline' ? '' : 'none';
+        });
+      }
+
+      addLog('✓ 流化控制已启用', 'success');
+    }
+
+    // ============================================================
+    // 启动 ASP 流化
+    // ============================================================
+    async function startStream() {
+      if (!client || !aspManager) {
+        addLog('Client 或 AspManager 未初始化', 'error');
+        return;
+      }
+
+      try {
+        addLog('========================================', 'step');
+        addLog('启动 ASP 流化', 'step');
+        addLog('========================================', 'step');
+
+        setButtonEnabled('startStreamBtn', false);
+        updateStreamStatus('连接中', 'connecting');
+
+        // 获取配置参数
+        const resourceIdInput = document.getElementById('resourceId');
+        const regionIdInput = document.getElementById('regionId');
+        const streamTypeSelect = document.getElementById('streamTypeSelect');
+        const openTypeSelect = document.getElementById('openType');
+        const containerElementIdInput = document.getElementById('containerElementId');
+
+        const resourceId = resourceIdInput ? resourceIdInput.value.trim() : '';
+        const regionId = regionIdInput ? regionIdInput.value.trim() : '';
+        const streamType = (streamTypeSelect && streamTypeSelect.value === 'application')
+          ? AspStreamType.Application
+          : AspStreamType.Desktop;
+        const openType = (openTypeSelect && openTypeSelect.value === 'inline') ? 'inline' : 'newTab';
+        const containerElementId = containerElementIdInput ? containerElementIdInput.value.trim() : '';
+
+        if (!resourceId) throw new Error('请输入 Resource ID');
+        if (!regionId) throw new Error('请输入 Region ID');
+        if (openType === 'inline' && !containerElementId) throw new Error('Inline 模式需要 Container Element ID');
+
+        addLog('Resource ID: ' + resourceId + ', Stream Type: ' + streamType + ', Open Type: ' + openType, 'info');
+
+        // 隐藏占位符
+        if (openType === 'inline') {
+          const placeholder = document.getElementById('streamPlaceholder');
+          if (placeholder) placeholder.classList.add('hidden');
+        }
+
+        // 启动流化
+        await aspManager.startAspStream(context, {
+          resourceId: resourceId,
+          streamType: streamType,
+          regionId: regionId,
+          openType: openType,
+          containerElementId: openType === 'inline' ? containerElementId : undefined,
+        });
+
+        addLog('✓ 流化启动成功', 'success');
+        updateStreamStatus('流化中', 'online');
+        setButtonEnabled('stopStreamBtn', true);
+
+      } catch (error) {
+        addLog('✗ 流化启动失败: ' + error.message, 'error');
+        updateStreamStatus('连接失败', 'offline');
+        setButtonEnabled('startStreamBtn', true);
+      }
+    }
+
+    // ============================================================
+    // 停止 ASP 流化
+    // ============================================================
+    async function stopStream() {
+      if (!aspManager) {
+        addLog('AspManager 未初始化', 'error');
+        return;
+      }
+
+      try {
+        addLog('停止 ASP 流化...', 'step');
+
+        await aspManager.stopAspStream();
+
+        addLog('✓ 流化已停止', 'success');
+        updateStreamStatus('未连接', 'offline');
+        setButtonEnabled('stopStreamBtn', false);
+        setButtonEnabled('startStreamBtn', true);
+
+        // 显示占位符
+        const placeholder = document.getElementById('streamPlaceholder');
+        if (placeholder) placeholder.classList.remove('hidden');
+
+      } catch (error) {
+        addLog('✗ 停止流化失败: ' + error.message, 'error');
+      }
+    }
+
+    // ============================================================
+    // 主初始化流程
+    // ============================================================
+    async function initWorkflow() {
+      try {
+        addLog('========================================', 'step');
+        addLog('开始初始化', 'step');
+        addLog('========================================', 'step');
+
+        updateStreamStatus('初始化中', 'connecting');
+        setButtonEnabled('initBtn', false);
+
+        const akInput = document.getElementById('accessKeyId');
+        const skInput = document.getElementById('accessKeySecret');
+        const userIdInput = document.getElementById('endUserId');
+
+        akConfig.accessKeyID = akInput ? akInput.value.trim() : '';
+        akConfig.accessKeySecret = skInput ? skInput.value.trim() : '';
+        if (userIdInput && userIdInput.value) akConfig.endUserId = userIdInput.value.trim();
+
+        if (!akConfig.accessKeyID || !akConfig.accessKeySecret) {
+          throw new Error('请先填写 AccessKey ID 和 AccessKey Secret');
+        }
+
+        localStorage.setItem('ALIBABA_CLOUD_ACCESS_KEY_ID', akConfig.accessKeyID);
+        localStorage.setItem('ALIBABA_CLOUD_ACCESS_KEY_SECRET', akConfig.accessKeySecret);
+        localStorage.setItem('END_USER_ID', akConfig.endUserId);
+
+        const authCode = await step1_GetAuthCode();
+        await step2_CreateClient(authCode);
+        await step3_BuildAspManager(client);
+        step4_EnableStreamControls();
+
+        addLog('========================================', 'success');
+        addLog('初始化完成！可以启动 ASP 流化。', 'success');
+        addLog('========================================', 'success');
+
+      } catch (error) {
+        addLog('初始化失败: ' + (error instanceof Error ? error.message : String(error)), 'error');
+        updateStreamStatus('初始化失败', 'offline');
+        setButtonEnabled('initBtn', true);
+      }
+    }
+
+    // ============================================================
+    // 页面加载
+    // ============================================================
+    document.addEventListener('DOMContentLoaded', function() {
+      addLog('Wuying SDK ASP 流化 Demo 已加载', 'info');
+
+      // 恢复保存的凭证
+      const akInput = document.getElementById('accessKeyId');
+      const skInput = document.getElementById('accessKeySecret');
+      const userIdInput = document.getElementById('endUserId');
+
+      if (akInput && akConfig.accessKeyID) akInput.value = akConfig.accessKeyID;
+      if (skInput && akConfig.accessKeySecret) skInput.value = akConfig.accessKeySecret;
+      if (userIdInput) userIdInput.value = akConfig.endUserId;
+
+      // file:// 协议检测提示
+      if (window.location.protocol === 'file:') {
+        const w = document.createElement('div');
+        w.style.cssText = 'background:#dc2626;color:white;padding:10px 16px;text-align:center;font-size:14px;position:fixed;top:0;left:0;right:0;z-index:9999;';
+        w.innerHTML = '⚠️ 请通过本地服务器运行: <code>cd wuying-sdk-nodejs && python3 serve-demo.py</code>，然后访问 <a href="http://localhost:3000/examples/" style="color:#fef08a">http://localhost:3000</a>';
+        document.body.insertBefore(w, document.body.firstChild);
+      }
+
+      // 暴露全局函数供 onclick 调用
+      window.initWorkflow = initWorkflow;
+      window.startStream = startStream;
+      window.stopStream = stopStream;
+      window.clearLogs = clearLogs;
+    });
+  </script>
+</body>
+</html>

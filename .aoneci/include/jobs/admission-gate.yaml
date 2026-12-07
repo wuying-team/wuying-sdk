@@ -1,0 +1,28 @@
+# 统一准入结果。needs 由入口声明；显式拒绝兼容任务被跳过或未成功。
+name: "多语言 CI 聚合准入"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 5m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "确认准入提交"
+    shell: bash
+    envs:
+      EXPECTED_COMMIT: "${{git.commitId}}"
+      NODE_COMPATIBILITY_STATUS: "${{jobs.node-sdk-compatibility.status}}"
+      GO_COMPATIBILITY_STATUS: "${{jobs.go-sdk-compatibility.status}}"
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      actual="$(git rev-parse HEAD)"
+      # 仅输出来源提交与状态，不开启可能泄露其他环境变量的全局命令跟踪。
+      printf '准入诊断：actual=%s expected=%s\n' "$actual" "$EXPECTED_COMMIT"
+      printf '准入诊断：Node env=%q Go env=%q\n' "$NODE_COMPATIBILITY_STATUS" "$GO_COMPATIBILITY_STATUS"
+      printf '准入诊断：Node run=%s Go run=%s\n' '${{jobs.node-sdk-compatibility.status}}' '${{jobs.go-sdk-compatibility.status}}'
+      trap 'printf "准入断言失败：行号=%s\n" "$LINENO" >&2' ERR
+      test "$actual" = "$EXPECTED_COMMIT"
+      test "$NODE_COMPATIBILITY_STATUS" = SUCCESS
+      test "$GO_COMPATIBILITY_STATUS" = SUCCESS
+      printf '准入提交：%s\n' "$actual"
+      printf '%s\n' "所有必需 SDK、契约、文档与 Changelog 变更片段任务均已通过。"

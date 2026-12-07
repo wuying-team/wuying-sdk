@@ -1,0 +1,214 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      whitespace_base_sha:
+        description: 手动全量检查使用的完整祖先提交 SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      # 晋级申请、main Push 和手动运行均全量检查，其他场景按目录选择。
+      common: ${{ steps.filter.outputs.common == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'promote/')) }}
+      node: ${{ steps.filter.outputs.node }}
+      go: ${{ steps.filter.outputs.go }}
+      java: ${{ steps.filter.outputs.java }}
+      cli: ${{ steps.filter.outputs.cli }}
+      android: ${{ steps.filter.outputs.android }}
+      ios: ${{ steps.filter.outputs.ios }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      docs: ${{ steps.filter.outputs.docs }}
+      docs_site: ${{ steps.filter.outputs.docs_site }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: filter
+        with:
+          filters: |
+            common:
+              - '.github/**'
+              - '.aoneci/**'
+              - '.tool-versions'
+              - 'Makefile'
+              - 'package.json'
+              - 'AGENTS.md'
+              - 'scripts/ci/**'
+              - 'scripts/release/**'
+              - 'releases/**'
+              - '.changes/**'
+            node:
+              - 'packages/js-sdk/**'
+            go:
+              - 'packages/go-sdk/**'
+            java:
+              - 'packages/java-sdk/**'
+            cli:
+              - 'packages/cli/**'
+              - 'packages/js-sdk/**'
+            android:
+              - 'packages/android-sdk/**'
+              - 'packages/go-sdk/**'
+            ios:
+              - 'packages/ios-sdk/**'
+              - 'packages/go-sdk/**'
+            contracts:
+              - 'packages/js-sdk/**'
+              - 'packages/go-sdk/**'
+              - 'demos/agentshell-web-demo/**'
+            docs:
+              - '**/*.md'
+              - 'llms.txt'
+              - 'llms-full.txt'
+              - 'scripts/build-llms-txt.mjs'
+              - 'scripts/check-docs.mjs'
+              - 'scripts/docs.test.mjs'
+            docs_site:
+              - 'docs-site/**'
+
+  promotion-policy:
+    name: Promotion policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow non-PR validation
+        if: github.event_name != 'pull_request'
+        run: echo "Push and manual runs are validated by repository rules and the required aggregate."
+      - name: Verify promotion-only PR metadata
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+        run: |
+          set -euo pipefail
+          test "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY"
+          [[ "$HEAD_BRANCH" == promote/* ]]
+          test "$AUTHOR_TYPE" = "Bot"
+      - name: Checkout promotion commit
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Verify one audited snapshot commit
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-list --count "$BASE_SHA"..HEAD)" = "1"
+          git log -1 --format=%B > "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Internal-Commit: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Aone-Pipeline: https://code\.alibaba-inc\.com/.+/ci/pipelines/[0-9]+/runs/[0-9]+$' "$RUNNER_TEMP/promotion-message.txt"
+
+  node:
+    name: Node SDK
+    needs: changes
+    if: needs.changes.outputs.node == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-node.yml
+
+  go:
+    name: Go SDK
+    needs: changes
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-go.yml
+
+  java:
+    name: Java SDK
+    needs: changes
+    if: needs.changes.outputs.java == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-java.yml
+
+  cli:
+    name: CLI
+    needs: changes
+    if: needs.changes.outputs.cli == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-cli.yml
+
+  android:
+    name: Android host
+    needs: changes
+    if: needs.changes.outputs.android == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-android.yml
+
+  ios:
+    name: iOS host
+    needs: changes
+    if: needs.changes.outputs.ios == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-ios.yml
+
+  contracts:
+    name: Cross-language contracts
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-contracts.yml
+
+  docs:
+    name: Docs and generated files
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-docs.yml
+    with:
+      whitespace_base_sha: ${{ inputs.whitespace_base_sha || '' }}
+
+  docs-site:
+    name: Docs site
+    needs: changes
+    if: needs.changes.outputs.docs_site == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-docs-site.yml
+
+  required:
+    name: CI / Required
+    if: always()
+    needs: [changes, promotion-policy, node, go, java, cli, android, ios, contracts, docs, docs-site]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every selected workflow
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          PROMOTION_POLICY: ${{ needs.promotion-policy.result }}
+          NODE: ${{ needs.node.result }}
+          GO: ${{ needs.go.result }}
+          JAVA: ${{ needs.java.result }}
+          CLI: ${{ needs.cli.result }}
+          ANDROID: ${{ needs.android.result }}
+          IOS: ${{ needs.ios.result }}
+          CONTRACTS: ${{ needs.contracts.result }}
+          DOCS: ${{ needs.docs.result }}
+          DOCS_SITE: ${{ needs.docs-site.result }}
+          NODE_SELECTED: ${{ needs.changes.outputs.node == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          GO_SELECTED: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          JAVA_SELECTED: ${{ needs.changes.outputs.java == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          CLI_SELECTED: ${{ needs.changes.outputs.cli == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          ANDROID_SELECTED: ${{ needs.changes.outputs.android == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          IOS_SELECTED: ${{ needs.changes.outputs.ios == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          CONTRACTS_SELECTED: ${{ needs.changes.outputs.contracts == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          DOCS_SELECTED: ${{ needs.changes.outputs.docs == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          DOCS_SITE_SELECTED: ${{ needs.changes.outputs.docs_site == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          test "$CHANGES" = success
+          test "$PROMOTION_POLICY" = success
+          # 所有被选中作业必须成功；只有明确未选中时允许跳过。
+          for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS DOCS DOCS_SITE; do
+            selected="${name}_SELECTED"
+            case "${!selected}:${!name}" in
+              true:success|false:success|false:skipped) ;;
+              *) echo "Required workflow $name: selected=${!selected}, result=${!name}"; exit 1 ;;
+            esac
+          done

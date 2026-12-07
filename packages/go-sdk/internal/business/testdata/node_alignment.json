@@ -1,0 +1,2154 @@
+{
+  "cases": [
+    {
+      "name": "attachment-ready",
+      "kind": "attachment",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "state": "ready",
+        "attachmentId": "a",
+        "fileName": "中文",
+        "mimeType": "text/plain",
+        "sizeBytes": 11,
+        "kind": "file"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "operationId": "11111111-1111-4111-8111-111111111111",
+          "schemaVersion": 1,
+          "state": "ready",
+          "kind": "file",
+          "attachmentId": "a",
+          "name": "中文",
+          "mime": "text/plain",
+          "size": "11"
+        }
+      }
+    },
+    {
+      "name": "attachment-not-found",
+      "kind": "attachment",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "state": "not_found"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "operationId": "11111111-1111-4111-8111-111111111111",
+          "schemaVersion": 1,
+          "state": "not_found"
+        }
+      }
+    },
+    {
+      "name": "attachment-oversize",
+      "kind": "attachment",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "state": "ready",
+        "attachmentId": "a",
+        "fileName": "a",
+        "mimeType": "x",
+        "sizeBytes": 10485761
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "attachment-bad-kind",
+      "kind": "attachment",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "state": "ready",
+        "attachmentId": "a",
+        "fileName": "a",
+        "mimeType": "x",
+        "sizeBytes": 1,
+        "kind": "command"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "attachment-wrong-identity",
+      "kind": "attachment",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "operationId": "11111111-1111-4111-8111-111111111111"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "other",
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "state": "not_found"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "target-ready",
+      "kind": "target",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageConversationId": "storage",
+        "groupPlatform": "DingTalk"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "ready",
+          "productType": "AIStorage",
+          "driveType": "imGroup",
+          "imGroupId": "ordinary",
+          "storageConversationId": "storage",
+          "groupPlatform": "DingTalk"
+        }
+      }
+    },
+    {
+      "name": "target-pre",
+      "kind": "target",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageConversationId": "storage",
+        "groupPlatform": "DingTalk",
+        "storageEnvironment": "pre"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "ready",
+          "productType": "AIStorage",
+          "driveType": "imGroup",
+          "imGroupId": "ordinary",
+          "storageEnvironment": "pre",
+          "storageConversationId": "storage",
+          "groupPlatform": "DingTalk"
+        }
+      }
+    },
+    {
+      "name": "target-bad-env",
+      "kind": "target",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageConversationId": "storage",
+        "groupPlatform": "DingTalk",
+        "storageEnvironment": [
+          "online"
+        ]
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "target-wrong-root",
+      "kind": "target",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "other",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageConversationId": "storage",
+        "groupPlatform": "DingTalk"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "target-wrong-schema",
+      "kind": "target",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": "1",
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageConversationId": "storage",
+        "groupPlatform": "DingTalk"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "files-sanitized",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "artifact",
+                "name": "x",
+                "state": "ready",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "f",
+                "path": "secret",
+                "url": "https://never-return.invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "messages": [
+            {
+              "messageId": "m",
+              "files": [
+                {
+                  "refId": "ref",
+                  "sourceKind": "artifact",
+                  "name": "x",
+                  "state": "ready",
+                  "groupId": "g",
+                  "driveId": "d",
+                  "fileId": "f"
+                }
+              ],
+              "resourceRevision": "1",
+              "coverage": "complete"
+            }
+          ],
+          "schemaVersion": 1
+        }
+      }
+    },
+    {
+      "name": "files-missing-coordinate",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "artifact",
+                "name": "x",
+                "state": "ready",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "",
+                "path": "secret",
+                "url": "https://never-return.invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "error": "INVALID_ARGUMENT"
+      }
+    },
+    {
+      "name": "files-negative-size",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "artifact",
+                "name": "x",
+                "state": "ready",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "f",
+                "path": "secret",
+                "url": "https://never-return.invalid",
+                "size": "-1"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "files-pending",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "artifact",
+                "name": "x",
+                "state": "pending",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "f",
+                "path": "secret",
+                "url": "https://never-return.invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "messages": [
+            {
+              "messageId": "m",
+              "files": [
+                {
+                  "refId": "ref",
+                  "sourceKind": "artifact",
+                  "name": "x",
+                  "state": "pending",
+                  "reason": "SOURCE_UNAVAILABLE"
+                }
+              ],
+              "resourceRevision": "1",
+              "coverage": "complete"
+            }
+          ],
+          "schemaVersion": 1
+        }
+      }
+    },
+    {
+      "name": "files-unknown",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "artifact",
+                "name": "x",
+                "state": "unknown",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "f",
+                "path": "secret",
+                "url": "https://never-return.invalid",
+                "reason": "SOURCE_UNAVAILABLE"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "messages": [
+            {
+              "messageId": "m",
+              "files": [
+                {
+                  "refId": "ref",
+                  "sourceKind": "artifact",
+                  "name": "x",
+                  "state": "unknown",
+                  "reason": "SOURCE_UNAVAILABLE"
+                }
+              ],
+              "resourceRevision": "1",
+              "coverage": "complete"
+            }
+          ],
+          "schemaVersion": 1
+        }
+      }
+    },
+    {
+      "name": "files-bad-source",
+      "kind": "files",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m"
+          }
+        ]
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "messages": [
+          {
+            "messageId": "m",
+            "coverage": "complete",
+            "resourceRevision": "1",
+            "files": [
+              {
+                "refId": "ref",
+                "sourceKind": "shell",
+                "name": "x",
+                "state": "ready",
+                "groupId": "g",
+                "driveId": "d",
+                "fileId": "f",
+                "path": "secret",
+                "url": "https://never-return.invalid"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "summary-owner-True",
+      "kind": "summary",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "owner": "runtime",
+      "input": {
+        "id": "root",
+        "name": "name",
+        "conversationRole": "group",
+        "status": "running",
+        "pinned": 1,
+        "updatedAt": "9007199254740993",
+        "lastActivityAt": 100,
+        "environmentId": "env",
+        "agentProductId": "prod"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "name": "name",
+          "mode": "group",
+          "revision": "9007199254740993",
+          "lastActivityAt": "100000",
+          "pinned": true,
+          "archived": false,
+          "executionState": "running",
+          "availability": "unknown",
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "productId": "prod",
+            "environmentId": "env",
+            "pinOrder": "0",
+            "pinnedAt": "0"
+          },
+          "capabilities": {
+            "send": {
+              "supported": false,
+              "reasonCode": "SUMMARY_REQUIRES_ACTIVATION"
+            },
+            "configure": {
+              "supported": false,
+              "reasonCode": "SUMMARY_REQUIRES_ACTIVATION"
+            },
+            "members": {
+              "supported": false,
+              "reasonCode": "SUMMARY_REQUIRES_ACTIVATION"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "summary-owner-False",
+      "kind": "summary",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "owner": "",
+      "input": {
+        "id": "root",
+        "name": "name",
+        "conversationRole": "group",
+        "status": "running",
+        "pinned": 1,
+        "updatedAt": "9007199254740993",
+        "lastActivityAt": 100,
+        "environmentId": "env",
+        "agentProductId": "prod"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "name": "name",
+          "mode": "group",
+          "revision": "9007199254740993",
+          "lastActivityAt": "100000",
+          "pinned": true,
+          "archived": false,
+          "executionState": "running",
+          "availability": "unavailable",
+          "presentation": {
+            "kind": "standard",
+            "visibleInSidebar": true,
+            "productId": "prod",
+            "environmentId": "env",
+            "pinOrder": "0",
+            "pinnedAt": "0"
+          },
+          "capabilities": {
+            "send": {
+              "supported": false,
+              "reasonCode": "SUMMARY_SOURCE_RUNTIME_UNAVAILABLE"
+            },
+            "configure": {
+              "supported": false,
+              "reasonCode": "SUMMARY_SOURCE_RUNTIME_UNAVAILABLE"
+            },
+            "members": {
+              "supported": false,
+              "reasonCode": "SUMMARY_SOURCE_RUNTIME_UNAVAILABLE"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "readiness-agents",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "i",
+        "viewVersion": "1",
+        "statusVersion": "1"
+      },
+      "domain": "agents",
+      "facts": {
+        "control": true,
+        "catalog": true,
+        "models": false,
+        "groups": []
+      },
+      "expected": {
+        "value": {
+          "phase": "ready",
+          "coverage": "complete",
+          "generation": "i",
+          "viewVersion": "1",
+          "statusVersion": "1",
+          "controlReady": true,
+          "readinessDomain": "agents"
+        }
+      }
+    },
+    {
+      "name": "readiness-models-wait",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "i",
+        "viewVersion": "1",
+        "statusVersion": "1"
+      },
+      "domain": "models",
+      "facts": {
+        "control": true,
+        "catalog": true,
+        "models": false,
+        "groups": []
+      },
+      "expected": {
+        "value": {
+          "phase": "initializing",
+          "coverage": "partial",
+          "generation": "i",
+          "viewVersion": "1",
+          "statusVersion": "1",
+          "controlReady": true,
+          "readinessDomain": "models"
+        }
+      }
+    },
+    {
+      "name": "readiness-control-wait",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "i",
+        "viewVersion": "1",
+        "statusVersion": "1"
+      },
+      "domain": "agents",
+      "facts": {
+        "control": false,
+        "catalog": true,
+        "models": true,
+        "groups": []
+      },
+      "expected": {
+        "value": {
+          "phase": "initializing",
+          "coverage": "partial",
+          "generation": "i",
+          "viewVersion": "1",
+          "statusVersion": "1",
+          "controlReady": false,
+          "readinessDomain": "agents"
+        }
+      }
+    },
+    {
+      "name": "readiness-conversation-ready",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "",
+        "viewVersion": "",
+        "statusVersion": ""
+      },
+      "domain": "conversation",
+      "facts": {
+        "control": true,
+        "catalog": false,
+        "models": false,
+        "groups": [
+          {
+            "groupId": "g",
+            "membershipGeneration": 1,
+            "state": "ready",
+            "targetSeq": "5",
+            "receivedSeq": "5",
+            "appliedSeq": "5"
+          }
+        ],
+        "binding": {
+          "groupId": "g",
+          "membershipGeneration": 1
+        },
+        "messageLink": "syncing"
+      },
+      "expected": {
+        "value": {
+          "phase": "ready",
+          "coverage": "complete",
+          "generation": "",
+          "viewVersion": "",
+          "statusVersion": "",
+          "controlReady": true,
+          "readinessDomain": "conversation"
+        }
+      }
+    },
+    {
+      "name": "readiness-conversation-not-applied",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "",
+        "viewVersion": "",
+        "statusVersion": ""
+      },
+      "domain": "conversation",
+      "facts": {
+        "control": true,
+        "catalog": false,
+        "models": false,
+        "groups": [
+          {
+            "groupId": "g",
+            "membershipGeneration": 1,
+            "state": "ready",
+            "targetSeq": "5",
+            "receivedSeq": "5",
+            "appliedSeq": "4"
+          }
+        ],
+        "binding": {
+          "groupId": "g",
+          "membershipGeneration": 1
+        },
+        "messageLink": "syncing"
+      },
+      "expected": {
+        "value": {
+          "phase": "initializing",
+          "coverage": "partial",
+          "generation": "",
+          "viewVersion": "",
+          "statusVersion": "",
+          "controlReady": true,
+          "readinessDomain": "conversation"
+        }
+      }
+    },
+    {
+      "name": "readiness-conversation-stale-membership",
+      "kind": "ready",
+      "base": {
+        "phase": "stale",
+        "coverage": "partial",
+        "generation": "",
+        "viewVersion": "",
+        "statusVersion": ""
+      },
+      "domain": "conversation",
+      "facts": {
+        "control": true,
+        "catalog": false,
+        "models": false,
+        "groups": [
+          {
+            "groupId": "g",
+            "membershipGeneration": 2,
+            "state": "ready",
+            "targetSeq": "5",
+            "receivedSeq": "5",
+            "appliedSeq": "5"
+          }
+        ],
+        "binding": {
+          "groupId": "g",
+          "membershipGeneration": 1
+        },
+        "messageLink": "syncing"
+      },
+      "expected": {
+        "value": {
+          "phase": "initializing",
+          "coverage": "partial",
+          "generation": "",
+          "viewVersion": "",
+          "statusVersion": "",
+          "controlReady": true,
+          "readinessDomain": "conversation"
+        }
+      }
+    },
+    {
+      "name": "expert-available",
+      "kind": "expert",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "primary": "p",
+      "replies": [
+        [
+          {
+            "id": "p",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp"
+          },
+          {
+            "id": "e",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp",
+            "subAgentId": "expert",
+            "name": "Expert"
+          }
+        ],
+        {
+          "schemaVersion": 1,
+          "primaryAgentId": "p",
+          "catalogId": "cat",
+          "envType": "local",
+          "envId": "",
+          "profiles": [
+            {
+              "subAgentId": "expert",
+              "agentId": "e",
+              "status": "available"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "primaryAgentId": "p",
+          "experts": [
+            {
+              "runtimeId": "runtime",
+              "primaryAgentId": "p",
+              "expertId": "expert",
+              "agentId": "e",
+              "name": "Expert",
+              "status": "available",
+              "capabilities": {
+                "privateChat": {
+                  "supported": true
+                },
+                "groupMember": {
+                  "supported": true
+                }
+              }
+            }
+          ],
+          "complete": true
+        }
+      }
+    },
+    {
+      "name": "expert-missing",
+      "kind": "expert",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "primary": "p",
+      "replies": [
+        [
+          {
+            "id": "p",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp"
+          },
+          {
+            "id": "e",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp",
+            "subAgentId": "expert",
+            "name": "Expert"
+          }
+        ],
+        {
+          "schemaVersion": 1,
+          "primaryAgentId": "p",
+          "catalogId": "cat",
+          "envType": "local",
+          "envId": "",
+          "profiles": []
+        }
+      ],
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "primaryAgentId": "p",
+          "experts": [],
+          "complete": false
+        }
+      }
+    },
+    {
+      "name": "expert-duplicate-primary",
+      "kind": "expert",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "primary": "p",
+      "replies": [
+        [
+          {
+            "id": "p",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp"
+          },
+          {
+            "id": "p",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp"
+          },
+          {
+            "id": "e",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp",
+            "subAgentId": "expert",
+            "name": "Expert"
+          }
+        ],
+        {
+          "schemaVersion": 1,
+          "primaryAgentId": "p",
+          "catalogId": "cat",
+          "envType": "local",
+          "envId": "",
+          "profiles": [
+            {
+              "subAgentId": "expert",
+              "agentId": "e",
+              "status": "available"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "error": "CONFLICT"
+      }
+    },
+    {
+      "name": "expert-wrong-mapping",
+      "kind": "expert",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "primary": "p",
+      "replies": [
+        [
+          {
+            "id": "p",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp"
+          },
+          {
+            "id": "e",
+            "catalogId": "cat",
+            "envType": "local",
+            "envId": "",
+            "type": "acp",
+            "subAgentId": "expert",
+            "name": "Expert"
+          }
+        ],
+        {
+          "schemaVersion": 1,
+          "primaryAgentId": "p",
+          "catalogId": "cat",
+          "envType": "local",
+          "envId": "",
+          "profiles": [
+            {
+              "subAgentId": "expert",
+              "agentId": "other",
+              "status": "available"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "live-reasoning",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"\\u601d\\u8003\"}}"
+            },
+            {
+              "ID": "3",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-3",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_END\",\"sequence\":\"3\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_END\",\"runId\":\"run\",\"messageId\":\"wire\",\"content\":\"\\u601d\\u8003\\u5b8c\\u6210\"}}"
+            }
+          ],
+          "live": true
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "reasoning",
+              "state": "completed",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "思考完成",
+              "name": "",
+              "input": null,
+              "output": null
+            }
+          ],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 3,
+            "accepted": 3,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 1,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-duplicate",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"\\u601d\\u8003\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"\\u601d\\u8003\"}}"
+            }
+          ],
+          "live": true
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "reasoning",
+              "state": "running",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "思考",
+              "name": "",
+              "input": null,
+              "output": null
+            }
+          ],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 3,
+            "accepted": 2,
+            "duplicates": 1,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 1,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-private",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"private\",\"frame_type\":\"REASONING_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\"}}"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 1,
+            "accepted": 0,
+            "duplicates": 0,
+            "rejected": 1,
+            "gaps": 0,
+            "reasoning": 0,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-user-text",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TEXT_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"TEXT_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\",\"role\":\"user\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"TEXT_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"secret\"}}"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 2,
+            "accepted": 0,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 0,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-assistant-text",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TEXT_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"TEXT_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\",\"role\":\"assistant\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TEXT_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"TEXT_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"working\"}}"
+            },
+            {
+              "ID": "3",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-3",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TEXT_MESSAGE_END\",\"sequence\":\"3\",\"message_id\":\"wire\",\"body\":{\"type\":\"TEXT_MESSAGE_END\",\"runId\":\"run\",\"messageId\":\"wire\",\"content\":\"working\"}}"
+            }
+          ],
+          "live": true
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "progress_text",
+              "state": "completed",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "working",
+              "name": "",
+              "input": null,
+              "output": null
+            }
+          ],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 3,
+            "accepted": 3,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 0,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-redacted",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"\\u601d\\u8003\"}}"
+            },
+            {
+              "ID": "3",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-3",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"RUN_ERROR\",\"sequence\":\"3\",\"message_id\":\"wire\",\"body\":{\"type\":\"RUN_ERROR\",\"runId\":\"run\",\"messageId\":\"wire\",\"contentRedacted\":true}}"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [],
+          "reason": "CONTENT_UNAVAILABLE",
+          "diagnostics": {
+            "received": 3,
+            "accepted": 2,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 1,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-tool-args-not-terminal",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_START\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\",\"toolCallName\":\"shell\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_ARGS\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_ARGS\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\",\"delta\":\"{\\\"x\\\":\"}}"
+            },
+            {
+              "ID": "3",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-3",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_ARGS\",\"sequence\":\"3\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_ARGS\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\",\"delta\":\"1}\"}}"
+            },
+            {
+              "ID": "4",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-4",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_END\",\"sequence\":\"4\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_END\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\"}}"
+            }
+          ],
+          "live": true
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "tool",
+              "state": "running",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "",
+              "name": "shell",
+              "input": {
+                "x": 1
+              },
+              "output": null
+            }
+          ],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 4,
+            "accepted": 4,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 0,
+            "tools": 1,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-tool-result",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_START\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\",\"toolCallName\":\"shell\"}}"
+            },
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"TOOL_CALL_RESULT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"TOOL_CALL_RESULT\",\"runId\":\"run\",\"messageId\":\"wire\",\"toolCallId\":\"tool\",\"result\":\"done\"}}"
+            }
+          ],
+          "live": true
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "tool",
+              "state": "completed",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "",
+              "name": "shell",
+              "input": null,
+              "output": "done"
+            }
+          ],
+          "reason": "LIVE_OBSERVATION",
+          "diagnostics": {
+            "received": 2,
+            "accepted": 2,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 0,
+            "reasoning": 0,
+            "tools": 1,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "live-stream-gap",
+      "kind": "live",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "steps": [
+        {
+          "rows": [
+            {
+              "ID": "1",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-1",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_START\",\"sequence\":\"1\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_START\",\"runId\":\"run\",\"messageId\":\"wire\"}}"
+            }
+          ],
+          "live": true,
+          "stream": {
+            "id": "s",
+            "sequence": "1"
+          }
+        },
+        {
+          "rows": [
+            {
+              "ID": "2",
+              "Source": "hub",
+              "DataType": "hub_frame",
+              "EntityKey": "frame-2",
+              "RootConversationID": "root",
+              "TurnID": "run",
+              "Payload": "{\"conversation_id\":\"root\",\"run_id\":\"run\",\"presentation_conversation_id\":\"root\",\"visibility\":\"public\",\"frame_type\":\"REASONING_MESSAGE_CONTENT\",\"sequence\":\"2\",\"message_id\":\"wire\",\"body\":{\"type\":\"REASONING_MESSAGE_CONTENT\",\"runId\":\"run\",\"messageId\":\"wire\",\"delta\":\"\\u601d\\u8003\"}}"
+            }
+          ],
+          "live": true,
+          "stream": {
+            "id": "s",
+            "sequence": "3"
+          }
+        }
+      ],
+      "expected": {
+        "value": {
+          "items": [
+            {
+              "kind": "reasoning",
+              "state": "running",
+              "sourceConversationId": "root",
+              "runId": "run",
+              "scope": "unknown",
+              "text": "",
+              "name": "",
+              "input": null,
+              "output": null
+            }
+          ],
+          "reason": "STREAM_GAP",
+          "diagnostics": {
+            "received": 1,
+            "accepted": 1,
+            "duplicates": 0,
+            "rejected": 0,
+            "gaps": 1,
+            "reasoning": 1,
+            "tools": 0,
+            "recoveries": 0,
+            "limited": false
+          }
+        }
+      }
+    },
+    {
+      "name": "storage-ready",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "ready",
+          "productType": "AIStorage",
+          "driveType": "imGroup",
+          "imGroupId": "ordinary"
+        }
+      }
+    },
+    {
+      "name": "storage-pre",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": "ordinary",
+        "storageEnvironment": "pre"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "ready",
+          "productType": "AIStorage",
+          "driveType": "imGroup",
+          "imGroupId": "ordinary",
+          "storageEnvironment": "pre"
+        }
+      }
+    },
+    {
+      "name": "storage-unbound",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "unbound"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "unbound"
+        }
+      }
+    },
+    {
+      "name": "storage-unavailable",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "unavailable",
+        "reason": "ENVIRONMENT_UNVERIFIED"
+      },
+      "expected": {
+        "value": {
+          "runtimeId": "runtime",
+          "conversationId": "root",
+          "schemaVersion": 1,
+          "state": "unavailable",
+          "reason": "ENVIRONMENT_UNVERIFIED"
+        }
+      }
+    },
+    {
+      "name": "storage-bad-reason",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "unavailable",
+        "reason": "SECRET"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "storage-bad-schema",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": "1",
+        "conversationId": "root",
+        "state": "unbound"
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "storage-bad-group",
+      "kind": "storage",
+      "ref": {
+        "runtimeId": "runtime",
+        "conversationId": "root"
+      },
+      "input": {
+        "schemaVersion": 1,
+        "conversationId": "root",
+        "state": "ready",
+        "productType": "AIStorage",
+        "driveType": "imGroup",
+        "imGroupId": " "
+      },
+      "expected": {
+        "error": "PROTOCOL_ERROR"
+      }
+    },
+    {
+      "name": "reasoning-content-parts",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "reason",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "visibility": "customer_visible",
+              "kind": "reasoning",
+              "data": "{\"content\": [{\"text\": \"\\u4e2d\\u6587\"}, \"emoji\\ud83d\\ude00\", {\"text\": \"tail\"}, {\"hidden\": \"never\"}]}"
+            }
+          ]
+        },
+        "authoritative": true
+      },
+      "expected": {
+        "value": {
+          "schemaVersion": "1",
+          "message": {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "messageId": "bubble",
+            "turnId": "turn",
+            "sender": {
+              "actor": {
+                "kind": "unresolved"
+              },
+              "memberId": "member"
+            },
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "state": "completed",
+            "position": "3",
+            "createdAt": "10",
+            "revision": "20"
+          },
+          "snapshotRevision": "6f2dc77fb3a625cdb98d5083dc2610078cb6d447038d65b70fdaa100c446f088",
+          "answer": {
+            "state": "unknown",
+            "itemIds": [],
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "coverage": {
+              "state": "complete"
+            }
+          },
+          "process": {
+            "items": [
+              {
+                "itemId": "reason",
+                "messageId": "bubble",
+                "turnId": "turn",
+                "memberId": "member",
+                "order": "1",
+                "revision": "20",
+                "state": "unknown",
+                "kind": "reasoning",
+                "payload": {
+                  "kind": "reasoning",
+                  "text": "中文emoji😀tail"
+                }
+              }
+            ],
+            "nextCursor": null,
+            "coverage": {
+              "state": "complete"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "reasoning-content-string",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "reason",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "visibility": "customer_visible",
+              "kind": "reasoning",
+              "data": "{\"content\": \"think\"}"
+            }
+          ]
+        },
+        "authoritative": true
+      },
+      "expected": {
+        "value": {
+          "schemaVersion": "1",
+          "message": {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "messageId": "bubble",
+            "turnId": "turn",
+            "sender": {
+              "actor": {
+                "kind": "unresolved"
+              },
+              "memberId": "member"
+            },
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "state": "completed",
+            "position": "3",
+            "createdAt": "10",
+            "revision": "20"
+          },
+          "snapshotRevision": "2b7b3f8d446378a66f2e2ecab3848496e54c9c7806c9eafcda4d719e979cf719",
+          "answer": {
+            "state": "unknown",
+            "itemIds": [],
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "coverage": {
+              "state": "complete"
+            }
+          },
+          "process": {
+            "items": [
+              {
+                "itemId": "reason",
+                "messageId": "bubble",
+                "turnId": "turn",
+                "memberId": "member",
+                "order": "1",
+                "revision": "20",
+                "state": "unknown",
+                "kind": "reasoning",
+                "payload": {
+                  "kind": "reasoning",
+                  "text": "think"
+                }
+              }
+            ],
+            "nextCursor": null,
+            "coverage": {
+              "state": "complete"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "reasoning-content-empty",
+      "kind": "presentation",
+      "input": {
+        "message": {
+          "runtimeId": "runtime",
+          "conversationId": "group",
+          "messageId": "bubble",
+          "turnId": "turn",
+          "sender": {
+            "actor": {
+              "kind": "unresolved"
+            },
+            "memberId": "member"
+          },
+          "blocks": [
+            {
+              "kind": "text",
+              "text": "fallback"
+            }
+          ],
+          "state": "completed",
+          "position": "3",
+          "createdAt": "10",
+          "revision": "20"
+        },
+        "detail": {
+          "messageId": "bubble",
+          "turnId": "turn",
+          "conversationId": "child",
+          "items": [
+            {
+              "id": "reason",
+              "conversationId": "child",
+              "turnId": "turn",
+              "position": "1",
+              "visibility": "customer_visible",
+              "kind": "reasoning",
+              "data": "{\"content\": []}"
+            }
+          ]
+        },
+        "authoritative": true
+      },
+      "expected": {
+        "value": {
+          "schemaVersion": "1",
+          "message": {
+            "runtimeId": "runtime",
+            "conversationId": "group",
+            "messageId": "bubble",
+            "turnId": "turn",
+            "sender": {
+              "actor": {
+                "kind": "unresolved"
+              },
+              "memberId": "member"
+            },
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "state": "completed",
+            "position": "3",
+            "createdAt": "10",
+            "revision": "20"
+          },
+          "snapshotRevision": "1a1293fc09a40b8bbb56c2ed66df9afebedd425e86c18c705726a85de72f9c08",
+          "answer": {
+            "state": "unknown",
+            "itemIds": [],
+            "blocks": [
+              {
+                "kind": "text",
+                "text": "fallback"
+              }
+            ],
+            "coverage": {
+              "state": "complete"
+            }
+          },
+          "process": {
+            "items": [
+              {
+                "itemId": "reason",
+                "messageId": "bubble",
+                "turnId": "turn",
+                "memberId": "member",
+                "order": "1",
+                "revision": "20",
+                "state": "unknown",
+                "kind": "reasoning",
+                "payload": {
+                  "kind": "reasoning",
+                  "text": ""
+                }
+              }
+            ],
+            "nextCursor": null,
+            "coverage": {
+              "state": "complete"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
