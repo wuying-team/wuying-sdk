@@ -36,6 +36,12 @@ steps:
         test -f "$node_prefix/include/node/common.gypi" || { echo "未找到 Node 头文件：$node_prefix/include/node"; exit 1; }
         export npm_config_nodedir="$node_prefix"
         export npm_config_build_from_source=true
+        # 绑定 setup-env 提供的 Python，禁止原生编译回退到系统旧解释器。
+        NODE_GYP_FORCE_PYTHON="$(command -v python3)"
+        export NODE_GYP_FORCE_PYTHON
+        test -x "$NODE_GYP_FORCE_PYTHON"
+        "$NODE_GYP_FORCE_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 11), sys.version'
+        "$NODE_GYP_FORCE_PYTHON" --version
         node --version
         npm --version
         echo "npm_config_nodedir=$npm_config_nodedir"

@@ -118,14 +118,25 @@ while [[ "$#" -gt 0 ]]; do
 done
 case "$url" in
   */repos/wuying-team/wuying-sdk/pulls/123)
-    cat "$MOCK_RESPONSE_DIR/pr.json"
+    if [[ "${PR_CLOSED_AFTER_LIST:-false}" == true && -f "$MOCK_RESPONSE_DIR/list-read" ]]; then
+      jq '.state = "closed"' "$MOCK_RESPONSE_DIR/pr.json"
+    else
+      cat "$MOCK_RESPONSE_DIR/pr.json"
+    fi
     ;;
   */api/v3/projects/ytz%2Fwuying-sdk/merge_requests|*/api/v4/projects/ytz%2Fwuying-sdk/merge_requests)
     [[ "$private_token_header" == "PRIVATE-TOKEN: offline-test-token" ]] || exit 1
     [[ "$original_args" != *private_token=* ]] || exit 1
+    if [[ "${MOCK_RACE_STAGE:-}" == "$method" ]]; then
+      git -C "$MOCK_RACE_REPO" update-ref "$MOCK_RACE_REF" "$MOCK_RACE_SHA"
+    fi
+    if [[ "$method" == GET ]]; then : > "$MOCK_RESPONSE_DIR/list-read"; fi
     if [[ "$method" == "POST" ]]; then
       [[ "$url" == */api/v4/* ]] || exit 1
       cp "$payload" "$MOCK_RESPONSE_DIR/captured-mr.json"
+      jq --slurpfile response "$MOCK_RESPONSE_DIR/mr-create.json" \
+        '{amount:1,list:[(. + $response[0] + {state:"opened"})]}' "$payload" > "$MOCK_RESPONSE_DIR/mr-list.json"
+      [[ "${MR_TIMEOUT:-false}" != true ]] || exit 28
       cat "$MOCK_RESPONSE_DIR/mr-create.json"
     else
       [[ "$url" == */api/v3/* ]] || exit 1
@@ -171,6 +182,9 @@ run_import() {
     GITHUB_PR_HEAD_SHA="${PR_HEAD_SHA:-$pr_head}" \
     GITHUB_REPOSITORY="wuying-team/wuying-sdk" \
     SOURCE_SHA="$source_sha" \
+    EXPECTED_SOURCE_SHA="${EXPECTED_SOURCE_OVERRIDE-$source_sha}" \
+    AGENT_TASK_APPROVED="${AGENT_APPROVED_OVERRIDE:-false}" \
+    EXECUTE_IMPORT="${EXECUTE_OVERRIDE:-true}" \
     SOURCE_BRANCH="${SOURCE_BRANCH_OVERRIDE:-master}" \
     AONE_TRIGGER_MODE="${TRIGGER_MODE:-MANUAL}" \
     AONE_TRIGGER_USER="maintainer" \
@@ -196,9 +210,7 @@ expect_import_failure() {
 }
 
 reset_local_import() {
-  local branch="import/github-pr-123-${pr_head:0:12}"
-  git -C "$work" switch -q master
-  git -C "$work" branch -D "$branch" >/dev/null
+  assert_equal "$source_sha" "$(git -C "$work" rev-parse HEAD)" "可信检出被候选改写"
 }
 
 assert_master_and_import_refs() {
@@ -212,9 +224,11 @@ test_success_author_and_source() {
   create_case success
   run_import > "$case_dir/output.log"
   assert_master_and_import_refs
-  assert_equal "External Dev" "$(git -C "$work" log -1 --format=%an)" "author name was not preserved"
-  assert_equal "external@example.com" "$(git -C "$work" log -1 --format=%ae)" "author email was not preserved"
-  git -C "$work" log -1 --format=%B > "$case_dir/commit-message.txt"
+  local branch="import/github-pr-123-${pr_head:0:12}"
+  assert_equal "$source_sha" "$(git -C "$work" rev-parse HEAD)" "可信检出被候选改写"
+  assert_equal "External Dev" "$(git -C "$internal_bare" log -1 "$branch" --format=%an)" "author name was not preserved"
+  assert_equal "external@example.com" "$(git -C "$internal_bare" log -1 "$branch" --format=%ae)" "author email was not preserved"
+  git -C "$internal_bare" log -1 "$branch" --format=%B > "$case_dir/commit-message.txt"
   assert_contains "$case_dir/commit-message.txt" "(cherry picked from commit $pr_head)"
   assert_contains "$case_dir/output.log" "https://gitlab.test/ytz/wuying-sdk/-/merge_requests/1"
   assert_equal "[GitHub PR #123] Fix public sample" "$(jq -r '.title' "$responses/captured-mr.json")" "MR title"
@@ -284,7 +298,6 @@ test_idempotent_rerun() {
   local branch="import/github-pr-123-${pr_head:0:12}"
   local first_tip
   first_tip="$(git -C "$internal_bare" rev-parse "$branch")"
-  printf '{"amount":1,"list":[{"web_url":"https://gitlab.test/ytz/wuying-sdk/-/merge_requests/1"}]}\n' > "$responses/mr-list.json"
   reset_local_import
   rm -f "$responses/captured-mr.json"
   run_import > "$case_dir/second-output.log"
@@ -298,7 +311,7 @@ test_idempotent_rerun() {
 
 test_non_manual_trigger() {
   create_case non-manual
-  TRIGGER_MODE=API expect_import_failure "must be started manually"
+  TRIGGER_MODE=API expect_import_failure "仅允许人工或已授权 Agent 任务"
 }
 
 test_non_master_checkout() {
@@ -314,6 +327,85 @@ test_missing_code_username() {
 test_missing_code_pat() {
   create_case missing-pat
   CODE_PAT_OVERRIDE="" expect_import_failure "missing WUYING_CODE_PAT secret"
+}
+
+test_agent_preflight_and_authorization() {
+  create_case agent-preflight
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true EXECUTE_OVERRIDE=false CODE_USERNAME_OVERRIDE='' CODE_PAT_OVERRIDE='' run_import > "$case_dir/output.log"
+  assert_equal "$source_sha" "$(git -C "$work" rev-parse HEAD)" "预演改写可信检出"
+  assert_equal preflight-passed "$(jq -r '.status' "$work/.ci-results/github-pr-import/metadata.json")" "预演状态"
+  assert_equal true "$(jq -r '.agentTaskApproved' "$work/.ci-results/github-pr-import/metadata.json")" "授权审计"
+  [[ ! -e "$responses/captured-mr.json" ]] || fail "预演创建了 MR"
+  [[ -z "$(git -C "$internal_bare" for-each-ref --format='%(refname)' refs/heads/import/)" ]] || fail "预演推送了分支"
+  TRIGGER_MODE=AGENT expect_import_failure "Agent 缺少任务授权"
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=1 expect_import_failure "任务授权必须为布尔值"
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true EXPECTED_SOURCE_OVERRIDE='' expect_import_failure "固定来源不匹配"
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true EXPECTED_SOURCE_OVERRIDE=0000000000000000000000000000000000000000 expect_import_failure "固定来源不匹配"
+}
+
+test_agent_execute_and_timeout_readback() {
+  create_case agent-execute
+  export MR_TIMEOUT=true
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true run_import > "$case_dir/output.log"
+  unset MR_TIMEOUT
+  assert_master_and_import_refs
+  assert_equal completed "$(jq -r '.status' "$work/.ci-results/github-pr-import/metadata.json")" "超时后精确回读"
+  [[ -f "$responses/captured-mr.json" ]] || fail "授权执行没有创建申请"
+  [[ "$(jq -r '.triggerMode' "$work/.ci-results/github-pr-import/metadata.json")" == AGENT ]] || fail "真实触发方式被改写"
+  ! grep -Fq 'offline-test-token' "$work/.ci-results/github-pr-import/metadata.json" || fail "审计泄漏凭据"
+}
+
+test_sources_change_before_writes() {
+  create_case master-race
+  local changed_master
+  changed_master="$(printf '并发推进 master\n' | git -C "$internal_bare" -c user.name=Test -c user.email=test@example.com commit-tree "$source_sha^{tree}" -p "$source_sha")"
+  if MOCK_RACE_STAGE=GET MOCK_RACE_REPO="$internal_bare" MOCK_RACE_REF=refs/heads/master MOCK_RACE_SHA="$changed_master" run_import > "$case_dir/output.log" 2>&1; then
+    fail "master 并发变化后仍执行导入"
+  fi
+  assert_contains "$case_dir/output.log" "internal master advanced during import"
+  assert_equal "$changed_master" "$(git -C "$internal_bare" rev-parse master)" "导入覆盖了并发 master"
+  [[ -z "$(git -C "$internal_bare" for-each-ref --format='%(refname)' refs/heads/import/)" ]] || fail "master 变化后仍写入分支"
+  [[ ! -e "$responses/captured-mr.json" ]] || fail "master 变化后仍创建 MR"
+
+  create_case public-pr-race
+  PR_CLOSED_AFTER_LIST=true expect_import_failure "公开申请已变化"
+  [[ ! -e "$responses/captured-mr.json" ]] || fail "公开申请变化后仍创建 MR"
+}
+
+test_import_branch_changes_during_request() {
+  local stage branch
+  for stage in GET POST; do
+    create_case "branch-race-$stage"
+    branch="import/github-pr-123-${pr_head:0:12}"
+    if [[ "$stage" == GET ]]; then
+      run_import > "$case_dir/first-output.log"
+      printf '{"amount":0,"list":[]}\n' > "$responses/mr-list.json"
+      rm -f "$responses/captured-mr.json"
+    fi
+    if MOCK_RACE_STAGE="$stage" MOCK_RACE_REPO="$internal_bare" MOCK_RACE_REF="refs/heads/$branch" MOCK_RACE_SHA="$source_sha" run_import > "$case_dir/output.log" 2>&1; then
+      fail "导入分支在 $stage 并发变化后仍报告完成"
+    fi
+    assert_contains "$case_dir/output.log" "导入分支已变化"
+    assert_equal "$source_sha" "$(git -C "$internal_bare" rev-parse master)" "导入改写 master"
+    assert_equal "$source_sha" "$(git -C "$internal_bare" rev-parse "$branch")" "导入覆盖了并发分支"
+    assert_equal failed "$(jq -r '.status' "$work/.ci-results/github-pr-import/metadata.json")" "部分成功未保留失败审计"
+    if [[ "$stage" == GET ]]; then
+      [[ ! -e "$responses/captured-mr.json" ]] || fail "已变化的复用分支仍创建 MR"
+    else
+      [[ -e "$responses/captured-mr.json" ]] || fail "测试未覆盖 MR 创建后分支变化"
+      assert_equal 1 "$(jq '.amount' "$responses/mr-list.json")" "部分成功重复创建 MR"
+    fi
+  done
+}
+
+test_detached_checkout_without_local_master() {
+  create_case detached
+  git -C "$work" switch -q --detach "$source_sha"
+  git -C "$work" branch -d master >/dev/null
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true EXECUTE_OVERRIDE=false run_import > "$case_dir/preflight.log"
+  TRIGGER_MODE=AGENT AGENT_APPROVED_OVERRIDE=true run_import > "$case_dir/output.log"
+  assert_master_and_import_refs
+  assert_equal "$source_sha" "$(git -C "$work" rev-parse HEAD)" "detached 可信检出被改写"
 }
 
 test_success_author_and_source
@@ -338,4 +430,14 @@ test_missing_code_username
 pass "missing Code username prevents remote writes"
 test_missing_code_pat
 pass "missing Code PAT prevents remote writes"
+test_agent_preflight_and_authorization
+pass "Agent 预演无写身份且授权和来源必须精确"
+test_agent_execute_and_timeout_readback
+pass "Agent 执行保留真实身份，创建超时先回读，不重复写入"
+test_detached_checkout_without_local_master
+pass "detached 检出无本地 master 时仍使用实时可信基线"
+test_sources_change_before_writes
+pass "master 或公开 PR 在写入前变化时停止且不覆盖"
+test_import_branch_changes_during_request
+pass "复用及新建分支在申请阶段并发变化时停止并保留部分成功审计"
 printf '1..%d\n' "$passed"

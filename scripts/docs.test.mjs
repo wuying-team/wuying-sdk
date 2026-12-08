@@ -1,13 +1,66 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { checkDocs, links, localTarget, root } from './check-docs.mjs';
 import { main, render, sourceFiles } from './build-llms-txt.mjs';
+import validator from '../docs-site/scripts/validate-site.cjs';
 
 const index = body => `# 示例仓库\n\n> 文档摘要。\n\n${body}\n`;
+
+test('两侧文档准入使用固定 framework 的完整严格构建', () => {
+  const { scripts, config, devDependencies } = JSON.parse(readFileSync(resolve(root, 'docs-site/package.json'), 'utf8'));
+  assert.equal(devDependencies.mint, '4.3.8');
+  assert.equal(config.mintlifyFrameworkVersion, '0.0.4475');
+  assert.equal(scripts['docs:validate'], 'node scripts/validate-site.cjs');
+  const github = readFileSync(resolve(root, '.github/workflows/reusable-docs-site.yml'), 'utf8');
+  const aone = readFileSync(resolve(root, '.aoneci/include/jobs/docs-site-check.yaml'), 'utf8');
+  assert.match(github, /run: npm run --prefix docs-site docs:validate/);
+  assert.match(aone, /for check in check-api check-examples validate links; do/);
+  assert.match(aone, /npm run --prefix docs-site "docs:\$\{check\}"/);
+});
+
+test('文档验证隔离缓存、传播失败并拒绝未运行的构建或无效报告', () => {
+  // 只模拟 CLI 的参数与报告，不依赖安装目录、不访问网络或执行 SDK。
+  const passed = { passed: true, build: { ran: true, passed: true } };
+  const homes = new Set();
+  for (const [status, stdout, expected] of [
+    [0, JSON.stringify(passed), 0],
+    [1, JSON.stringify(passed), 1], [2, '', 2], [null, '', 1],
+    [0, '{}', 1], [0, 'invalid JSON', 1],
+    [0, JSON.stringify({ ...passed, passed: false }), 1],
+    [0, JSON.stringify({ ...passed, build: { ran: false, passed: true } }), 1],
+    [0, JSON.stringify({ ...passed, build: { ran: true, passed: false } }), 1],
+  ]) {
+    let home;
+    const result = validator.validateSite({ cli: '/mock/mint/index.js', output: () => {},
+      spawn: (command, args, options) => {
+        assert.equal(command, process.execPath);
+        assert.deepEqual(args, ['/mock/mint/index.js', 'validate', '--client-version', '0.0.4475', '--format', 'json']);
+        assert.equal(options.cwd, resolve(root, 'docs-site/docs'));
+        home = options.env.HOME;
+        assert.ok(existsSync(home));
+        assert.notEqual(home, process.env.HOME);
+        assert.equal(options.env.USERPROFILE, home);
+        assert.equal(homes.has(home), false);
+        homes.add(home);
+        return { status, stdout, stderr: '' };
+      } });
+    assert.equal(result, expected);
+    assert.equal(existsSync(home), false);
+  }
+});
+
+test('文档验证拒绝外部参数关闭构建或改回 latest', () => {
+  const script = resolve(root, 'docs-site/scripts/validate-site.cjs');
+  for (const args of [['--no-build'], ['--client-version', 'latest']]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /不接受关闭检查或覆盖版本的参数/);
+  }
+});
 
 test('解析中文、图片、引用定义、括号和空格路径，并保留行号', () => {
   const text = '[文档](中文.md#章节)\n![图](image.png)\n[另一个][ref]\n[ref]: docs/ref.md "标题"\n' +

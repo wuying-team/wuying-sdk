@@ -30,6 +30,7 @@ steps:
       AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
       SOURCE_BRANCH: "${{git.branch}}"
       TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+      AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
       CHANNEL: "${{params.channel}}"
       EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
       VERSION: "${{params.version}}"
@@ -56,5 +57,5 @@ steps:
     inputs:
       name: node-anpm-preparation-audit
       path: .ci-results/node-publish/**
-      retention-days: 365
+      retention-days: 90
       if-no-files-found: error

@@ -43,8 +43,8 @@ if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         raise SystemExit("用法：python3 scripts/ci/expand-aone-includes.py .ci-results/pipeline-expanded.yml [入口文件名]")
     entry = sys.argv[2] if len(sys.argv) == 3 else "pipeline-ci.yml"
-    if entry not in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml", "publish-node-anpm.yml", "release-prepare.yml", "release-evidence-check.yml"):
-        raise SystemExit("仅允许展开已知 CI、晋级或发布入口")
+    if entry not in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml", "publish-node-anpm.yml", "release-prepare.yml", "release-evidence-check.yml", "import-github-pr.yml", "security-scan.yml"):
+        raise SystemExit("仅允许展开已知 CI、扫描、晋级、导入或发布入口")
     destination = Path(sys.argv[1]).resolve()
     if ROOT / ".ci-results" not in destination.parents:
         raise SystemExit("展开文件只允许写入 .ci-results")

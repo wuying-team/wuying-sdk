@@ -233,8 +233,18 @@ for (const [file, text] of [['publish-node-anpm.yml', job(await aone('publish-no
     if (statuses[name] !== '${{jobs.' + name + '.status}}') violations.push(`${file}: admission status missing ${name}`);
   }
 }
-for (const file of ['.github/workflows/reusable-cli.yml', '.aoneci/include/jobs/cli-check.yaml']) {
+for (const [file, python, minor] of [
+  ['.github/workflows/reusable-cli.yml', 'python3.9', 9],
+  ['.aoneci/include/jobs/cli-check.yaml', 'python3', 11],
+]) {
   const text = withoutComments(await readFile(file, 'utf8'));
+  // GitHub 的步骤 export 不会延续到独立消费者，绑定必须同时声明在任务环境中。
+  if (file.startsWith('.github/')) {
+    const environment = job(text, 'test').split('    steps:')[0].match(/^    env:\n((?:      [^\n]*\n)+)/m)?.[1] ?? '';
+    if (!environment.split('\n').includes(`      NODE_GYP_FORCE_PYTHON: ${python}`)) {
+      violations.push(`${file}: native Python must remain bound in the job environment for later consumer steps`);
+    }
+  }
   const block = runs(text).find(body => body.split('\n').includes('npm run ci:build-native-sqlite --prefix packages/cli'));
   const script = runs(text).join('\n');
   const native = script.indexOf('npm run ci:build-native-sqlite');
@@ -246,6 +256,24 @@ for (const file of ['.github/workflows/reusable-cli.yml', '.aoneci/include/jobs/
       || ['npm run build:sdk', 'npm test --prefix packages/cli'].some(command =>
         script.indexOf(command) < 0 || script.indexOf(command) < native)) {
     violations.push(`${file}: SQLite source build requires same-step headers and locked install before build/test`);
+  }
+  // 必须在首次安装（包括依赖安装钩子）前绑定原生编译解释器，不能只设置 PYTHON_BIN。
+  const firstInstall = script.indexOf('npm ci ');
+  const pythonCommands = [
+    `NODE_GYP_FORCE_PYTHON="$(command -v ${python})"`,
+    'export NODE_GYP_FORCE_PYTHON',
+    'test -x "$NODE_GYP_FORCE_PYTHON"',
+    `"$NODE_GYP_FORCE_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, ${minor}), sys.version'`,
+    '"$NODE_GYP_FORCE_PYTHON" --version',
+  ];
+  let previous = -1;
+  if (!block || !pythonCommands.every(command => {
+    const index = script.indexOf(command);
+    const valid = block.split('\n').includes(command) && index > previous && index < firstInstall;
+    previous = index;
+    return valid;
+  })) {
+    violations.push(`${file}: native Python must be bound, exported and version-checked before the first locked install`);
   }
 }
 requireCommands('Aone mobile source archives', goBuild, [
@@ -300,6 +328,82 @@ for (const [name, area] of [['node', 'node'], ['go', 'go'], ['java', 'java'], ['
 requireCommands('GitHub aggregate', aggregate, ['test "$CHANGES" = success', 'test "$PROMOTION_POLICY" = success',
   'for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS DOCS DOCS_SITE; do', 'case "${!selected}:${!name}" in',
   'true:success|false:success|false:skipped) ;;']);
+
+// Agent 授权仅代表当前任务；默认预演和写身份边界必须落实到实际步骤。
+for (const entry of ['promote-github.yml', 'import-github-pr.yml', 'release-prepare.yml',
+  'release-evidence-check.yml', 'publish-node-anpm.yml']) {
+  const text = await aone(entry);
+  const bindings = text + (entry === 'import-github-pr.yml' ? await aone('include/jobs/import-github-pr.yaml') : '');
+  const parameters = text.split(/^params:\n/m)[1]?.split(/^strategy:|^jobs:/m)[0] ?? '';
+  const approved = parameters.match(/^  agent_task_approved:\n((?:    [^\n]*\n)+)/m)?.[1] ?? '';
+  if (!approved.includes('type: boolean') || !approved.includes('default: false')
+      || !parameters.includes('  expected_source_sha:')
+      || !bindings.includes('AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"')
+      || !bindings.includes('EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"')) {
+    violations.push(`${entry}: explicit Agent authorization and fixed source required`);
+  }
+  if (entry !== 'publish-node-anpm.yml' && /^triggers:/m.test(text)) {
+    violations.push(`${entry}: task writes must not acquire automatic triggers`);
+  }
+  if (bindings.includes('TRIGGER_MODE: "MANUAL"') || bindings.includes('TRIGGER_MODE: "AGENT"')) {
+    violations.push(`${entry}: real trigger must not be rewritten`);
+  }
+}
+const promotion = await aone('promote-github.yml');
+const promotionPreflight = await aone('include/jobs/promote-github.yaml');
+const promotionWriter = job(promotion, 'promote-github');
+for (const parameter of ['execute_promotion', 'enable_auto_merge']) {
+  if (!new RegExp(`^  ${parameter}:\\n(?:    [^\\n]*\\n)*?    type: boolean\\n    default: false`, 'm').test(promotion)) {
+    violations.push('promotion: execution and auto-merge must default to false');
+  }
+}
+if (!job(promotion, 'promotion-preflight').includes('needs: [admission-gate]')
+    || !promotionWriter.includes('needs: [promotion-preflight]')
+    || !promotionWriter.includes('when: ${{params.execute_promotion}}')
+    || !promotionPreflight.includes('EXECUTE_PROMOTION: "false"')
+    || !promotionPreflight.includes('ENABLE_AUTO_MERGE: "false"')
+    || /secrets\./.test(promotionPreflight)
+    || /secrets\./.test(promotionWriter.split('      - name: "创建 Bot PR')[0])) {
+  violations.push('promotion: preflight and dependencies must not inherit write credentials');
+}
+const importing = await aone('import-github-pr.yml');
+const importJob = await aone('include/jobs/import-github-pr.yaml');
+const importPreview = importJob.split('  - name: "授权执行后')[0];
+if (!new RegExp('^  execute_import:\\n(?:    [^\\n]*\\n)*?    type: boolean\\n    default: false', 'm').test(importing)
+    || !importPreview.includes('EXECUTE_IMPORT: "false"') || /secrets\./.test(importPreview)
+    || !importJob.includes('when: ${{params.execute_import}}')
+    || !importJob.includes('WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"')) {
+  violations.push('import: preview must be credential-free and writes explicitly conditional');
+}
+const anpm = await aone('publish-node-anpm.yml');
+if (/secrets\./.test(job(anpm, 'publish-node-anpm').split('      - name: "受控上传')[0])
+    || !job(anpm, 'publish-node-anpm').includes('when: ${{params.execute_publish}}')) {
+  violations.push('anpm: write credentials must only enter the explicit upload step');
+}
+const security = withoutComments(await readFile(path.join(workflowDir, 'security.yml'), 'utf8'));
+const codeql = job(security, 'codeql');
+if (!security.includes('  workflow_dispatch:\n    inputs:\n      source_sha:')
+    || !job(security, 'dependency-review').includes("if: github.event_name == 'pull_request'")
+    || !codeql.includes("if: github.event_name == 'workflow_dispatch'")
+    || codeql.indexOf('test "$GITHUB_REF" = refs/heads/main') < 0
+    || codeql.indexOf('test "$GITHUB_REF" = refs/heads/main') > codeql.indexOf('uses: actions/checkout@')) {
+  violations.push('security: explicit scans must bind main before checkout, dependency review stays PR-only');
+}
+requireCommands('security dispatch', codeql, ['test "$GITHUB_REF" = refs/heads/main',
+  '[[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]', 'test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"',
+  'test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"']);
+for (const file of ['publish-node.yml', 'release.yml']) {
+  const text = withoutComments(await readFile(path.join(workflowDir, file), 'utf8'));
+  const preflight = job(text, 'preflight');
+  if (!text.includes('PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}')
+      || !text.includes('PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}')
+      || !preflight.includes('if: inputs.execute')
+      || !text.includes('environment: npm-production') || !text.includes('environment: release-production')) {
+    violations.push(`${file}: live protection needs independent read identity and production environments`);
+  }
+  requireCommands(file, preflight, ['python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production',
+    'python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production']);
+}
 
 // 仅校验公开 CI 实际安装的两个包；不访问网络，不扩面修改历史 Demo。
 for (const packageName of ['js-sdk', 'cli']) {

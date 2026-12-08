@@ -19,6 +19,13 @@ COMMIT = "a" * 40
 FAILURE_ONLY = "${{failure() && !cancelled()}}"
 
 
+def validate_aone_retention(text):
+    # 官方 upload-artifact@1.1.4 的运行时枚举；strict YAML lint 不校验此约束。
+    for value in re.findall(r"(?m)^ +retention-days: ([^\n]+)$", text):
+        if value.strip() not in ('1', '7', '30', '60', '90'):
+            raise ValueError('Aone 托管制品保留期不受支持：' + value)
+
+
 def artifact_steps(text):
     # 只提取本仓命名步骤中的上传契约；完整 YAML 语法仍交由 a1 lint 验证。
     result = []
@@ -223,6 +230,16 @@ class ArtifactsTests(unittest.TestCase):
             self.assertNotIn("upload-oss", content)
             self.assertNotIn("oss-distribute", content)
 
+    def test_all_aone_retention_values_match_official_runtime_choices(self):
+        for file in sorted((pkg.ROOT / '.aoneci').rglob('*.y*ml')):
+            with self.subTest(file=file.relative_to(pkg.ROOT)):
+                validate_aone_retention(file.read_text())
+        for days in ('1', '7', '30', '60', '90'):
+            validate_aone_retention('  retention-days: ' + days + '\n')
+        for days in ('0', '91', '365', 'true', '"90"', '${{params.days}}'):
+            with self.subTest(days=days), self.assertRaisesRegex(ValueError, '保留期不受支持'):
+                validate_aone_retention('  retention-days: ' + days + '\n')
+
     def test_aone_artifact_upload_policy(self):
         packages = {
             "node-sdk-check": ("node-sdk-package", "_output/ci-artifacts/node/**"),
@@ -296,8 +313,19 @@ class ArtifactsTests(unittest.TestCase):
             self.assertEqual(set(needs), required)
             self.assertEqual(len(needs), len(required))
             if entry != "pipeline-ci.yml":
-                final_job = "bootstrap-github" if entry == "bootstrap-github.yml" else "promote-github"
+                final_job = "bootstrap-github" if entry == "bootstrap-github.yml" else "promotion-preflight"
                 self.assertIn("    needs: [admission-gate]", text.split("  " + final_job + ":\n", 1)[1])
+            if entry == "promote-github.yml":
+                writer = text.split("  promote-github:\n", 1)[1]
+                self.assertIn("needs: [promotion-preflight]", writer)
+                self.assertIn("when: ${{params.execute_promotion}}", writer)
+                self.assertNotIn("secrets.", writer.split('      - name: "创建 Bot PR', 1)[0])
+                preflight = (pkg.ROOT / ".aoneci/include/jobs/promote-github.yaml").read_text()
+                self.assertNotIn("secrets.", preflight)
+                self.assertIn('EXECUTE_PROMOTION: "false"', preflight)
+                self.assertIn('ENABLE_AUTO_MERGE: "false"', preflight)
+                self.assertIn("when: ${{always()}}", preflight)
+                self.assertIn("retention-days: 90", writer)
             if entry == "bootstrap-github.yml":
                 self.assertNotRegex(text, r"(?m)^triggers:")
                 self.assertIn("group: github-promotion", text)
@@ -363,6 +391,26 @@ class ArtifactsTests(unittest.TestCase):
             body = '\n'.join(line[10:] for line in script.splitlines())
             result = subprocess.run(['bash', '-n'], input=body, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_agent_import_and_release_audit_boundaries(self):
+        importing = (pkg.ROOT / '.aoneci/include/jobs/import-github-pr.yaml').read_text()
+        preview, writer = importing.split('  - name: "授权执行后', 1)
+        self.assertNotIn('secrets.', preview)
+        self.assertIn('EXECUTE_IMPORT: "false"', preview)
+        self.assertIn('when: ${{params.execute_import}}', writer)
+        self.assertIn('when: ${{always()}}', writer)
+        self.assertIn('retention-days: 90', writer)
+        preparation = (pkg.ROOT / '.aoneci/release-prepare.yml').read_text()
+        self.assertIn('task-authorization.json', preparation)
+        check = (pkg.ROOT / '.aoneci/release-evidence-check.yml').read_text()
+        self.assertIn('python3 -I scripts/release/release-request.py --check-request', check)
+        self.assertNotIn('WUYING_CODE_PAT', check)
+        self.assertNotIn('WRITER_HOME', check)
+        self.assertIn('WUYING_RELEASE_CHECK_TRUSTED_ENTRY_CONFIRMED', check)
+        for text in (importing, preparation, check):
+            self.assertIn('${{pipeline.inst.triggerMode}}', text)
+            self.assertIn('${{params.agent_task_approved}}', text)
+            self.assertIn('${{params.expected_source_sha}}', text)
 
     def test_mobile_source_delivery_and_rejection_of_links(self):
         import json
@@ -601,7 +649,7 @@ class ArtifactsTests(unittest.TestCase):
         uploads = artifact_steps(expanded)
         audits = [item for item in uploads if item["when"] == "${{always()}}"]
         self.assertEqual({item["name"] for item in audits}, {"node-anpm-preparation-audit", "node-anpm-publication-audit"})
-        self.assertTrue(all(item["days"] == 365 for item in audits))
+        self.assertTrue(all(item["days"] == 90 for item in audits))
         self.assertIn("node-anpm-candidate", {item["name"] for item in uploads})
 
     def test_local_include_expansion(self):
@@ -628,7 +676,7 @@ class ArtifactsTests(unittest.TestCase):
                     self.assertIn(f'NODE_COMPATIBILITY_VERSION: "{node}"', expanded)
                 uploads = artifact_steps(expanded)
                 self.assertEqual(len(uploads), expanded.count("uses: upload-artifact@"))
-                self.assertEqual(len(uploads), 18 if entry == "pipeline-ci.yml" else 19)
+                self.assertEqual(len(uploads), {"pipeline-ci.yml": 18, "bootstrap-github.yml": 19, "promote-github.yml": 20}[entry])
                 baselines = [upload for upload in uploads if upload['name'] == 'whitespace-baseline']
                 self.assertEqual(len(baselines), 1)
                 self.assertEqual(baselines[0]['when'], "${{success() && pipeline.inst.triggerMode != 'PIPELINE_RUN'}}")
@@ -653,11 +701,12 @@ class ArtifactsTests(unittest.TestCase):
                          and upload['name'] != 'whitespace-baseline']
                 if entry != "pipeline-ci.yml":
                     bootstrap = entry == "bootstrap-github.yml"
-                    self.assertEqual(len(audit), 1)
-                    self.assertEqual(audit[0]["name"], "github-bootstrap-mapping" if bootstrap else "github-promotion-mapping")
-                    self.assertEqual(audit[0]["when"], "${{always()}}")
-                    self.assertEqual(audit[0]["days"], 90 if bootstrap else 365)
-                    self.assertIn("path: .ci-results/" + ("bootstrap" if bootstrap else "promotion") + "/**", audit[0]["body"])
+                    self.assertEqual({item['name'] for item in audit}, {'github-bootstrap-mapping'} if bootstrap else
+                                     {'github-promotion-preflight-mapping', 'github-promotion-mapping'})
+                    for item in audit:
+                        self.assertEqual(item['when'], '${{always()}}')
+                        self.assertEqual(item['days'], 90)
+                        self.assertIn('path: .ci-results/' + ('bootstrap' if bootstrap else 'promotion') + '/**', item['body'])
                 else:
                     self.assertEqual(audit, [])
 

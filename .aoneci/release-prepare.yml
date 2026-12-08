@@ -1,6 +1,10 @@
-# 无 triggers：人工在 master 的固定提交上触发；默认仅预演，不写远端。
+# 无 triggers：人工或获任务授权的 Agent 固定最新 master 提交；默认仅预演。
 name: "wuying-sdk 发布准备"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 任务授权（不代替独立审批）
+    type: boolean
+    default: false
   runs_on_resources:
     name: 资源规格
     default: "4-16Gi"
@@ -56,12 +60,18 @@ jobs:
           SOURCE_SHA: "${{git.commitId}}"
           SOURCE_BRANCH: "${{git.branch}}"
           TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
           EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
         run: |
           set -euo pipefail
           cd "$AONE_CI_SOURCE"
           test "$SOURCE_BRANCH" = master
-          test "$TRIGGER_MODE" = MANUAL
+          case "$AGENT_TASK_APPROVED" in true|false) ;; *) exit 1 ;; esac
+          case "$TRIGGER_MODE" in
+            MANUAL) ;;
+            AGENT) test "$AGENT_TASK_APPROVED" = true ;;
+            *) exit 1 ;;
+          esac
           [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -129,6 +139,23 @@ jobs:
               args += ['--units', os.environ['UNITS'], '--initial', os.environ['INITIAL_VERSIONS']]
           subprocess.run(args, check=True, env=env)
           PY
+      - name: "记录真实触发与固定任务授权"
+        shell: bash
+        envs:
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          auth = {'triggerMode': os.environ['TRIGGER_MODE'],
+                  'agentTaskApproved': os.environ['AGENT_TASK_APPROVED'] == 'true',
+                  'expectedSourceSha': os.environ['EXPECTED_SOURCE_SHA']}
+          Path('_output/release-preparation/task-authorization.json').write_text(json.dumps(auth) + '\n')
+          PY
       - uses: upload-artifact@1.1.4
         inputs:
           name: release-preparation-report
@@ -157,6 +184,8 @@ jobs:
         envs:
           SOURCE_SHA: "${{git.commitId}}"
           SOURCE_BRANCH: "${{git.branch}}"
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
           EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           EXECUTE: "${{params.execute}}"
           APPROVED: "${{params.approved}}"

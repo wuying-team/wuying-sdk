@@ -10,6 +10,10 @@ triggers:
         channel: preview
         execute_publish: true
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 包发布任务授权（不代替正式版批准）
+    type: boolean
+    default: false
   whitespace_base_sha:
     name: 空白检查的已确认内网祖先 SHA
     default: ""
@@ -119,6 +123,7 @@ jobs:
           path: _output/node-anpm-candidate
           run-id: "${{pipeline.inst.id}}"
       - name: "受控上传（认证未确认时失败停止）"
+        when: ${{params.execute_publish}}
         shell: bash
         envs:
           SOURCE_SHA: "${{git.commitId}}"
@@ -131,6 +136,8 @@ jobs:
           ANPM_AUTH_CONFIRMED: "${{vars.WUYING_ANPM_AUTH_CONFIRMED ?: 'false'}}"
           ANPM_AUTH_CONFIG: "${{secrets.WUYING_ANPM_AUTH_CONFIG}}"
           AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           AONE_CURRENT_RUN_ID: "${{pipeline.inst.id}}"
           AONE_ADMISSION_STATUSES: >-
             {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","node-sdk-compatibility":"${{jobs.node-sdk-compatibility.status}}","go-sdk-compatibility":"${{jobs.go-sdk-compatibility.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
@@ -154,7 +161,7 @@ jobs:
         inputs:
           name: node-anpm-publication-audit
           path: _output/node-anpm-candidate/candidate.json
-          retention-days: 365
+          retention-days: 90
           if-no-files-found: error
   verify-node-anpm:
     name: "无发布凭据的 anpm 下载与安装验收"
@@ -196,5 +203,5 @@ jobs:
         inputs:
           name: node-anpm-consumer-audit
           path: _output/node-anpm-audit/candidate.json
-          retention-days: 365
+          retention-days: 90
           if-no-files-found: error

@@ -43,6 +43,8 @@ env:
   SOURCE_SHA: ${{ inputs.source_sha }}
   CI_RUN_ID: ${{ inputs.ci_run_id }}
   BATCH: ${{ inputs.batch }}
+  PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
+  PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
 
 jobs:
   preflight:
@@ -89,6 +91,12 @@ jobs:
             test "$PUBLICATION_APPROVED" = true
             test "$NPM_PUBLISH_ENABLED" = true
           fi
+      - name: 写入前只读核验实际主干及两个独立生产审批环境
+        if: inputs.execute
+        run: |
+          set -euo pipefail
+          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production
+          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production
       - name: 始终上传脱敏预检审计
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -210,7 +218,7 @@ jobs:
     needs: consumer
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: npm-production
+    environment: release-production
     permissions:
       contents: write
       actions: read

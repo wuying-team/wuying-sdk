@@ -55,6 +55,7 @@ check-ci: check-changes check-release
 	node --test scripts/ci/check-github-actions.test.mjs
 	node scripts/ci/check-github-actions.mjs
 	bash -n scripts/ci/promote-github.sh
+	python3 scripts/ci/promote_github_test.py
 	bash -n scripts/ci/bootstrap-github-docs.sh
 	python3 scripts/ci/bootstrap_github_test.py
 	bash -n scripts/ci/import-github-pr.sh

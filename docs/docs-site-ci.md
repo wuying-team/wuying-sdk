@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | `docs:check-api` | 生成参考页、导航、语言切换器、覆盖清单过期或被手工修改 | 基于站点锁定的 SDK 声明快照与原稿重新计算期望内容，在内存中逐项比较，不写文件 |
 | `docs:check-examples` | 通用示例缺少 TypeScript/Go/Java/Android/iOS/CLI 六语言入口、代码块为空、单语言例外未分类、覆盖报告过期 | 扫描 `docs/**/*.mdx` 的 CodeGroup 与代码块，对照语言策略和覆盖清单；不执行示例代码 |
-| `docs:validate` | MDX 语法、组件或 `docs.json` 配置导致站点无法构建 | Mintlify CLI 执行 `mint validate`，构建失败即退出非零 |
+| `docs:validate` | MDX 语法、组件或 `docs.json` 配置导致站点无法构建 | Mintlify CLI 执行 `mint validate --client-version 0.0.4475`，完整严格构建失败即退出非零 |
 | `docs:links` | 站内链接和导航引用指向不存在的页面 | Mintlify CLI 执行 `mint broken-links` |
 
 四项全部执行后，还要求 `docs-site/` 工作区无改动，防止检查过程意外生成或改写快照。任一项失败即阻塞准入；不自动重新生成、不跳过失败、不升级依赖。
@@ -48,7 +48,15 @@ npm run --prefix docs-site docs:validate
 npm run --prefix docs-site docs:links
 ```
 
-安装依赖需要能访问 npm 源；预览方式见 [文档站源码说明](../docs-site/INTERNAL-README.md)。
+安装依赖需要能访问 npm 源；完整严格构建还会从 `https://releases.mintlify.com` 下载 framework。预览方式见 [文档站源码说明](../docs-site/INTERNAL-README.md)。
+
+### framework 下载与版本固定
+
+`mint 4.3.8` 的 npm 锁文件不锁定运行时下载的 framework。晋级曾在下载 `mint-latest.tar.gz` 时连续收到 HTTP 403；只读复查该地址返回 Amazon S3 `AccessDenied`，而发布版本文本为 `0.0.4475`、对应 `mint-0.0.4475.tar.gz` 可访问。该证据不能进一步区分对象缺失、对象权限或发布端策略，也不能据此认定是 npm 源或内网网络封禁。
+
+`docs-site/package.json` 的 `config.mintlifyFrameworkVersion` 因此固定为 `0.0.4475`，`docs:validate` 调用 `scripts/validate-site.cjs`，使用该 CLI 已支持的 `--client-version` 和 JSON 报告。包装脚本每次创建独立临时 HOME，结束后清理，避免 CLI 下载失败时静默复用旧缓存；只有进程成功且报告明确包含 `passed=true`、`build.ran=true`、`build.passed=true` 才通过，不接受外部参数覆盖版本或关闭检查。
+
+Aone、GitHub 与本地沿用同一脚本，不使用 `--no-build`、不关闭规则，也不升级 mint、TypeScript 或 SDK 依赖。固定版本下载或验证失败仍阻塞准入。更新 framework 时，在单独 MR 中同步配置、回归断言和本文，确认具体版本下载可用并运行全部四项检查；不能只凭 HEAD 请求成功或 npm 安装成功宣称构建通过。
 
 ## 本次接入验证
 
