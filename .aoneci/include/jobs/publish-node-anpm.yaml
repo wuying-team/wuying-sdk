@@ -15,7 +15,8 @@ steps:
     uses: download-artifact@0.1.7
     inputs:
       name: node-sdk-package
-      path: _output/ci-artifacts/node
+      # upload-artifact 会在 ZIP 中保留 _output/ci-artifacts/node 前缀；从仓库根解压。
+      path: "."
       run-id: "${{pipeline.inst.id}}"
   - name: "锁定安装消费者类型工具"
     shell: bash
@@ -30,12 +31,13 @@ steps:
       AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
       SOURCE_BRANCH: "${{git.branch}}"
       TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+      AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
       CHANNEL: "${{params.channel}}"
       EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
       VERSION: "${{params.version}}"
       BATCH: "${{params.batch}}"
       AONE_ADMISSION_STATUSES: >-
-        {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","node-sdk-compatibility":"${{jobs.node-sdk-compatibility.status}}","go-sdk-compatibility":"${{jobs.go-sdk-compatibility.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
+        {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","node-sdk-compatibility":"${{jobs.node-sdk-compatibility.status}}","go-sdk-compatibility":"${{jobs.go-sdk-compatibility.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","java-sdk-check-11":"${{jobs.java-sdk-check-11.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
     run: |
       set -euo pipefail
       cd "$AONE_CI_SOURCE"
@@ -56,5 +58,5 @@ steps:
     inputs:
       name: node-anpm-preparation-audit
       path: .ci-results/node-publish/**
-      retention-days: 365
+      retention-days: 90
       if-no-files-found: error

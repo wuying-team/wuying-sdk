@@ -14,8 +14,8 @@ envs:
   GITHUB_PR_NUMBER: "${{params.github_pr_number}}"
   GITHUB_PR_HEAD_SHA: "${{params.github_pr_head_sha}}"
   CODE_PROJECT_ID: "ytz%2Fwuying-sdk"
-  WUYING_CODE_USERNAME: "${{secrets.WUYING_CODE_USERNAME}}"
-  WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"
+  AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+  EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
 steps:
   - name: "检出所选内网 master 提交"
     uses: checkout@1.0.43
@@ -24,8 +24,21 @@ steps:
     run: |
       set -euo pipefail
       yum -y install curl git jq
-  - name: "校验、导入并创建内网 MR"
+  - name: "无 Code 写凭据的导入预演"
     shell: bash
+    envs:
+      EXECUTE_IMPORT: "false"
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      bash scripts/ci/import-github-pr.sh
+  - name: "授权执行后选择隔离写身份创建内网 MR"
+    when: ${{params.execute_import}}
+    shell: bash
+    envs:
+      EXECUTE_IMPORT: "${{params.execute_import}}"
+      WUYING_CODE_USERNAME: "${{secrets.WUYING_CODE_USERNAME}}"
+      WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"
     run: |
       set -euo pipefail
       cd "$AONE_CI_SOURCE"
@@ -36,5 +49,5 @@ steps:
     inputs:
       name: github-pr-import
       path: .ci-results/github-pr-import/**
-      retention-days: 365
+      retention-days: 90
       if-no-files-found: error

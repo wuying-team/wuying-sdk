@@ -92,6 +92,10 @@
       "sourceSha256": "11ee234fa4de01363eb557b96aa415e543bb5c2f47d6a04e423c8e5b0a686832",
       "currentSha256": "c354384c25998634250bbf609f71e9c761156d2db92c59c9a4e2b8d6fe821bbd"
     },
+    "package.json": {
+      "sourceSha256": "c423ac69a0108a5af5f8641eab57d4a9487dac333e371f7c3d71814c7dc4e448",
+      "currentSha256": "22fafa2bfea5bf6040f43cdfc1a94fc46343200dd992a701df644df4bec11c2d"
+    },
     "scripts/example-language-policy.json": {
       "sourceSha256": "ca9f6a769c24c75e7f260f9fd58e3c1cead362ab7d3f49cb49f6a8ec4944e1c8",
       "currentSha256": "6e8c8a1cee47ad4ea7bb8bc3af698592e99e55b1768cd79aeeac6c171ebc43d7"

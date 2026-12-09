@@ -1,0 +1,244 @@
+# 无 triggers：AI 通过 operation 选择候选构建或离线验收；不持有 SDK 发布身份。
+name: "wuying-sdk CI Toolchain Maintenance"
+params:
+  operation:
+    name: 工具链维护操作
+    default: sync
+    options: [sync, accept]
+  expected_source_sha:
+    name: 已审核 master 的完整 SHA
+    default: ""
+  execute_build:
+    name: 构建并推送候选镜像
+    description: 仅在 Registry namespace 和拉取权限已由平台管理员确认后启用。
+    type: boolean
+    default: false
+  candidate_approved:
+    name: 候选来源、摘要和目标 namespace 已人工批准
+    type: boolean
+    default: false
+  acceptance_approved:
+    name: 候选 digest 与验收范围已人工批准
+    type: boolean
+    default: false
+  registry_namespace:
+    name: 完整内部 Registry namespace
+    description: 例如 hub.docker.alibaba-inc.com/已批准命名空间；仓库不提供占位默认值。
+    default: ""
+  trusted_base_image:
+    name: 已批准的内部基础镜像 digest
+    description: 必须是 hub.docker.alibaba-inc.com/...@sha256:<64位摘要>，不接受 tag。
+    default: ""
+  candidate_revision:
+    name: 不可变候选修订号
+    description: 只允许正整数；已存在的 tag 会失败，不覆盖。
+    default: "1"
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi"]
+strategy:
+  fast-fail: true
+  concurrency:
+    group: wuying-sdk-toolchain-candidate
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  candidate:
+    name: "校验固定来源并准备离线镜像上下文"
+    when: ${{params.operation == 'sync'}}
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 20m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "锁定来源、下载并校验候选"
+        shell: bash
+        envs:
+          EXECUTE_BUILD: "${{params.execute_build}}"
+          CANDIDATE_APPROVED: "${{params.candidate_approved}}"
+          REGISTRY_NAMESPACE: "${{params.registry_namespace}}"
+          TRUSTED_BASE_IMAGE: "${{params.trusted_base_image}}"
+          CANDIDATE_REVISION: "${{params.candidate_revision}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "${{git.branch}}" = master
+          test "$(git rev-parse HEAD)" = "${{params.expected_source_sha}}"
+          [[ "$CANDIDATE_REVISION" =~ ^[1-9][0-9]*$ ]]
+          python3 scripts/ci/toolchain.py check
+          if [[ "$EXECUTE_BUILD" == true ]]; then
+            test "$CANDIDATE_APPROVED" = true
+            [[ "$REGISTRY_NAMESPACE" =~ ^hub\.docker\.alibaba-inc\.com/[a-z0-9._/-]+$ ]]
+            [[ "$TRUSTED_BASE_IMAGE" =~ ^hub\.docker\.alibaba-inc\.com/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+          else
+            test "$EXECUTE_BUILD" = false
+          fi
+          mkdir -p .ci-results/toolchain-candidate
+          test ! -e .ci/images/docs/mintlify-framework
+          source_url="$(python3 -c 'import json; print(json.load(open(".ci/toolchains/toolchain-lock.json"))["externalArtifacts"]["mintlifyFramework"]["source"])')"
+          test "$source_url" = "https://releases.mintlify.com/mint-0.0.4475.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 20 --max-time 600 --max-filesize 67410070 --retry 2 \
+            --output .ci-results/toolchain-candidate/mint.tar.gz "$source_url"
+          python3 scripts/ci/toolchain.py verify-artifact --name mintlifyFramework \
+            --file .ci-results/toolchain-candidate/mint.tar.gz \
+            > .ci-results/toolchain-candidate/source-verification.json
+          python3 scripts/ci/toolchain.py prepare-mintlify \
+            --archive .ci-results/toolchain-candidate/mint.tar.gz \
+            --destination .ci/images/docs/mintlify-framework \
+            > .ci-results/toolchain-candidate/runtime-verification.json
+          rm .ci-results/toolchain-candidate/mint.tar.gz
+          python3 scripts/ci/toolchain.py evidence > .ci-results/toolchain-candidate/toolchain-evidence.json
+          printf '%s\n' "$REGISTRY_NAMESPACE" > .ci-results/toolchain-candidate/registry-namespace.txt
+          printf '%s\n' "$CANDIDATE_REVISION" > .ci-results/toolchain-candidate/candidate-revision.txt
+      - name: "构建不可覆盖的基础候选镜像"
+        when: ${{params.execute_build}}
+        uses: build-image@1.0.36
+        inputs:
+          image-name: "${{params.registry_namespace}}/wuying-ci-base"
+          image-tag: "2026.12.${{params.candidate_revision}}"
+          dockerfile-path: .ci/images/base/Dockerfile
+          context-dir: .ci/images/base
+          build-args: "BASE_IMAGE=${{params.trusted_base_image}}"
+          platform: amd64
+          push: true
+          cache-strategy: always
+          check-image-exist-strategy: failfast
+          verbose: false
+      - name: "构建不可覆盖的文档候选镜像"
+        when: ${{params.execute_build}}
+        uses: build-image@1.0.36
+        inputs:
+          image-name: "${{params.registry_namespace}}/wuying-ci-docs"
+          image-tag: "node-22.22.2-mint-4.3.8-framework-0.0.4475-r${{params.candidate_revision}}"
+          dockerfile-path: .ci/images/docs/Dockerfile
+          context-dir: .ci/images/docs
+          build-args: "BASE_IMAGE=${{params.registry_namespace}}/wuying-ci-base:2026.12.${{params.candidate_revision}}"
+          platform: amd64
+          push: true
+          cache-strategy: always
+          check-image-exist-strategy: failfast
+          verbose: false
+      - name: "记录候选身份（digest 必须由 Registry 回读后再激活）"
+        shell: bash
+        envs:
+          EXECUTE_BUILD: "${{params.execute_build}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          python3 - <<'PY' > .ci-results/toolchain-candidate/result.json
+          import json, os
+          print(json.dumps({
+            "schemaVersion": 1,
+            "status": "built-awaiting-digest" if os.environ["EXECUTE_BUILD"] == "true" else "verified-preview",
+            "activationAllowed": False,
+            "nextAction": "read back image digests, run offline acceptance, then update toolchain-lock.json; private immutable OSS remains an optional future upgrade"
+          }, ensure_ascii=False, indent=2, sort_keys=True))
+          PY
+      - name: "上传候选证据（不保存 67MB runtime）"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: wuying-sdk-toolchain-candidate
+          path: .ci-results/toolchain-candidate/**
+          retention-days: 30
+          if-no-files-found: error
+  accept-docs-image:
+    name: "按 digest 验收离线文档工具链"
+    when: ${{params.operation == 'accept'}}
+    image: hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs@sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 25m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          node-version: "22.22.2"
+          python-version: "3.11"
+      - name: "核验来源、镜像内 runtime 与依赖"
+        shell: bash
+        envs:
+          ACCEPTANCE_APPROVED: "${{params.acceptance_approved}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "${{git.branch}}" = master
+          test "$(git rev-parse HEAD)" = "${{params.expected_source_sha}}"
+          test "$ACCEPTANCE_APPROVED" = true
+          test "$WUYING_TOOLCHAIN_OFFLINE_REQUIRED" = true
+          test "$WUYING_MINTLIFY_FRAMEWORK_DIR" = /opt/wuying/toolchains/mintlify/0.0.4475/mint
+          test ! -L "$WUYING_MINTLIFY_FRAMEWORK_DIR"
+          test "$(cat "$WUYING_MINTLIFY_FRAMEWORK_DIR/mint-version.txt")" = 0.0.4475
+          python3 - <<'PY'
+          import json, os
+          root = os.environ["WUYING_MINTLIFY_FRAMEWORK_DIR"]
+          with open(os.path.join(root, "apps/client/package.json"), encoding="utf-8") as stream:
+              package = json.load(stream)
+          assert package["name"] == "@mintlify/client"
+          assert package["version"] == "0.0.4475"
+          PY
+          find "$WUYING_MINTLIFY_FRAMEWORK_DIR" -type l -exec false {} +
+          python3 scripts/ci/toolchain.py check
+          mkdir -p .ci-results/toolchain-acceptance
+          git rev-parse HEAD > .ci-results/toolchain-acceptance/revision.txt
+          printf '%s\n' "${{params.runs_on_resources}}" > .ci-results/toolchain-acceptance/resources.txt
+          printf '%s\n' 'sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d' \
+            > .ci-results/toolchain-acceptance/docs-image-digest.txt
+          {
+            node --version
+            npm --version
+            python3 --version
+            npm ci --include=dev --prefix docs-site
+          } 2>&1 | tee .ci-results/toolchain-acceptance/install.log
+      - name: "使用镜像内 runtime 完成严格文档验收"
+        shell: bash
+        envs:
+          npm_config_offline: "true"
+          SOURCE_COMMIT: "${{git.commitId}}"
+          RUN_RESOURCES: "${{params.runs_on_resources}}"
+          BASE_IMAGE: "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-base@sha256:479b4e28b51bf96aed1715785120cc37bf8c42bf095285cfd2b3cc8d8f2e8703"
+          DOCS_IMAGE: "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs@sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d"
+        run: |
+          set -uo pipefail
+          cd "$AONE_CI_SOURCE"
+          failed=()
+          for check in check-api check-examples validate links; do
+            echo "== docs:${check}"
+            if ! npm run --prefix docs-site "docs:${check}" \
+              2>&1 | tee ".ci-results/toolchain-acceptance/${check}.log"; then
+              failed+=("docs:${check}")
+            fi
+          done
+          if [[ -n "$(git status --porcelain=v1 -- docs-site)" ]]; then
+            git status --porcelain=v1 -- docs-site | tee .ci-results/toolchain-acceptance/unexpected-changes.log
+            failed+=("docs-site worktree changed")
+          fi
+          if (( ${#failed[@]} )); then
+            printf 'Failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
+          python3 - <<'PY' > .ci-results/toolchain-acceptance/result.json
+          import json, os
+          print(json.dumps({
+            "schemaVersion": 1,
+            "status": "accepted",
+            "sourceCommit": os.environ["SOURCE_COMMIT"],
+            "resources": os.environ["RUN_RESOURCES"],
+            "baseImage": os.environ["BASE_IMAGE"],
+            "docsImage": os.environ["DOCS_IMAGE"],
+            "runtimeVersion": "0.0.4475",
+            "offlineRuntimeRequired": True,
+            "checks": ["docs:check-api", "docs:check-examples", "docs:validate", "docs:links"]
+          }, ensure_ascii=False, indent=2, sort_keys=True))
+          PY
+      - name: "上传候选验收证据"
+        uses: upload-artifact@1.1.4
+        when: ${{always()}}
+        inputs:
+          name: "wuying-sdk-toolchain-acceptance-${{params.runs_on_resources}}"
+          path: .ci-results/toolchain-acceptance/**
+          retention-days: 30
+          if-no-files-found: error

@@ -38,7 +38,8 @@ make test-java JAVA_SDK_RUNTIME=11
 | `make llms` | 重新生成 AI 文档合集 |
 | `make check-docs` | 文档脚本测试、本地链接与合集一致性 |
 | `npm ci --include=dev --prefix docs-site` 后运行 `npm run --prefix docs-site docs:check-api`、`docs:check-examples`、`docs:validate`、`docs:links` | Mintlify 文档站生成页、示例语言、构建与站内链接，见 [文档站检查接入方案](docs/docs-site-ci.md) |
-| `make check-ci` | 变更片段、GitHub Action 固定 SHA 策略、晋级/导入及打包脚本语法、离线导入与归档契约测试 |
+| `make check-ci` | 变更片段、Action 固定 SHA 与任务授权策略、脚本语法、离线晋级/导入/归档与恢复测试 |
+| `make check-release check-node-distribution` | 发布准备、准确证据绑定、Agent 授权及实际生产保护核验的离线回归 |
 
 首次使用移动工具先运行 `bash packages/go-sdk/scripts/mobile.sh setup`。工具或平台缺失不能当成测试通过。Node 的 `npm run lint` 目前只有占位命令；参考现有 CI 的类型、构建和制品检查，不报告占位检查为有效 lint。
 
@@ -57,13 +58,14 @@ npm run change:check
 
 ## 分支与 CI
 
-CI（Continuous Integration，持续集成）通过 `.aoneci/pipeline-ci.yml` 同提交引入任务片段；Java 8/11 矩阵运行，安全扫描是独立 `.aoneci/security-scan.yml`。目录与开发影响见 [仓库迁移说明](docs/repository-migration.md)，内网到公开仓库的流程见 [CI/CD 与公开晋级](docs/ci-cd.md)。
+CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按影响范围运行并内置 YY，`master` 再由 `.aoneci/ci-certify.yml` 完成全量认证；Java 8/11 矩阵保持不变。目录与开发影响见 [仓库迁移说明](docs/repository-migration.md)，内网到公开仓库的流程见 [CI/CD 与公开晋级](docs/ci-cd.md)。
 
 - 自动 push 范围为 `master`、`feature/*`、`fix/*`、`refactor/*`、`release/**`；面向 master 的合并请求 opened/reopened 也触发。
 - `admission-gate` 是 Aone 多语言 CI 的统一准入结果；不能用跳过任务、忽略失败或单纯扩大超时替代修复。
-- `.aoneci/promote-github.yml` 没有自动 trigger。只有 `master` 固定提交在同一人工运行中重新通过全部检查和 YY 扫描后，GitHub App 才能创建晋级 PR。
+- `.aoneci/promote-github.yml` 没有自动 trigger；人工或获本次任务授权的 Agent 固定已准入 master 提交，同次重新通过全部检查和 YY。默认只预演；`execute_promotion=true` 才在最后步骤选择 App 写身份创建 PR，默认不自动合并。请求自动合并另须实际保护核验与独立评审。
+- 晋级、导入、准备/归档、只读证据复核、内网包发布的 Agent 任务须 `agent_task_approved=true` 和准确完整 `expected_source_sha`，保留平台真实触发方式。导入默认 `execute_import=false`；预演与依赖安装无写凭据。授权不延伸到发包、仓库设置或代替独立评审，原 preview 自动级联不变。
 - 不开启真实服务执行开关，不把凭据写入源码、日志或归档，不从开发分支自动发布或推送 GitHub。构建产物只经官方组件上传到 Aone 平台内置存储，不注入自建 OSS 密钥。
-- 本地含 include 的配置在未推送前不能以远端旧 ref 完整校验本地片段。可先运行 `python3 scripts/ci/expand-aone-includes.py .ci-results/pipeline-expanded.yml`，再运行 `a1 ci yaml lint .ci-results/pipeline-expanded.yml --strict` 校验本地展开结果；展开器只支持本仓现行片段结构，不代表远端运行通过。获得推送授权后，用 `a1 ci yaml lint .aoneci/pipeline-ci.yml --repo ytz/wuying-sdk --ref <已推送分支> --strict` 校验同一提交。
+- 本地含 include 的配置在未推送前不能以远端旧 ref 完整校验本地片段。可先运行 `python3 scripts/ci/expand-aone-includes.py .ci-results/change-expanded.yml ci-change.yml`，再运行 `a1 ci yaml lint .ci-results/change-expanded.yml --strict` 校验本地展开结果；展开器只支持本仓现行片段结构，不代表远端运行通过。获得推送授权后，用 `a1 ci yaml lint .aoneci/ci-change.yml --repo ytz/wuying-sdk --ref <已推送分支> --strict` 校验同一提交。
 
 ## 流水线构建产物下载
 
@@ -156,11 +158,11 @@ GOWORK=off go build ./...
 
 ## Node 双渠道首发维护
 
-公共 `@wuying-team/wuying-sdk@1.0.0` 与内网派生 `@ali/wuying-sdk@1.0.0` 计划分别发布至 npm latest 与 anpm latest；内网 master 准入成功后预览至 next，公共 npm 仅人工发布。CLI 更名但不发布；两种 SDK 的依赖与 import 路径不能同名互换，详见 [Node 安装说明](packages/js-sdk/README.md)。
+公共 `@wuying-team/wuying-sdk@1.0.0` 与内网派生 `@ali/wuying-sdk@1.0.0` 计划分别发布至 npm latest 与 anpm latest；内网 master 准入成功后预览至 next，公共 npm 沿用获任务授权的显式发布入口。CLI 更名但不发布；两种 SDK 的依赖与 import 路径不能同名互换，详见 [Node 安装说明](packages/js-sdk/README.md)。
 
 维护者先审核 `.changes`、CHANGELOG 与 `releases/20261202.1.json`，运行 `make check-first-release` 和 `make check-node-distribution`。跨包片段保留 CLI 部分，不重复消费 Node 内容。两侧发布入口、固定 S/P/Q、无写凭据派生/消费者、平台开关、超时回读和审计要求见 [.aoneci 发布说明](.aoneci/README.md#node-双渠道发布入口默认禁止真实写入)。真实写入默认关闭，anpm 未取得官方非交互认证及固定 tnpm 版本之前始终拒绝写入；不读取个人登录配置、不猜 token 变量。
 
-GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附件草稿，再经 npm-production 审批发公共 npm、回读/独立安装验收、转正式 Release。缺失/跳过的 Node、安全检查或过期制品不能用聚合 success 替代。单渠道成功只记部分完成，已公开版本、tag 和附件不覆盖或撤回。配置 scope/owner、凭据、受保护环境、Aone 注册/开关，以及提交推送/合并/真实发布须分别授权。
+GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附件草稿，再经实际 npm-production 审批发公共 npm、回读/独立安装验收，经 release-production 审批转正式 Release；生产写前必须用既有独立只读身份回读主干保护与对应环境，名称和确认变量不证明保护。缺失/跳过的 Node、安全检查或过期制品不能用聚合 success 替代。单渠道成功只记部分完成，已公开版本、tag 和附件不覆盖或撤回。配置 scope/owner、凭据、受保护环境、Aone 注册/开关，以及提交推送/合并/真实发布须分别授权。
 
 ## 通过 GitHub 贡献
 
@@ -169,7 +171,7 @@ GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附
 1. 照常 fork 仓库并提交 PR。GitHub CI 会运行各 SDK、文档和安全检查，结果可作为评审依据。
 2. `Promotion policy` 检查只接受机器人创建的晋级 PR，外部 PR 上该项失败属于预期，不需要处理。
 3. PR 请保持线性历史（不含 merge commit），并写明动机和已运行的测试。维护者会在 PR 中评审并提出修改意见。
-4. 方案认可后，维护者运行受控的 `.aoneci/import-github-pr.yml` 手动流水线，核验 PR 编号和完整 head SHA，把提交导入内网导入分支并创建 MR；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
+4. 方案认可后，维护者或获授权 Agent 运行受控 `.aoneci/import-github-pr.yml`，固定最新内网 master、PR 编号与完整 head SHA；默认预演，明确 `execute_import=true` 才使用隔离写身份创建导入分支和 MR，不自动合并；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
 5. 原 PR 会以“已导入并完成晋级”关闭，并附上公开晋级 PR 和 commit 链接；导入提交保留原作者署名。若内部评审决定不接收，也会在原 PR 说明可公开的原因后关闭。
 
 维护者的导入步骤见 [CI/CD 与公开晋级的“外部贡献”一节](docs/ci-cd.md#外部贡献)。

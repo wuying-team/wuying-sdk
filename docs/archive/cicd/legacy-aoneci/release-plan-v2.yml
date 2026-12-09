@@ -1,0 +1,68 @@
+# 历史回退文件，不再注册；版本计划能力已并入 release-prepare.yml operation=plan。
+# Release MR 的无写身份版本计划门禁；只验证固定候选并生成审批卡。
+name: "wuying-sdk Release Plan 审批准备 v2"
+params:
+  expected_source_sha:
+    name: Release MR 候选的完整 SHA
+    default: ""
+  batch:
+    name: v2 发布批次
+    default: ""
+  operation_id:
+    name: 本次不可变 operation ID
+    default: ""
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+strategy:
+  fast-fail: true
+  concurrency:
+    group: "release-plan-${{params.batch}}"
+    parallelism: 1
+    cancel-in-progress: true
+jobs:
+  release-plan:
+    name: "验证版本计划并生成审批卡"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "验证固定 Release MR 内容"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          mkdir -p .ci-results/release-plan-v2
+          source_sha="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          test "$source_sha" = "${{params.expected_source_sha}}"
+          test -n "${{params.operation_id}}"
+          python3 scripts/release/release-v2.py verify --batch "${{params.batch}}" --require-unpublished --json \
+            > .ci-results/release-plan-v2/verification.json
+          python3 scripts/ci/cicd_v2.py operation-new \
+            --operation-id "${{params.operation_id}}" --task-id "${{pipeline.inst.id}}" \
+            --operation approve-release-plan --source-commit "$source_sha" --source-tree "$source_tree" \
+            --target-repository "${{git.repo}}" --target-branch master \
+            --output .ci-results/release-plan-v2/operation-planned.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/release-plan-v2/operation-planned.json --status running \
+            --output .ci-results/release-plan-v2/operation-running.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/release-plan-v2/operation-running.json --status awaiting_approval \
+            --output .ci-results/release-plan-v2/operation.json
+          python3 scripts/ci/cicd_v2.py approval-card \
+            --operation .ci-results/release-plan-v2/operation.json \
+            --plan "releases/${{params.batch}}/plan.json" \
+            --output .ci-results/release-plan-v2/approval-card.json
+      - name: "上传版本计划核验和审批卡"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: release-plan-v2-approval
+          path: .ci-results/release-plan-v2/**
+          retention-days: 90
+          if-no-files-found: error

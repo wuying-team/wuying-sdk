@@ -20,6 +20,33 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def task_authorization(trigger, approved, expected, source):
+    require(trigger in ('MANUAL', 'AGENT') and approved in ('true', 'false'), '任务触发或授权声明非法')
+    if trigger == 'AGENT':
+        require(approved == 'true' and isinstance(expected, str)
+                and re.fullmatch(r'(?!0{40}$)[0-9a-f]{40}', expected)
+                and expected == source, 'Agent 缺少任务授权或固定提交不匹配')
+    return {'triggerMode': trigger, 'agentTaskApproved': approved == 'true', 'expectedSourceSha': expected}
+
+
+def preparation_authorization(run, source, filename):
+    trigger = run.get('triggerMode')
+    params = run.get('params', {})
+    require(isinstance(params, dict), '准备运行参数格式无法证明')
+    approved = params.get('agent_task_approved', False)
+    require(type(approved) in (bool, str), '准备运行授权声明非法')
+    auth = task_authorization(trigger, str(approved).lower() if type(approved) is bool else approved,
+                              params.get('expected_source_sha', ''), source)
+    if trigger == 'AGENT':
+        require(all(type(params.get(key)) in (bool, str) and params[key] in (True, 'true')
+                    for key in ('execute', 'approved')),
+                'Agent 预演不得冒充已执行的准备申请')
+        audit = Path(filename).parent / 'task-authorization.json'
+        require(audit.is_file() and not audit.is_symlink() and json.loads(audit.read_text()) == auth,
+                '准备授权审计与真实运行不一致')
+    return auth
+
+
 def command(argv, env=None, data=None):
     result = subprocess.run([str(item) for item in argv], cwd=ROOT, input=data, env=env, capture_output=True, timeout=600)
     require(result.returncode == 0, '申请操作失败；先回读对象，不自动重试，不输出认证响应。')
@@ -233,8 +260,9 @@ def check_request(report, filename, request_id, expected_head, preparation_run_i
                 and type(run.get('projectId')) is int and run['projectId'] == 309686
                 and type(run.get('pipelineId')) is int and run['pipelineId'] > 0
                 and run.get('status') == 'SUCCESS' and run.get('revision') == source
-                and run.get('ref') == 'refs/heads/master' and run.get('triggerMode') == 'MANUAL'
-                and run.get('pipelineName') == 'wuying-sdk 发布准备', '报告准备运行不是本仓固定 master 的成功人工入口')
+                and run.get('ref') == 'refs/heads/master'
+                and run.get('pipelineName') == 'wuying-sdk 发布准备', '报告准备运行不是本仓固定 master 的成功受控入口')
+        preparation_auth = preparation_authorization(run, source, filename)
         pipeline = json.loads(a1('ci', 'pipeline', 'get', str(run['pipelineId']), '-f', 'json'))
         require(isinstance(pipeline, dict) and pipeline.get('id') == run['pipelineId']
                 and pipeline.get('repo') == REPO and pipeline.get('path') == '.aoneci/release-prepare.yml', '报告准备流水线入口不匹配')
@@ -257,6 +285,7 @@ def check_request(report, filename, request_id, expected_head, preparation_run_i
                 'requestId': request_id, 'sourceCommit': source, 'headCommit': expected_head,
                 'batchId': report['batchId'], 'operation': report['operation'], 'tree': tree,
                 'preparationRunId': preparation_run_id, 'preparationPipelineId': run['pipelineId'],
+                'preparationAuthorization': preparation_auth,
                 'reportSha256': hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest(),
                 'request': current}
     finally:
@@ -280,6 +309,8 @@ def main():
     require(filename.resolve().is_relative_to(ROOT / '_output') or filename.resolve().is_relative_to(ROOT / '.ci-results'), '报告路径越界')
     require(filename.resolve() == filename, '报告路径不允许链接或未规范化路径')
     report = json.loads(filename.read_text())
+    auth = task_authorization(os.environ.get('TRIGGER_MODE', ''), os.environ.get('AGENT_TASK_APPROVED', 'false'),
+                              os.environ.get('EXPECTED_SOURCE_SHA', ''), report['sourceCommit'])
     if args.check_request:
         result = check_request(report, args.report, args.request_id, args.expected_head, args.preparation_run_id)
     elif args.execute:
@@ -287,6 +318,7 @@ def main():
     else:
         verify_report(report, args.report)
         result = {'status': 'dry-run-passed', 'sourceCommit': report['sourceCommit'], 'batchId': report['batchId']}
+    result.update(auth)
     destination = ROOT / '.ci-results/release-request/result.json'
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
