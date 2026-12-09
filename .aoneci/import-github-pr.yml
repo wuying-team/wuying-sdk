@@ -1,7 +1,18 @@
-# 无 triggers：只能由 SDK 发布维护者在 Aone 中人工选择 master 的最新提交运行。
+# 无 triggers：人工或获任务授权的 Agent 固定最新 master 提交；默认仅预演。
 # 本流水线只导入公开提交，不执行外部 PR 的构建、测试或仓库脚本。
 name: "wuying-sdk 导入 GitHub PR"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 导入任务授权
+    type: boolean
+    default: false
+  expected_source_sha:
+    name: 已确认的最新内网 master 完整提交
+    default: ""
+  execute_import:
+    name: 创建导入分支及 MR（默认仅预演）
+    type: boolean
+    default: false
   runs_on_resources:
     name: 资源规格
     default: "4-16Gi"

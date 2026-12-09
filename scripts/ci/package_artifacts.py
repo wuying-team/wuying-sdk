@@ -49,6 +49,22 @@ def run(args, cwd, env=None):
     return result.stdout.decode("utf-8")
 
 
+def node_headers_root(env):
+    """定位当前 Node 工具链自带的头文件，不依赖 npm 是否转发配置变量。"""
+    candidates = []
+    configured = env.get("npm_config_nodedir")
+    if configured:
+        candidates.append(Path(configured))
+    executable = shutil.which("node", path=env.get("PATH"))
+    if executable:
+        node = Path(executable)
+        candidates.extend((node.parent.parent, node.resolve().parent.parent))
+    for candidate in candidates:
+        if (candidate / "include/node/common.gypi").is_file():
+            return candidate
+    require(False, "CLI 消费者缺少本机 Node 头文件")
+
+
 def git(*args):
     return run(["git", *args], ROOT).strip()
 
@@ -176,7 +192,11 @@ def npm_consumer(unit, archive, metadata, compiler):
         env = dict(os.environ)
         env.pop("NODE_PATH", None)
         env.pop("NODE_OPTIONS", None)
-        run(["npm", "install", "--no-audit", "--no-fund", "--package-lock=false", archive], consumer, env)
+        install = ["npm", "install", "--no-audit", "--no-fund", "--package-lock=false"]
+        if unit == "cli":
+            node_prefix = node_headers_root(env)
+            install.extend(["--build-from-source", "--nodedir=" + str(node_prefix)])
+        run([*install, archive], consumer, env)
         installed = consumer / "node_modules" / metadata["name"]
         require(installed.is_dir() and not installed.is_symlink(), "消费者错误地引用原仓库")
         if unit == "cli":

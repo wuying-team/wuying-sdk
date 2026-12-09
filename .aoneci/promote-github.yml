@@ -1,7 +1,28 @@
-# 无 triggers：只能在 Aone 中人工选择 master 的具体提交运行。
-# 同一运行重新执行全部准入和 YY 扫描；最终任务只在所有依赖成功后启动。
-name: "wuying-sdk 晋级 GitHub"
+# 无 triggers：AI 先消费固定 Certification 生成审批卡，人工批准后才使用公开写身份。
+# 过渡期仍在同一运行重做完整准入；稳定后可只消费 Certification 与原制品。
+name: "wuying-sdk GitHub 晋级"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 晋级任务授权
+    type: boolean
+    default: false
+  expected_source_sha:
+    name: 已确认的完整 master 来源提交
+    default: ""
+  certification_run_id:
+    name: ci-certify.yml 的固定运行 ID
+    default: ""
+  operation_id:
+    name: 本次不可变 operation ID
+    default: ""
+  execute_promotion:
+    name: 创建公开分支和 PR（默认仅预演）
+    type: boolean
+    default: false
+  enable_auto_merge:
+    name: 本次任务包含受保护自动合并（仍须实时核验保护）
+    type: boolean
+    default: false
   whitespace_base_sha:
     name: 空白检查的已确认内网祖先 SHA
     default: ""
@@ -13,8 +34,8 @@ params:
     name: GitHub owner/repository
     default: "wuying-team/wuying-sdk"
   allow_initial_import:
-    name: 允许首次空仓 root commit 导入
-    description: 仅在 GitHub 仓库完全为空时选择 true；后续晋级必须保持 false。
+    name: 历史兼容参数（常规晋级必须保持 false）
+    description: 首次迁移使用独立 bootstrap 入口，本入口拒绝 true。
     type: boolean
     default: false
 strategy:
@@ -24,6 +45,58 @@ strategy:
     parallelism: 1
     cancel-in-progress: false
 jobs:
+  promotion-plan:
+    name: "核验 Certification 并生成公开晋级审批卡"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "下载固定 Certification"
+        uses: download-artifact@0.1.7
+        inputs:
+          name: wuying-sdk-certification
+          # Aone Artifact ZIP 保留上传路径；从仓库根解压，避免重复嵌套。
+          path: "."
+          run-id: "${{params.certification_run_id}}"
+      - name: "生成不可变晋级 Operation 与审批卡"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          source_sha="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          test "${{git.branch}}" = master
+          test -n "${{params.operation_id}}"
+          test "$source_sha" = "${{params.expected_source_sha}}"
+          cert=.ci-results/certification/certification.json
+          python3 scripts/ci/cicd_v2.py cert-verify --file "$cert" \
+            --source-commit "$source_sha" --source-tree "$source_tree" \
+            --output .ci-results/promotion-v2/certification-verification.json
+          python3 scripts/ci/cicd_v2.py operation-new \
+            --operation-id "${{params.operation_id}}" --task-id "${{pipeline.inst.id}}" \
+            --operation promote-public --source-commit "$source_sha" --source-tree "$source_tree" \
+            --target-repository "${{params.github_repository}}" --target-branch main \
+            --output .ci-results/promotion-v2/operation-planned.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/promotion-v2/operation-planned.json --status running \
+            --output .ci-results/promotion-v2/operation-running.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/promotion-v2/operation-running.json --status awaiting_approval \
+            --output .ci-results/promotion-v2/operation.json
+          python3 scripts/ci/cicd_v2.py approval-card \
+            --operation .ci-results/promotion-v2/operation.json --certification "$cert" \
+            --output .ci-results/promotion-v2/approval-card.json
+      - name: "上传晋级计划、证据和审批卡"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: github-promotion-plan
+          path: .ci-results/promotion-v2/**
+          retention-days: 90
+          if-no-files-found: error
   node-sdk-check:
     <<: !include jobs/node-sdk-check.yaml
   go-sdk-check:
@@ -34,6 +107,8 @@ jobs:
     <<: !include jobs/go-sdk-compatibility.yaml
   java-sdk-check:
     <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
   cli-check:
     <<: !include jobs/cli-check.yaml
   android-host-check:
@@ -55,6 +130,7 @@ jobs:
       - node-sdk-compatibility
       - go-sdk-compatibility
       - java-sdk-check
+      - java-sdk-check-11
       - cli-check
       - android-host-check
       - local-contract-check
@@ -63,6 +139,52 @@ jobs:
       - changelog-check
       - yy-sensitive-scan
     <<: !include jobs/admission-gate.yaml
-  promote-github:
-    needs: [admission-gate]
+  promotion-preflight:
+    needs: [admission-gate, promotion-plan]
     <<: !include jobs/promote-github.yaml
+  promote-github:
+    name: "受控公开分支与申请写入"
+    needs: [promotion-preflight]
+    when: ${{params.execute_promotion}}
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 20m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "安装工具（无发布写凭据）"
+        shell: bash
+        run: yum -y install curl git jq openssl tar
+      - name: "创建 Bot PR，按任务授权选择受保护自动合并"
+        shell: bash
+        envs:
+          SOURCE_SHA: "${{git.commitId}}"
+          SOURCE_BRANCH: "${{git.branch}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
+          AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
+          GITHUB_REPOSITORY: "${{params.github_repository}}"
+          ALLOW_INITIAL_IMPORT: "${{params.allow_initial_import}}"
+          EXECUTE_PROMOTION: "${{params.execute_promotion}}"
+          ENABLE_AUTO_MERGE: "${{params.enable_auto_merge}}"
+          GITHUB_APP_ID: "${{secrets.WUYING_GITHUB_APP_ID}}"
+          GITHUB_APP_INSTALLATION_ID: "${{secrets.WUYING_GITHUB_APP_INSTALLATION_ID}}"
+          GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"
+          GITHUB_READ_TOKEN: "${{secrets.WUYING_ARCHIVE_GH_READ_TOKEN}}"
+          GITHUB_READONLY_CONFIRMED: "${{vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED ?: 'false'}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          bash scripts/ci/promote-github.sh
+      - name: "上传正式操作映射"
+        uses: upload-artifact@1.1.4
+        when: ${{always()}}
+        inputs:
+          name: github-promotion-mapping
+          path: .ci-results/promotion/**
+          retention-days: 90
+          if-no-files-found: error

@@ -1,0 +1,53 @@
+# 历史回退文件，不再注册；结果门禁已并入 release-prepare.yml operation=result。
+# Result 归档 MR 的确定性门禁；通过后可由受保护机器人自动合并，不需要业务审批。
+name: "wuying-sdk Release Result 归档门禁 v2"
+params:
+  base_sha:
+    name: Result MR 的完整 master 基线 SHA
+    default: ""
+  head_sha:
+    name: Result MR 的完整候选 SHA
+    default: ""
+  batch:
+    name: v2 发布批次
+    default: ""
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+strategy:
+  fast-fail: true
+  concurrency:
+    group: "result-archive-${{params.batch}}"
+    parallelism: 1
+    cancel-in-progress: true
+jobs:
+  result-archive-gate:
+    name: "核验 Result 唯一改动及发布证据"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "固定 base/head 并验证 Result 白名单"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$(git rev-parse HEAD)" = "${{params.head_sha}}"
+          git fetch --no-tags origin "${{params.base_sha}}"
+          mkdir -p .ci-results/result-archive-v2
+          python3 scripts/release/release-v2.py validate-result-change \
+            --base "${{params.base_sha}}" --head "${{params.head_sha}}" \
+            --batch "${{params.batch}}" \
+            > .ci-results/result-archive-v2/verification.json
+      - name: "上传确定性归档证据"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: release-result-v2-verification
+          path: .ci-results/result-archive-v2/**
+          retention-days: 90
+          if-no-files-found: error

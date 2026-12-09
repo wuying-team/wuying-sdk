@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuying-team.github.io/wuying-sdk/schemas/approval-v1.json",
+  "title": "wuying-sdk immutable approval request",
+  "type": "object",
+  "required": ["schemaVersion", "operationId", "operation", "summary", "immutable", "checks", "actions", "expiresAt"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "operationId": {"type": "string"},
+    "operation": {"type": "string"},
+    "summary": {"type": "string"},
+    "immutable": {"type": "object"},
+    "checks": {"type": "array", "items": {"type": "object"}},
+    "release": {"type": "object"},
+    "actions": {"const": ["approve_once", "reject", "request_changes"]},
+    "expiresAt": {"type": "string", "format": "date-time"}
+  }
+}
