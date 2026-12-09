@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuying-team.github.io/wuying-sdk/schemas/operation-v1.json",
+  "title": "wuying-sdk CI/CD operation",
+  "type": "object",
+  "required": ["schemaVersion", "operationId", "taskId", "operation", "source", "target", "evidence", "approval", "status", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "operationId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"},
+    "taskId": {"type": "string", "minLength": 1, "maxLength": 128},
+    "operation": {"enum": ["merge-internal", "approve-release-plan", "promote-public", "publish-release", "import-external"]},
+    "source": {"$ref": "#/$defs/source"},
+    "target": {"$ref": "#/$defs/target"},
+    "evidence": {"type": "object"},
+    "approval": {"$ref": "#/$defs/approval"},
+    "status": {"enum": ["planned", "running", "awaiting_approval", "approved", "rejected", "succeeded", "failed", "needs_attention", "canceled"]},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "updatedAt": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["commit", "tree"],
+      "additionalProperties": false,
+      "properties": {
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "tree": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": ["repository", "branch"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "branch": {"type": "string", "minLength": 1}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": ["status", "expiresAt"],
+      "properties": {
+        "status": {"enum": ["not_requested", "awaiting_approval", "approved", "rejected", "expired", "consumed"]},
+        "expiresAt": {"type": "string", "format": "date-time"},
+        "approvalId": {"type": "string"},
+        "approvedBy": {"type": "string"},
+        "approvedAt": {"type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

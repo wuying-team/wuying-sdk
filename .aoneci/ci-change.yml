@@ -1,0 +1,89 @@
+# AI 可将 scripts/ci/cicd_v2.py impact 输出的 aoneParams 原样传入；自动触发默认全量。
+name: "wuying-sdk Change CI v2"
+triggers:
+  push:
+    branches: ["**"]
+  merge_request:
+    # 后续提交由所有分支 push 触发覆盖；平台不支持 updated 事件枚举。
+    types: [opened, reopened]
+    target-branches: [master]
+params:
+  run_node: {name: Node SDK 与兼容性, type: boolean, default: true}
+  run_go: {name: Go SDK 与兼容性, type: boolean, default: true}
+  run_java: {name: Java SDK, type: boolean, default: true}
+  run_cli: {name: CLI, type: boolean, default: true}
+  run_android: {name: Android 主机检查, type: boolean, default: true}
+  run_contracts: {name: 跨语言契约, type: boolean, default: true}
+  run_docs: {name: 文档, type: boolean, default: true}
+  run_docs_site: {name: 文档站, type: boolean, default: true}
+  run_changelog: {name: 变更与发布契约, type: boolean, default: true}
+  whitespace_base_sha:
+    name: 空白检查的完整祖先 SHA
+    default: ""
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+strategy:
+  fast-fail: false
+  concurrency:
+    # 同一提交可能同时产生 PUSH 与 MR 事件；只保留后一份运行，避免重复全量构建。
+    group: "change-${{git.commitId}}"
+    parallelism: 1
+    cancel-in-progress: true
+jobs:
+  node-sdk-check:
+    when: ${{params.run_node}}
+    <<: !include jobs/node-sdk-check.yaml
+  go-sdk-check:
+    when: ${{params.run_go}}
+    <<: !include jobs/go-sdk-check.yaml
+  node-sdk-compatibility:
+    when: ${{params.run_node}}
+    <<: !include jobs/node-sdk-compatibility.yaml
+  go-sdk-compatibility:
+    when: ${{params.run_go}}
+    <<: !include jobs/go-sdk-compatibility.yaml
+  java-sdk-check:
+    when: ${{params.run_java}}
+    <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    when: ${{params.run_java}}
+    <<: !include jobs/java-sdk-check-11.yaml
+  cli-check:
+    when: ${{params.run_cli}}
+    <<: !include jobs/cli-check.yaml
+  android-host-check:
+    when: ${{params.run_android}}
+    <<: !include jobs/android-host-check.yaml
+  local-contract-check:
+    when: ${{params.run_contracts}}
+    <<: !include jobs/local-contract-check.yaml
+  docs-check:
+    when: ${{params.run_docs}}
+    <<: !include jobs/docs-check.yaml
+  docs-site-check:
+    when: ${{params.run_docs_site}}
+    <<: !include jobs/docs-site-check.yaml
+  changelog-check:
+    when: ${{params.run_changelog}}
+    <<: !include jobs/changelog-check.yaml
+  yy-sensitive-scan:
+    # 安全扫描并入变更入口，避免维护者再拼接一条独立 YY 流水线。
+    <<: !include jobs/yy-sensitive-scan.yaml
+  change-gate:
+    needs:
+      - node-sdk-check
+      - go-sdk-check
+      - node-sdk-compatibility
+      - go-sdk-compatibility
+      - java-sdk-check
+      - java-sdk-check-11
+      - cli-check
+      - android-host-check
+      - local-contract-check
+      - docs-check
+      - docs-site-check
+      - changelog-check
+      - yy-sensitive-scan
+    <<: !include jobs/change-gate.yaml

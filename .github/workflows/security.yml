@@ -6,6 +6,12 @@ on:
     branches: [main]
   schedule:
     - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 本次运行固定的完整 main 提交（必须等于运行提交）
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -38,7 +44,21 @@ jobs:
       matrix:
         language: [javascript-typescript, go, java-kotlin]
     steps:
+      - name: 显式安全扫描必须绑定 main 运行提交
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: 核对显式扫描的实际检出提交
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
       - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         if: matrix.language == 'go'
         with:

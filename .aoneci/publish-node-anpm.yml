@@ -1,15 +1,10 @@
-# 同仓级联沿用上游固定提交，不指定 target-branch；真实 anpm 写入仍阻塞。
-name: "wuying-sdk Node anpm 发布"
-triggers:
-  pipeline_run:
-    - pipelines: ["pipeline-ci.yml"]
-      status: [success]
-      trigger-modes: [push]
-      branches: [master]
-      params:
-        channel: preview
-        execute_publish: true
+# Certification 成功后由获授权 AI/Agent 固定 master 提交与空白基线显式触发；真实 anpm 写入仍受人工批准保护。
+name: "wuying-sdk Release Publish"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 包发布任务授权（不代替正式版批准）
+    type: boolean
+    default: false
   whitespace_base_sha:
     name: 空白检查的已确认内网祖先 SHA
     default: ""
@@ -55,6 +50,8 @@ jobs:
     <<: !include jobs/go-sdk-compatibility.yaml
   java-sdk-check:
     <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
   cli-check:
     <<: !include jobs/cli-check.yaml
   android-host-check:
@@ -76,6 +73,7 @@ jobs:
       - node-sdk-compatibility
       - go-sdk-compatibility
       - java-sdk-check
+      - java-sdk-check-11
       - cli-check
       - android-host-check
       - local-contract-check
@@ -85,11 +83,12 @@ jobs:
       - yy-sensitive-scan
     <<: !include jobs/admission-gate.yaml
   prepare-node-anpm:
-    needs: [node-sdk-check, go-sdk-check, node-sdk-compatibility, go-sdk-compatibility, java-sdk-check, cli-check, android-host-check, local-contract-check, docs-check, docs-site-check, changelog-check, yy-sensitive-scan, admission-gate]
+    needs: [node-sdk-check, go-sdk-check, node-sdk-compatibility, go-sdk-compatibility, java-sdk-check, java-sdk-check-11, cli-check, android-host-check, local-contract-check, docs-check, docs-site-check, changelog-check, yy-sensitive-scan, admission-gate]
     <<: !include jobs/publish-node-anpm.yaml
   publish-node-anpm:
     name: "隔离上传与精确版本回读"
     needs: [prepare-node-anpm]
+    when: ${{params.execute_publish}}
     image: alios-8u
     runs-on: ["${{params.runs_on_resources}}"]
     timeout: 10m
@@ -110,15 +109,16 @@ jobs:
         uses: download-artifact@0.1.7
         inputs:
           name: node-sdk-package
-          path: _output/ci-artifacts/node
+          path: "."
           run-id: "${{pipeline.inst.id}}"
       - name: "下载同次运行候选"
         uses: download-artifact@0.1.7
         inputs:
           name: node-anpm-candidate
-          path: _output/node-anpm-candidate
+          path: "."
           run-id: "${{pipeline.inst.id}}"
       - name: "受控上传（认证未确认时失败停止）"
+        when: ${{params.execute_publish}}
         shell: bash
         envs:
           SOURCE_SHA: "${{git.commitId}}"
@@ -131,9 +131,11 @@ jobs:
           ANPM_AUTH_CONFIRMED: "${{vars.WUYING_ANPM_AUTH_CONFIRMED ?: 'false'}}"
           ANPM_AUTH_CONFIG: "${{secrets.WUYING_ANPM_AUTH_CONFIG}}"
           AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           AONE_CURRENT_RUN_ID: "${{pipeline.inst.id}}"
           AONE_ADMISSION_STATUSES: >-
-            {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","node-sdk-compatibility":"${{jobs.node-sdk-compatibility.status}}","go-sdk-compatibility":"${{jobs.go-sdk-compatibility.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
+            {"node-sdk-check":"${{jobs.node-sdk-check.status}}","go-sdk-check":"${{jobs.go-sdk-check.status}}","node-sdk-compatibility":"${{jobs.node-sdk-compatibility.status}}","go-sdk-compatibility":"${{jobs.go-sdk-compatibility.status}}","java-sdk-check":"${{jobs.java-sdk-check.status}}","java-sdk-check-11":"${{jobs.java-sdk-check-11.status}}","cli-check":"${{jobs.cli-check.status}}","android-host-check":"${{jobs.android-host-check.status}}","local-contract-check":"${{jobs.local-contract-check.status}}","docs-check":"${{jobs.docs-check.status}}","docs-site-check":"${{jobs.docs-site-check.status}}","changelog-check":"${{jobs.changelog-check.status}}","yy-sensitive-scan":"${{jobs.yy-sensitive-scan.status}}","admission-gate":"${{jobs.admission-gate.status}}"}
         run: |
           set -euo pipefail
           cd "$AONE_CI_SOURCE"
@@ -154,7 +156,7 @@ jobs:
         inputs:
           name: node-anpm-publication-audit
           path: _output/node-anpm-candidate/candidate.json
-          retention-days: 365
+          retention-days: 90
           if-no-files-found: error
   verify-node-anpm:
     name: "无发布凭据的 anpm 下载与安装验收"
@@ -172,12 +174,13 @@ jobs:
       - uses: download-artifact@0.1.7
         inputs:
           name: node-anpm-candidate
-          path: _output/node-anpm-candidate
+          path: "."
           run-id: "${{pipeline.inst.id}}"
       - uses: download-artifact@0.1.7
         inputs:
           name: node-anpm-publication-audit
-          path: _output/node-anpm-audit
+          # 审计包覆盖候选目录中的旧 candidate.json，但不改变候选 tgz。
+          path: "."
           run-id: "${{pipeline.inst.id}}"
       - name: "安装消费工具并验证远端精确版本"
         shell: bash
@@ -189,12 +192,12 @@ jobs:
           cd "$AONE_CI_SOURCE"
           npm ci --include=dev --prefix packages/js-sdk
           python3 scripts/release/node-distribution.py verify-remote-anpm \
-            --source _output/node-anpm-candidate --audit _output/node-anpm-audit/candidate.json \
+            --source _output/node-anpm-candidate --audit _output/node-anpm-candidate/candidate.json \
             --commit "$SOURCE_SHA" --branch "$SOURCE_BRANCH"
       - uses: upload-artifact@1.1.4
         when: ${{always()}}
         inputs:
           name: node-anpm-consumer-audit
-          path: _output/node-anpm-audit/candidate.json
-          retention-days: 365
+          path: _output/node-anpm-candidate/candidate.json
+          retention-days: 90
           if-no-files-found: error

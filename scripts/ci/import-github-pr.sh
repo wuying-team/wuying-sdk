@@ -10,6 +10,9 @@ expected_head_sha="${GITHUB_PR_HEAD_SHA:-}"
 source_sha="${SOURCE_SHA:-}"
 source_branch="${SOURCE_BRANCH:-}"
 trigger_mode="${AONE_TRIGGER_MODE:-}"
+agent_approved="${AGENT_TASK_APPROVED:-false}"
+expected_source_sha="${EXPECTED_SOURCE_SHA:-}"
+execute_import="${EXECUTE_IMPORT:-false}"
 github_repository="${GITHUB_REPOSITORY:-wuying-team/wuying-sdk}"
 github_api_base="${GITHUB_API_BASE_URL:-https://api.github.com}"
 github_git_url="${GITHUB_GIT_URL:-https://github.com/wuying-team/wuying-sdk.git}"
@@ -54,7 +57,9 @@ write_metadata() {
     --arg pipelineRunId "$pipeline_run_id" \
     --arg importedBy "$trigger_user" \
     --argjson pushPerformed "$push_performed" \
-    '{status:$status,repository:$repository,prNumber:$prNumber,prUrl:$prUrl,prTitle:$prTitle,headSha:$headSha,contributor:$contributor,internalBase:$internalBase,importBranch:$importBranch,importCommit:$importCommit,remoteBranchState:$remoteBranchState,pushPerformed:$pushPerformed,mergeRequestUrl:$mergeRequestUrl,pipelineUrl:$pipelineUrl,pipelineRunId:$pipelineRunId,importedBy:$importedBy}' \
+    --arg triggerMode "$trigger_mode" --arg expectedSourceSha "$expected_source_sha" \
+    --arg agentApproved "$agent_approved" --arg execute "$execute_import" \
+    '{triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,execute:($execute == "true"),status:$status,repository:$repository,prNumber:$prNumber,prUrl:$prUrl,prTitle:$prTitle,headSha:$headSha,contributor:$contributor,internalBase:$internalBase,importBranch:$importBranch,importCommit:$importCommit,remoteBranchState:$remoteBranchState,pushPerformed:$pushPerformed,mergeRequestUrl:$mergeRequestUrl,pipelineUrl:$pipelineUrl,pipelineRunId:$pipelineRunId,importedBy:$importedBy}' \
     > "$results_dir/metadata.json"
 }
 
@@ -62,9 +67,6 @@ cleanup() {
   local exit_code=$?
   trap - EXIT
   cd "$repo_root" 2>/dev/null || true
-  if git rev-parse --verify -q CHERRY_PICK_HEAD >/dev/null 2>&1; then
-    git cherry-pick --abort >/dev/null 2>&1 || true
-  fi
   if [[ "$exit_code" -ne 0 ]]; then
     audit_status="failed"
     write_metadata || true
@@ -87,7 +89,16 @@ work_dir="$(mktemp -d)"
 [[ "$expected_head_sha" =~ ^[0-9a-f]{40}$ ]] || fail "GITHUB_PR_HEAD_SHA must be a full lowercase Git commit"
 [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || fail "SOURCE_SHA must be a full lowercase Git commit"
 [[ "$source_branch" == "master" ]] || fail "only an internal master commit may start an import"
-[[ "$trigger_mode" == "MANUAL" ]] || fail "the import pipeline must be started manually"
+[[ "$agent_approved" == true || "$agent_approved" == false ]] || fail "Agent 任务授权必须为布尔值"
+case "$trigger_mode" in
+  MANUAL) ;;
+  AGENT) [[ "$agent_approved" == true ]] || fail "Agent 缺少任务授权" ;;
+  *) fail "仅允许人工或已授权 Agent 任务" ;;
+esac
+[[ "$execute_import" == true || "$execute_import" == false ]] || fail "EXECUTE_IMPORT 必须为布尔值"
+if [[ "$trigger_mode" == AGENT || -n "$expected_source_sha" ]]; then
+  [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ && "$expected_source_sha" == "$source_sha" ]] || fail "固定来源不匹配"
+fi
 [[ "$github_repository" == "wuying-team/wuying-sdk" ]] || fail "unexpected public source repository"
 [[ "$code_project_id" =~ ^[A-Za-z0-9_.%/-]+$ ]] || fail "CODE_PROJECT_ID must be numeric or URL encoded"
 
@@ -174,13 +185,22 @@ done
   git diff --stat "$public_merge_base" "$public_pr_ref"
 } > "$results_dir/diffstat.txt"
 
+# 预演及正式导入均在隔离克隆中处理候选；不改写可信脚本检出，不执行候选钩子。
+internal_url="$(git remote get-url origin)"
+git -c core.hooksPath=/dev/null clone --quiet --shared --no-checkout "$repo_root" "$work_dir/candidate"
+git -C "$work_dir/candidate" config core.hooksPath /dev/null
+git -C "$work_dir/candidate" fetch --quiet --no-tags "$repo_root" \
+  "$public_main_ref:$public_main_ref" "$public_pr_ref:$public_pr_ref" \
+  "refs/remotes/origin/master:refs/remotes/origin/master"
+git -C "$work_dir/candidate" remote set-url origin "$internal_url"
+cd "$work_dir/candidate"
 if git show-ref --verify --quiet "refs/heads/$import_branch"; then
   fail "local import branch already exists; use a clean checkout"
 fi
 git switch --quiet --create "$import_branch" refs/remotes/origin/master
 git config user.name "wuying-sdk-import[bot]"
 git config user.email "wuying-sdk-import[bot]@users.noreply.github.com"
-if ! git cherry-pick -x "${source_commits[@]}"; then
+if ! git -c core.hooksPath=/dev/null cherry-pick -x "${source_commits[@]}"; then
   git cherry-pick --abort >/dev/null 2>&1 || true
   fail "cherry-pick conflicted; aborting without pushing"
 fi
@@ -253,50 +273,78 @@ for index in "${!source_commits[@]}"; do
 done
 write_metadata
 
+if [[ "$execute_import" == false ]]; then
+  audit_status=preflight-passed
+  write_metadata
+  printf '导入预览通过；没有使用 Code 写凭据或创建远端分支、MR。\n'
+  exit 0
+fi
+
 code_username="${WUYING_CODE_USERNAME:-}"
 code_pat="${WUYING_CODE_PAT:-}"
 [[ -n "$code_username" && "$code_username" != "null" ]] || fail "missing WUYING_CODE_USERNAME secret"
 [[ -n "$code_pat" && "$code_pat" != "null" ]] || fail "missing WUYING_CODE_PAT secret"
 mr_list_response="$work_dir/mr-list.json"
-if ! curl --fail --silent --show-error \
-  --get \
-  -H "PRIVATE-TOKEN: $code_pat" \
-  --data-urlencode "state=opened" \
-  --data-urlencode "source_branch=$import_branch" \
-  --data-urlencode "target_branch=master" \
-  "$code_api_v3_base/projects/$code_project_id/merge_requests" \
-  > "$mr_list_response"; then
-  fail "could not query internal merge requests"
-fi
-jq -e '(.list | type == "array") and ((.list | length) <= 1)' "$mr_list_response" >/dev/null \
-  || fail "multiple open internal MRs use the same import branch"
-if [[ "$(jq '.list | length' "$mr_list_response")" == "1" ]]; then
+read_mrs() {
+  curl --fail --silent --show-error --get -H "PRIVATE-TOKEN: $code_pat" \
+    --data-urlencode "state=opened" --data-urlencode "source_branch=$import_branch" \
+    --data-urlencode "target_branch=master" \
+    "$code_api_v3_base/projects/$code_project_id/merge_requests" > "$mr_list_response" \
+    || fail "could not query internal merge requests"
+  jq -e '(.list | type == "array") and (.amount == (.list | length)) and ((.list | length) <= 1)' \
+    "$mr_list_response" >/dev/null || fail "内网申请列表不完整或同分支有多个申请"
+}
+validate_mr() {
+  jq -e --arg branch "$import_branch" --arg title "[GitHub PR #$pr_number] $pr_title" \
+    --arg head "$expected_head_sha" --arg source "$source_sha" --arg url "$pr_url" \
+    '.list | length == 1 and (.[0] | .state == "opened" and .source_branch == $branch and .target_branch == "master" and .title == $title and (.description | contains($head) and contains($source) and contains($url)))' \
+    "$mr_list_response" >/dev/null || fail "内网申请来源、目标或内容不一致"
   merge_request_url="$(jq -er '.list[0].web_url' "$mr_list_response")"
-fi
+}
+read_mrs
+if [[ "$(jq '.list | length' "$mr_list_response")" == 1 ]]; then validate_mr; fi
 
 # API 查询可能耗时；任何远端写入前再次确认所选提交仍是实时 master。
-if ! fetch_internal_master; then
-  fail "could not recheck internal origin/master"
-fi
-[[ "$(git rev-parse refs/remotes/origin/master)" == "$source_sha" ]] \
-  || fail "internal master advanced during import; refusing to push"
-[[ -z "$(git status --porcelain --untracked-files=all)" ]] || fail "worktree changed before push"
+revalidate_sources() {
+  if ! fetch_internal_master; then
+    fail "could not recheck internal origin/master"
+  fi
+  [[ "$(git rev-parse refs/remotes/origin/master)" == "$source_sha" ]] \
+    || fail "internal master advanced during import; refusing to push"
+  [[ -z "$(git status --porcelain --untracked-files=all)" ]] || fail "worktree changed before push"
+  curl --fail --silent --show-error -H "Accept: application/vnd.github+json" \
+    "$github_api_base/repos/$github_repository/pulls/$pr_number" > "$work_dir/pr-recheck.json"
+  jq -e --arg sha "$expected_head_sha" --arg repo "$github_repository" \
+    '.state == "open" and .head.sha == $sha and .base.ref == "main" and .base.repo.full_name == $repo' \
+    "$work_dir/pr-recheck.json" >/dev/null || fail "公开申请已变化，停止导入"
+}
+validate_remote_import() {
+  [[ "$(git ls-remote --heads origin "refs/heads/$import_branch" | cut -f1)" == "$imported_tip" ]] \
+    || fail "导入分支已变化；停止申请操作，不覆盖或重试"
+}
+revalidate_sources
 
 if [[ "$remote_branch_exists" == "false" ]]; then
   git_credentials="$(printf '%s:%s' "$code_username" "$code_pat" | base64 | tr -d '\n')"
   auth_header="AUTHORIZATION: basic $git_credentials"
-  if ! git -c "http.https://code.alibaba-inc.com/.extraheader=$auth_header" \
-    push --quiet --no-force "$code_git_url" "HEAD:refs/heads/$import_branch"; then
-    fail "could not push the import branch without force"
-  fi
+  audit_status=branch-requested
+  write_metadata
+  git -c "http.https://code.alibaba-inc.com/.extraheader=$auth_header" \
+    push --quiet --no-force "$code_git_url" "HEAD:refs/heads/$import_branch" || true
+  [[ "$(git ls-remote --heads origin "refs/heads/$import_branch" | cut -f1)" == "$imported_tip" ]] \
+    || fail "导入分支写入未确认；禁止自动重试"
   push_performed=true
   remote_branch_state="created"
+  write_metadata
   printf 'internal import branch created: %s\n' "$import_branch"
 else
   printf 'internal import branch already matches: %s\n' "$import_branch"
 fi
 
+validate_remote_import
 if [[ -z "$merge_request_url" ]]; then
+  revalidate_sources
+  validate_remote_import
   mr_payload="$work_dir/mr-payload.json"
   commit_manifest="$(cat "$results_dir/commits.txt")"
   printf -v mr_body 'Imports %s at head `%s`.\n\n- Contributor: `%s`\n- Imported by: `%s`\n- Aone pipeline: %s\n- Internal base: `%s`\n\nCommit mapping (`public SHA internal SHA author subject`):\n\n```text\n%s\n```\n\nThis MR is created for human review. It does not merge automatically and does not run code from the public PR during import.' \
@@ -309,18 +357,17 @@ if [[ -z "$merge_request_url" ]]; then
     '{title:$title,source_branch:$source_branch,target_branch:$target_branch,description:$description}' \
     > "$mr_payload"
   mr_response="$work_dir/mr-response.json"
-  if ! curl --fail --silent --show-error \
-    -X POST \
-    -H "PRIVATE-TOKEN: $code_pat" \
-    -H "Content-Type: application/json" \
-    --data-binary "@$mr_payload" \
-    "$code_api_v4_base/projects/$code_project_id/merge_requests" \
-    > "$mr_response"; then
-    fail "import branch was pushed but the internal MR could not be created; rerun to reuse the branch"
-  fi
-  merge_request_url="$(jq -er '.web_url' "$mr_response")"
+  audit_status=mr-requested
+  write_metadata
+  curl --fail --silent --show-error -X POST -H "PRIVATE-TOKEN: $code_pat" \
+    -H "Content-Type: application/json" --data-binary "@$mr_payload" \
+    "$code_api_v4_base/projects/$code_project_id/merge_requests" > "$mr_response" || true
+  read_mrs
+  validate_mr
+  write_metadata
 fi
 
+validate_remote_import
 audit_status="completed"
 write_metadata
 printf 'internal MR ready: %s\n' "$merge_request_url"

@@ -1,16 +1,11 @@
-# 多语言检查的自动触发入口；任务片段从本次运行的同一提交引入。
-# 不接入正式发布或真实云测试；敏感信息扫描见 security-scan.yml。
-name: "wuying-sdk CI"
+# v2 全量认证入口。注册新入口并完成真实 dry-run 前，旧流水线仍保留为回退。
+name: "wuying-sdk Certification v2"
 triggers:
   push:
-    branches: [master, "feature/*", "fix/*", "refactor/*", "release/**"]
-  merge_request:
-    types: [opened, reopened]
-    target-branches: [master]
+    branches: [master]
 params:
   whitespace_base_sha:
-    name: 人工运行确认过的空白检查基线
-    description: 自动触发使用 MR 或 Push 事件基线；没有有效基线时必须显式填写完整祖先 SHA。
+    name: master push 的完整祖先 SHA
     default: ""
   runs_on_resources:
     name: 资源规格
@@ -19,9 +14,9 @@ params:
 strategy:
   fast-fail: false
   concurrency:
-    group: "${{git.merge_request?.id ?: git.branch ?: pipeline.inst.creator}}"
+    group: "certification-${{git.commitId}}"
     parallelism: 1
-    cancel-in-progress: true
+    cancel-in-progress: false
 jobs:
   node-sdk-check:
     <<: !include jobs/node-sdk-check.yaml
@@ -33,6 +28,8 @@ jobs:
     <<: !include jobs/go-sdk-compatibility.yaml
   java-sdk-check:
     <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
   cli-check:
     <<: !include jobs/cli-check.yaml
   android-host-check:
@@ -45,6 +42,8 @@ jobs:
     <<: !include jobs/docs-site-check.yaml
   changelog-check:
     <<: !include jobs/changelog-check.yaml
+  yy-sensitive-scan:
+    <<: !include jobs/yy-sensitive-scan.yaml
   admission-gate:
     needs:
       - node-sdk-check
@@ -52,10 +51,16 @@ jobs:
       - node-sdk-compatibility
       - go-sdk-compatibility
       - java-sdk-check
+      - java-sdk-check-11
       - cli-check
       - android-host-check
       - local-contract-check
       - docs-check
       - docs-site-check
       - changelog-check
+      - yy-sensitive-scan
     <<: !include jobs/admission-gate.yaml
+  certification:
+    # admission-gate 已完整依赖并逐项拒绝所有非 SUCCESS 状态。
+    needs: [admission-gate]
+    <<: !include jobs/certification.yaml

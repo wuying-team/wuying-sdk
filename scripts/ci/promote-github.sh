@@ -8,7 +8,19 @@ mkdir -p "$results_dir"
 source_sha="${SOURCE_SHA:-}"
 source_branch="${SOURCE_BRANCH:-}"
 trigger_mode="${AONE_TRIGGER_MODE:-}"
-dry_run="${PROMOTION_DRY_RUN:-true}"
+execute_promotion="${EXECUTE_PROMOTION:-false}"
+dry_run=true
+[[ "$execute_promotion" != true ]] || dry_run=false
+agent_approved="${AGENT_TASK_APPROVED:-false}"
+expected_source_sha="${EXPECTED_SOURCE_SHA:-}"
+enable_auto_merge="${ENABLE_AUTO_MERGE:-false}"
+phase=validating
+public_commit=""
+promotion_branch=""
+pr_url=""
+public_base=""
+source_tree=""
+work_dir=""
 allow_initial_import="${ALLOW_INITIAL_IMPORT:-false}"
 github_repository="${GITHUB_REPOSITORY:-}"
 pipeline_url="${AONE_PIPELINE_URL:-unknown}"
@@ -19,35 +31,79 @@ fail() {
   exit 1
 }
 
+write_mapping() {
+  jq -n --arg internalCommit "$source_sha" --arg internalTree "$source_tree" \
+    --arg publicCommit "$public_commit" --arg publicBranch "$promotion_branch" \
+    --arg pullRequestUrl "$pr_url" --arg pipelineUrl "$pipeline_url" --arg dryRun "$dry_run" \
+    --arg triggerMode "$trigger_mode" --arg agentApproved "$agent_approved" \
+    --arg expectedSourceSha "$expected_source_sha" --arg status "$phase" \
+    --arg publicBase "$public_base" --arg runId "$pipeline_run_id" \
+    '{internalCommit:$internalCommit,internalTree:$internalTree,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true"),triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,status:$status,publicBase:$publicBase,runId:$runId}' \
+    > "$results_dir/mapping.json"
+}
+cleanup() {
+  local result=$?
+  trap - EXIT
+  if [[ "$result" != 0 ]]; then phase="failed-$phase"; fi
+  write_mapping || true
+  [[ -z "$work_dir" ]] || rm -rf "$work_dir"
+  exit "$result"
+}
+trap cleanup EXIT
+
 [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || fail "SOURCE_SHA must be a full lowercase Git commit"
 [[ "$source_branch" == "master" ]] || fail "only the internal master branch may be promoted"
-[[ "$trigger_mode" == "MANUAL" ]] || fail "the promotion pipeline must be started manually"
-[[ "$dry_run" == "true" || "$dry_run" == "false" ]] || fail "PROMOTION_DRY_RUN must be true or false"
+[[ "$agent_approved" == true || "$agent_approved" == false ]] || fail "Agent 任务授权必须为布尔值"
+case "$trigger_mode" in
+  MANUAL) ;;
+  AGENT) [[ "$agent_approved" == true ]] || fail "Agent 缺少任务授权" ;;
+  *) fail "仅允许人工或已授权 Agent 任务" ;;
+esac
+[[ "$execute_promotion" == true || "$execute_promotion" == false ]] || fail "EXECUTE_PROMOTION 必须为布尔值"
+[[ "$enable_auto_merge" == true || "$enable_auto_merge" == false ]] || fail "ENABLE_AUTO_MERGE 必须为布尔值"
+if [[ "$trigger_mode" == AGENT || -n "$expected_source_sha" ]]; then
+  [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ && "$expected_source_sha" != 0000000000000000000000000000000000000000 && "$expected_source_sha" == "$source_sha" ]] || fail "固定来源不匹配"
+fi
+[[ "$github_repository" == wuying-team/wuying-sdk ]] || fail "公开目标仓库不匹配"
+[[ "$pipeline_run_id" =~ ^[1-9][0-9]*$ ]] || fail "运行编号非法"
+[[ "$pipeline_url" =~ ^https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/[1-9][0-9]*/runs/$pipeline_run_id$ ]] || fail "运行来源链接不匹配"
 [[ "$allow_initial_import" == "true" || "$allow_initial_import" == "false" ]] || fail "ALLOW_INITIAL_IMPORT must be true or false"
 
 cd "$repo_root"
 actual_sha="$(git rev-parse HEAD)"
 [[ "$actual_sha" == "$source_sha" ]] || fail "checked out commit does not match SOURCE_SHA"
 
+# 只重试读取 Git 对象；推送、建 PR 和合并请求仍须精确回读，不能重放。
+readonly_fetch() {
+  local label="$1" directory="$2" attempt
+  shift 2
+  for attempt in 1 2 3; do
+    printf '%s：只读拉取（%s/3）\n' "$label" "$attempt" >&2
+    if git -C "$directory" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+      -c "http.https://github.com/.extraheader=${auth_header:-}" fetch "$@"; then
+      return 0
+    fi
+    [[ "$attempt" == 3 ]] || sleep 5
+  done
+  return 1
+}
+
 # 分支名校验不能代替提交来源校验；显式更新内网 master，避免使用过期引用。
 # 浅克隆需补齐历史，否则已合入 master 的旧提交也可能被误判为非祖先。
+phase=internal-fetch
 fetch_args=(--quiet --no-tags)
 shallow_repository="$(git rev-parse --is-shallow-repository)"
 if [[ "$shallow_repository" == "true" ]]; then
   fetch_args+=(--unshallow)
 fi
-git fetch "${fetch_args[@]}" origin "refs/heads/master:refs/remotes/origin/master" \
-  || fail "could not fetch internal origin/master history"
+readonly_fetch "内网 master" "$repo_root" "${fetch_args[@]}" origin "refs/heads/master:refs/remotes/origin/master" \
+  || fail "内网 master 拉取失败，已停止；未跳过来源核验"
 git merge-base --is-ancestor "$source_sha" refs/remotes/origin/master \
   || fail "SOURCE_SHA is not in internal origin/master history"
 
 source_tree="$(git rev-parse "$source_sha^{tree}")"
 
 work_dir="$(mktemp -d)"
-cleanup() {
-  rm -rf "$work_dir"
-}
-trap cleanup EXIT
 
 snapshot_dir="$work_dir/snapshot"
 verify_dir="$work_dir/verify"
@@ -64,29 +120,8 @@ git -C "$verify_dir" add --force --all
 verified_tree="$(git -C "$verify_dir" write-tree)"
 [[ "$verified_tree" == "$source_tree" ]] || fail "exported snapshot tree differs from the internal commit"
 
-write_mapping() {
-  local public_commit="${1:-}"
-  local public_branch="${2:-}"
-  local pull_request_url="${3:-}"
-  jq -n \
-    --arg internalCommit "$source_sha" \
-    --arg internalTree "$source_tree" \
-    --arg publicCommit "$public_commit" \
-    --arg publicBranch "$public_branch" \
-    --arg pullRequestUrl "$pull_request_url" \
-    --arg pipelineUrl "$pipeline_url" \
-    --arg dryRun "$dry_run" \
-    '{internalCommit:$internalCommit,internalTree:$internalTree,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true")}' \
-    > "$results_dir/mapping.json"
-}
-
-if [[ "$dry_run" == "true" ]]; then
-  write_mapping
-  printf 'snapshot verified: commit=%s tree=%s\n' "$source_sha" "$source_tree"
-  exit 0
-fi
-
-[[ "$github_repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "GITHUB_REPOSITORY must be owner/repository"
+write_mapping
+if [[ "$dry_run" == false ]]; then
 : "${GITHUB_APP_ID:?missing WUYING_GITHUB_APP_ID secret}"
 : "${GITHUB_APP_INSTALLATION_ID:?missing WUYING_GITHUB_APP_INSTALLATION_ID secret}"
 : "${GITHUB_APP_PRIVATE_KEY:?missing WUYING_GITHUB_APP_PRIVATE_KEY secret}"
@@ -136,7 +171,20 @@ git_credentials="$(printf 'x-access-token:%s' "$installation_token" | openssl ba
 auth_header="AUTHORIZATION: basic $git_credentials"
 public_dir="$work_dir/public"
 remote_url="https://github.com/$github_repository.git"
-git -c "http.https://github.com/.extraheader=$auth_header" clone --quiet "$remote_url" "$public_dir"
+fi
+api_headers=(-H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+if [[ -n "${installation_token:-}" ]]; then api_headers+=(-H "Authorization: Bearer $installation_token"); fi
+api_base="https://api.github.com"
+public_dir="$work_dir/public"
+remote_url="https://github.com/$github_repository.git"
+# 仅获取 main 的完整历史，不拉取 docs-site、其他分支或标签；保留审计记录追溯。
+# 在空的隔离仓库中 fetch 可复用部分对象，失败不触碰公开分支或可信检出。
+phase=public-fetch
+write_mapping
+git -C "$work_dir" init --quiet "$public_dir"
+git -C "$public_dir" remote add origin "$remote_url"
+readonly_fetch "公开 main" "$public_dir" --quiet --no-tags origin "refs/heads/main:refs/remotes/origin/main" \
+  || fail "公开 main 拉取失败，已停止；未写入远端"
 git -C "$public_dir" config user.name "wuying-sdk-promotion[bot]"
 git -C "$public_dir" config user.email "wuying-sdk-promotion[bot]@users.noreply.github.com"
 
@@ -156,7 +204,8 @@ safe_run_id="$(printf '%s' "$pipeline_run_id" | tr -cd '0-9')"
 promotion_branch="promote/$short_sha-$safe_run_id"
 
 if [[ "$has_public_main" == "true" ]]; then
-  [[ "$allow_initial_import" == "false" ]] || fail "ALLOW_INITIAL_IMPORT must be false after public main exists"
+  [[ "$allow_initial_import" == "false" ]] || fail "常规晋级禁止首次导入旁路"
+  public_base="$(git -C "$public_dir" rev-parse origin/main)"
   # main 禁止直推且只经晋级 PR 合并，其 tree 应恒等于上次晋级的内网快照；否则说明有未导入内网的改动，整树快照会把它覆盖。
   # 提交信息由多个 -m 段落组成，Internal-Commit 不是最后一段的 trailer，因此按行匹配而不是用 %(trailers) 解析。
   last_internal="$(git -C "$public_dir" log -1 -E --grep='^Internal-Commit: [0-9a-f]{40}$' --format=%B "origin/$default_branch" \
@@ -167,21 +216,16 @@ if [[ "$has_public_main" == "true" ]]; then
   [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(git rev-parse "$last_internal^{tree}")" ]] \
     || fail "public main contains changes not present in the last promoted internal snapshot; import them into internal master first"
   open_prs="$work_dir/open-promotion-prs.json"
-  curl --fail --silent --show-error \
-    -H "Accept: application/vnd.github+json" \
-    -H "Authorization: Bearer $installation_token" \
-    -H "X-GitHub-Api-Version: $api_version" \
-    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
-    > "$open_prs"
-  if jq -e --arg repo "$github_repository" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")))' "$open_prs" >/dev/null; then
+  curl --fail --silent --show-error "${api_headers[@]}" \
+    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" > "$open_prs"
+  [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
+  if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
     fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
   fi
   git -C "$public_dir" switch --quiet --create "$promotion_branch" "origin/$default_branch"
   git -C "$public_dir" rm -r -f --ignore-unmatch . >/dev/null
 else
-  [[ "$allow_initial_import" == "true" ]] || fail "public repository is empty; rerun once with ALLOW_INITIAL_IMPORT=true"
-  git -C "$public_dir" symbolic-ref HEAD "refs/heads/$default_branch"
-  promotion_branch="$default_branch"
+  fail "公开 main 不存在；常规晋级禁止再次首次迁移"
 fi
 
 cp -a "$snapshot_dir/." "$public_dir/"
@@ -190,25 +234,45 @@ public_tree="$(git -C "$public_dir" write-tree)"
 [[ "$public_tree" == "$source_tree" ]] || fail "public candidate tree differs from the admitted internal tree"
 
 if git -C "$public_dir" diff --cached --quiet; then
-  write_mapping "$(git -C "$public_dir" rev-parse HEAD)" "$default_branch" ""
+  public_commit="$(git -C "$public_dir" rev-parse HEAD)"
+  phase=already-current
+  promotion_branch="$default_branch"
+  write_mapping
   printf 'public main already contains tree %s; nothing to promote\n' "$source_tree"
   exit 0
 fi
 
-git -C "$public_dir" commit --quiet \
+commit_time="$(git show -s --format=%ct "$source_sha")"
+GIT_AUTHOR_DATE="@$commit_time +0000" GIT_COMMITTER_DATE="@$commit_time +0000" git -C "$public_dir" -c core.hooksPath=/dev/null commit --quiet \
   -m "Promote internal snapshot $short_sha" \
   -m "Internal-Commit: $source_sha" \
   -m "Aone-Pipeline: $pipeline_url"
 public_commit="$(git -C "$public_dir" rev-parse HEAD)"
 
-git -C "$public_dir" -c "http.https://github.com/.extraheader=$auth_header" \
-  push --quiet origin "HEAD:refs/heads/$promotion_branch"
-
-if [[ "$has_public_main" == "false" ]]; then
-  write_mapping "$public_commit" "$default_branch" ""
-  printf 'initial audited root snapshot imported to %s at %s\n' "$default_branch" "$public_commit"
+phase=candidate-verified
+write_mapping
+if [[ "$dry_run" == true ]]; then
+  phase=preflight-passed
+  printf '来源、同树快照及公开基线预检通过；没有取得写令牌或写入远端。\n'
   exit 0
 fi
+
+check_base() {
+  [[ "$(git -C "$public_dir" ls-remote origin refs/heads/main | cut -f1)" == "$public_base" ]] || fail "公开 main 已变化，停止写入"
+}
+check_base
+remote_tip="$(git -C "$public_dir" ls-remote origin "refs/heads/$promotion_branch" | cut -f1)"
+if [[ -n "$remote_tip" ]]; then
+  [[ "$remote_tip" == "$public_commit" ]] || fail "同名分支的来源、运行或内容不一致"
+else
+  phase=branch-requested
+  write_mapping
+  git -C "$public_dir" -c "http.https://github.com/.extraheader=$auth_header" \
+    push --quiet --no-force origin "HEAD:refs/heads/$promotion_branch" || true
+  [[ "$(git -C "$public_dir" ls-remote origin "refs/heads/$promotion_branch" | cut -f1)" == "$public_commit" ]] || fail "分支写入未确认；禁止重试"
+fi
+phase=branch-confirmed
+write_mapping
 
 pr_payload="$work_dir/pr.json"
 printf -v pr_body 'Automated promotion of admitted internal commit `%s`.\n\nAone pipeline: %s\n\nThe tree object must remain `%s`. Approve only after all required GitHub checks pass.' \
@@ -221,16 +285,75 @@ jq -n \
   '{title:$title,head:$head,base:$base,body:$body,maintainer_can_modify:false}' \
   > "$pr_payload"
 pr_response="$work_dir/pr-response.json"
-curl --fail --silent --show-error \
-  -X POST \
-  -H "Accept: application/vnd.github+json" \
-  -H "Authorization: Bearer $installation_token" \
-  -H "X-GitHub-Api-Version: $api_version" \
-  "$api_base/repos/$github_repository/pulls" \
-  --data-binary "@$pr_payload" \
-  > "$pr_response"
-pr_url="$(jq -er '.html_url' "$pr_response")"
-pr_node_id="$(jq -er '.node_id' "$pr_response")"
+read_pr() {
+  curl --fail --silent --show-error "${api_headers[@]}" \
+    "$api_base/repos/$github_repository/pulls?state=all&head=${github_repository%/*}:$promotion_branch&base=main&per_page=100" > "$work_dir/exact-prs.json"
+  jq -e 'length <= 1' "$work_dir/exact-prs.json" >/dev/null || fail "同一来源存在多个申请"
+}
+check_base
+read_pr
+if [[ "$(jq length "$work_dir/exact-prs.json")" == 0 ]]; then
+  phase=pr-requested
+  write_mapping
+  curl --fail --silent --show-error -X POST "${api_headers[@]}" \
+    "$api_base/repos/$github_repository/pulls" --data-binary "@$pr_payload" > "$pr_response" || true
+  read_pr
+fi
+validate_pr() {
+  jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" --arg sha "$public_commit" \
+    --arg base "$public_base" --arg body "$pr_body" --arg state "${1:-open}" \
+    'length == 1 and (.[0] | .state == $state and .user.type == "Bot" and .head.repo.full_name == $repo and .head.ref == $branch and .head.sha == $sha and .base.repo.full_name == $repo and .base.ref == "main" and ($state == "closed" or .base.sha == $base) and .body == $body)' \
+    "$work_dir/exact-prs.json" >/dev/null || fail "申请写入未确认或来源、内容已改变；禁止重试"
+}
+validate_pr
+pr_url="$(jq -er '.[0].html_url' "$work_dir/exact-prs.json")"
+pr_node_id="$(jq -er '.[0].node_id' "$work_dir/exact-prs.json")"
+phase=pr-confirmed-awaiting-review
+write_mapping
+if [[ "$enable_auto_merge" == false ]]; then
+  printf '晋级 PR 已确认：%s；仍需平台保护、检查及独立评审，尚未完成合并。\n' "$pr_url"
+  exit 0
+fi
+phase=protection-check
+# 使用既有只读身份回读保护，不增发 App 权限，也不回退个人令牌。
+PUBLIC_BASE_SHA="$public_base" python3 - <<'PY'
+import importlib.util, json, os, urllib.request
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('distribution', Path('scripts/release/node-distribution.py'))
+d = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(d)
+d.require(os.environ.get('GITHUB_READONLY_CONFIRMED') == 'true' and os.environ.get('GITHUB_READ_TOKEN'),
+          '保护核验缺少已隔离确认的只读身份')
+class API:
+    def get(self, path):
+        headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+        if os.environ.get('GITHUB_READ_TOKEN'):
+            headers['Authorization'] = 'Bearer ' + os.environ['GITHUB_READ_TOKEN']
+        request = urllib.request.Request('https://api.github.com/repos/' + d.REPOSITORY + ('/' + path if path else ''), headers=headers)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    def pages(self, path):
+        rows = []
+        for page in range(1, 101):
+            values = self.get(path + ('&' if '?' in path else '?') + f'per_page=100&page={page}')
+            rows.extend(values)
+            if len(values) < 100:
+                return rows
+        raise ValueError('保护规则分页超限')
+try:
+    d.require(d.protected_main(API(), auto_merge=True) == os.environ['PUBLIC_BASE_SHA'], '公开基线已变化')
+except Exception:
+    raise SystemExit('无法证明受保护自动合并条件；PR 已保存，停止该阶段，不扩大权限')
+PY
+check_base
+read_pr
+validate_pr
+[[ "$(jq -r '.[0].node_id' "$work_dir/exact-prs.json")" == "$pr_node_id" ]] || fail "申请身份已变化"
+if jq -e '.[0].auto_merge.merge_method == "merge"' "$work_dir/exact-prs.json" >/dev/null; then
+  phase=auto-merge-confirmed-awaiting-review
+  printf '受保护自动合并已确认：%s；仍需等待实际合并终态。\n' "$pr_url"
+  exit 0
+fi
 
 # Auto-merge remains blocked until repository rules report all checks and the human
 # approval as satisfied. Repository setup must require at least one approving review.
@@ -241,17 +364,35 @@ jq -n \
   '{query:$query,variables:{id:$id}}' \
   > "$graphql_payload"
 graphql_response="$work_dir/auto-merge-response.json"
+phase=auto-merge-requested
+write_mapping
 curl --fail --silent --show-error \
   -X POST \
   -H "Authorization: Bearer $installation_token" \
   -H "Content-Type: application/json" \
   "$api_base/graphql" \
   --data-binary "@$graphql_payload" \
-  > "$graphql_response"
-if jq -e '.errors | length > 0' "$graphql_response" >/dev/null 2>&1; then
-  jq -r '.errors[].message' "$graphql_response" >&2
-  fail "could not enable protected auto-merge"
+  > "$graphql_response" || true
+# 超时或响应错误也先回读精确 PR，不重放自动合并请求，不输出认证响应。
+read_pr
+if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-prs.json" >/dev/null; then
+  validate_pr closed
+  [[ "$(jq -r '.[0].node_id' "$work_dir/exact-prs.json")" == "$pr_node_id" ]] || fail "合并申请身份已变化"
+  merged_sha="$(jq -er '.[0].merge_commit_sha' "$work_dir/exact-prs.json")"
+  curl --fail --silent --show-error "${api_headers[@]}" \
+    "$api_base/repos/$github_repository/git/commits/$merged_sha" > "$work_dir/merged.json"
+  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$source_tree" \
+    '.parents | length == 2' "$work_dir/merged.json" >/dev/null || fail "合并父提交数量不符"
+  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$source_tree" \
+    '.parents[0].sha == $base and .parents[1].sha == $public and .tree.sha == $tree' \
+    "$work_dir/merged.json" >/dev/null || fail "合并来源或内容不符"
+  [[ "$(git -C "$public_dir" ls-remote origin refs/heads/main | cut -f1)" == "$merged_sha" ]] || fail "合并后 main 已变化，需重新验收"
+  phase=merged-confirmed
+else
+  check_base
+  validate_pr
+  jq -e '.[0].auto_merge.merge_method == "merge"' "$work_dir/exact-prs.json" >/dev/null || fail "自动合并未确认；禁止自动重试"
+  phase=auto-merge-confirmed-awaiting-review
 fi
-
-write_mapping "$public_commit" "$promotion_branch" "$pr_url"
-printf 'promotion PR created: %s\n' "$pr_url"
+write_mapping
+printf '自动合并阶段已回读：%s，状态=%s。\n' "$pr_url" "$phase"

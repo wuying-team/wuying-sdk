@@ -6,6 +6,17 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 INCLUDE = ROOT / ".aoneci/include"
+ACTIVE_ENTRIES = ROOT / ".aoneci"
+LEGACY_ENTRIES = ROOT / "docs/archive/cicd/legacy-aoneci"
+LEGACY_ENTRY_NAMES = {
+    "pipeline-ci.yml",
+    "toolchain-acceptance.yml",
+    "promote-github-v2.yml",
+    "bootstrap-github.yml",
+    "release-plan-v2.yml",
+    "result-archive-v2.yml",
+    "security-scan.yml",
+}
 
 
 def expand(path, stack=()):
@@ -43,10 +54,11 @@ if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         raise SystemExit("用法：python3 scripts/ci/expand-aone-includes.py .ci-results/pipeline-expanded.yml [入口文件名]")
     entry = sys.argv[2] if len(sys.argv) == 3 else "pipeline-ci.yml"
-    if entry not in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml", "publish-node-anpm.yml", "release-prepare.yml", "release-evidence-check.yml"):
-        raise SystemExit("仅允许展开已知 CI、晋级或发布入口")
+    if entry not in ("pipeline-ci.yml", "ci-change.yml", "ci-certify.yml", "toolchain-sync.yml", "toolchain-acceptance.yml", "promote-github.yml", "promote-github-v2.yml", "bootstrap-github.yml", "publish-node-anpm.yml", "release-prepare.yml", "release-plan-v2.yml", "result-archive-v2.yml", "release-evidence-check.yml", "import-github-pr.yml", "security-scan.yml"):
+        raise SystemExit("仅允许展开已知 CI、扫描、晋级、导入或发布入口")
     destination = Path(sys.argv[1]).resolve()
     if ROOT / ".ci-results" not in destination.parents:
         raise SystemExit("展开文件只允许写入 .ci-results")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(expand(ROOT / ".aoneci" / entry))
+    entry_root = LEGACY_ENTRIES if entry in LEGACY_ENTRY_NAMES else ACTIVE_ENTRIES
+    destination.write_text(expand(entry_root / entry))

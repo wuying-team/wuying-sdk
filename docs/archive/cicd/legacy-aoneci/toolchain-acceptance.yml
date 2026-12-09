@@ -1,0 +1,118 @@
+# 历史回退文件，不再注册；候选验收已并入 toolchain-sync.yml operation=accept。
+# 无 triggers：只验收已构建候选镜像，不构建、不发布 SDK，也不持有写入身份。
+name: "wuying-sdk CI Toolchain 候选验收"
+params:
+  expected_source_sha:
+    name: 已审核 master 的完整 SHA
+    default: ""
+  acceptance_approved:
+    name: 候选 digest 与验收范围已人工批准
+    type: boolean
+    default: false
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi"]
+strategy:
+  fast-fail: true
+  concurrency:
+    group: "wuying-sdk-toolchain-acceptance-${{params.runs_on_resources}}"
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  accept-docs-image:
+    name: "按 digest 验收离线文档工具链"
+    image: hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs@sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 25m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          node-version: "22.22.2"
+          python-version: "3.11"
+      - name: "核验来源、镜像内 runtime 与依赖"
+        shell: bash
+        envs:
+          ACCEPTANCE_APPROVED: "${{params.acceptance_approved}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "${{git.branch}}" = master
+          test "$(git rev-parse HEAD)" = "${{params.expected_source_sha}}"
+          test "$ACCEPTANCE_APPROVED" = true
+          test "$WUYING_TOOLCHAIN_OFFLINE_REQUIRED" = true
+          test "$WUYING_MINTLIFY_FRAMEWORK_DIR" = /opt/wuying/toolchains/mintlify/0.0.4475/mint
+          test ! -L "$WUYING_MINTLIFY_FRAMEWORK_DIR"
+          test "$(cat "$WUYING_MINTLIFY_FRAMEWORK_DIR/mint-version.txt")" = 0.0.4475
+          python3 - <<'PY'
+          import json, os
+          root = os.environ["WUYING_MINTLIFY_FRAMEWORK_DIR"]
+          with open(os.path.join(root, "apps/client/package.json"), encoding="utf-8") as stream:
+              package = json.load(stream)
+          assert package["name"] == "@mintlify/client"
+          assert package["version"] == "0.0.4475"
+          PY
+          find "$WUYING_MINTLIFY_FRAMEWORK_DIR" -type l -exec false {} +
+          python3 scripts/ci/toolchain.py check
+          mkdir -p .ci-results/toolchain-acceptance
+          git rev-parse HEAD > .ci-results/toolchain-acceptance/revision.txt
+          printf '%s\n' "${{params.runs_on_resources}}" > .ci-results/toolchain-acceptance/resources.txt
+          printf '%s\n' 'sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d' \
+            > .ci-results/toolchain-acceptance/docs-image-digest.txt
+          {
+            node --version
+            npm --version
+            python3 --version
+            npm ci --include=dev --prefix docs-site
+          } 2>&1 | tee .ci-results/toolchain-acceptance/install.log
+      - name: "使用镜像内 runtime 完成严格文档验收"
+        shell: bash
+        envs:
+          # 依赖已在前一步固定安装；禁止 npm 在验收阶段补取缺失内容。
+          npm_config_offline: "true"
+          SOURCE_COMMIT: "${{git.commitId}}"
+          RUN_RESOURCES: "${{params.runs_on_resources}}"
+          BASE_IMAGE: "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-base@sha256:479b4e28b51bf96aed1715785120cc37bf8c42bf095285cfd2b3cc8d8f2e8703"
+          DOCS_IMAGE: "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs@sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d"
+        run: |
+          set -uo pipefail
+          cd "$AONE_CI_SOURCE"
+          failed=()
+          for check in check-api check-examples validate links; do
+            echo "== docs:${check}"
+            if ! npm run --prefix docs-site "docs:${check}" \
+              2>&1 | tee ".ci-results/toolchain-acceptance/${check}.log"; then
+              failed+=("docs:${check}")
+            fi
+          done
+          if [[ -n "$(git status --porcelain=v1 -- docs-site)" ]]; then
+            git status --porcelain=v1 -- docs-site | tee .ci-results/toolchain-acceptance/unexpected-changes.log
+            failed+=("docs-site worktree changed")
+          fi
+          if (( ${#failed[@]} )); then
+            printf 'Failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
+          python3 - <<'PY' > .ci-results/toolchain-acceptance/result.json
+          import json, os
+          print(json.dumps({
+            "schemaVersion": 1,
+            "status": "accepted",
+            "sourceCommit": os.environ["SOURCE_COMMIT"],
+            "resources": os.environ["RUN_RESOURCES"],
+            "baseImage": os.environ["BASE_IMAGE"],
+            "docsImage": os.environ["DOCS_IMAGE"],
+            "runtimeVersion": "0.0.4475",
+            "offlineRuntimeRequired": True,
+            "checks": ["docs:check-api", "docs:check-examples", "docs:validate", "docs:links"]
+          }, ensure_ascii=False, indent=2, sort_keys=True))
+          PY
+      - name: "上传候选验收证据"
+        uses: upload-artifact@1.1.4
+        when: ${{always()}}
+        inputs:
+          name: "wuying-sdk-toolchain-acceptance-${{params.runs_on_resources}}"
+          path: .ci-results/toolchain-acceptance/**
+          retention-days: 30
+          if-no-files-found: error

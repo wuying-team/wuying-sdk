@@ -819,6 +819,16 @@ func (m *memStore) LoadDurable(ctx context.Context, groupID string, afterSeq uin
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	byID := m.inbox[groupID]
+	// The apply loop reads one contiguous inbox record at a time. Avoid sorting
+	// the entire remaining test inbox for every record; large race-test fixtures
+	// otherwise turn this in-memory helper into quadratic work unrelated to the
+	// production store contract. Gaps and multi-record reads still use the
+	// ordered fallback below.
+	if limit == 1 && afterSeq != ^uint64(0) {
+		if rec, ok := byID[afterSeq+1]; ok {
+			return []DurableRecord{rec}, nil
+		}
+	}
 	seqs := make([]uint64, 0, len(byID))
 	for seq := range byID {
 		if seq > afterSeq {
@@ -834,6 +844,54 @@ func (m *memStore) LoadDurable(ctx context.Context, groupID string, afterSeq uin
 		out = append(out, byID[seq])
 	}
 	return out, nil
+}
+
+func TestMemStoreLoadDurableOrdering(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	maxSeq := ^uint64(0)
+	// Insert out of order and leave a gap so the contiguous fast path cannot
+	// accidentally change ordering, pagination, duplicate, or overflow behavior.
+	for _, seq := range []uint64{maxSeq, 3, 1, 5, 2, 0} {
+		rec := DurableRecord{GroupID: "g", Seq: seq, MessageID: fmt.Sprint(seq)}
+		if _, err := store.AppendDurable(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+		duplicate, err := store.AppendDurable(ctx, rec)
+		if err != nil || !duplicate.Duplicate {
+			t.Fatalf("duplicate semantics changed: seq=%d result=%+v err=%v", seq, duplicate, err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		group string
+		after uint64
+		limit int
+		want  []uint64
+	}{
+		{"first", "g", 0, 1, []uint64{1}},
+		{"contiguous", "g", 1, 1, []uint64{2}},
+		{"gap", "g", 3, 1, []uint64{5}},
+		{"multiple", "g", 1, 3, []uint64{2, 3, 5}},
+		{"page", "g", 3, 3, []uint64{5, maxSeq}},
+		{"last", "g", maxSeq - 1, 1, []uint64{maxSeq}},
+		{"overflow", "g", maxSeq, 1, nil},
+		{"zero_limit", "g", 0, 0, nil},
+		{"negative_limit", "g", 0, -1, nil},
+		{"missing_group", "absent", 0, 1, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := store.LoadDurable(ctx, tc.group, tc.after, tc.limit)
+			if err != nil || len(rows) != len(tc.want) {
+				t.Fatalf("unexpected rows: rows=%+v want=%v err=%v", rows, tc.want, err)
+			}
+			for i, seq := range tc.want {
+				if rows[i].GroupID != tc.group || rows[i].Seq != seq || rows[i].MessageID != fmt.Sprint(seq) {
+					t.Fatalf("record order or contents changed: rows=%+v want=%v", rows, tc.want)
+				}
+			}
+		})
+	}
 }
 
 func (m *memStore) LoadReceivedSeq(ctx context.Context, groupID string) (uint64, error) {
