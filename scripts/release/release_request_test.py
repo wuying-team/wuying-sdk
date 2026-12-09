@@ -32,6 +32,50 @@ def request_fixture(report=None):
 
 
 class RequestTests(unittest.TestCase):
+    def test_agent_task_authorization_and_preparation_evidence(self):
+        self.assertEqual(r.task_authorization('MANUAL', 'false', '', S)['triggerMode'], 'MANUAL')
+        auth = r.task_authorization('AGENT', 'true', S, S)
+        for trigger, approved, expected in [('PUSH', 'true', S), ('AGENT', 'false', S), ('AGENT', '1', S),
+                                            ('AGENT', 'true', ''), ('AGENT', 'true', HEAD), ('AGENT', 'true', '0' * 40)]:
+            with self.subTest(trigger=trigger, approved=approved, expected=expected), self.assertRaises(ValueError):
+                r.task_authorization(trigger, approved, expected, S)
+        with tempfile.TemporaryDirectory() as temporary:
+            filename = Path(temporary) / 'report.json'
+            audit = filename.parent / 'task-authorization.json'
+            run = {'triggerMode': 'AGENT', 'params': {'agent_task_approved': True, 'expected_source_sha': S,
+                                                     'execute': True, 'approved': True}}
+            with self.assertRaises(ValueError): r.preparation_authorization(run, S, filename)
+            audit.write_text(json.dumps(auth))
+            self.assertEqual(r.preparation_authorization(run, S, filename), auth)
+            for key in ('execute', 'approved', 'agent_task_approved'):
+                for value in (None, False, 1, 'TRUE'):
+                    original = run['params'][key]; run['params'][key] = value
+                    with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                        r.preparation_authorization(run, S, filename)
+                    run['params'][key] = original
+            audit.write_text(json.dumps({**auth, 'triggerMode': 'MANUAL'}))
+            with self.assertRaises(ValueError): r.preparation_authorization(run, S, filename)
+            audit.write_text(json.dumps(auth)); run['params']['expected_source_sha'] = HEAD
+            with self.assertRaises(ValueError): r.preparation_authorization(run, S, filename)
+            self.assertEqual(r.preparation_authorization({'triggerMode': 'MANUAL'}, S, filename)['triggerMode'], 'MANUAL')
+
+    def test_agent_default_preparation_is_read_only_and_audited(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            filename = root / '_output/report.json'; filename.parent.mkdir()
+            filename.write_text(json.dumps(report_fixture()))
+            env = {'TRIGGER_MODE': 'AGENT', 'AGENT_TASK_APPROVED': 'true', 'EXPECTED_SOURCE_SHA': S}
+            with patch.object(r, 'ROOT', root), patch.object(r, 'verify_report') as verify, \
+                 patch.object(r, 'execute') as execute, patch.object(r, 'check_request') as check, \
+                 patch.dict(os.environ, env, clear=True), patch.object(r.os.sys, 'argv', ['request', '--report', '_output/report.json']):
+                r.main()
+                execute.assert_not_called(); check.assert_not_called(); verify.assert_called_once()
+                result = json.loads((root / '.ci-results/release-request/result.json').read_text())
+                self.assertEqual((result['status'], result['triggerMode'], result['agentTaskApproved']), ('dry-run-passed', 'AGENT', True))
+                verify.reset_mock(); os.environ['AGENT_TASK_APPROVED'] = 'false'
+                with self.assertRaises(ValueError): r.main()
+                verify.assert_not_called()
+
     def test_report_validation_does_not_pass_write_credentials_to_generator(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

@@ -43,6 +43,8 @@ env:
   CI_RUN_ID: ${{ inputs.ci_run_id }}
   BATCH: ${{ inputs.batch }}
   BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
+  PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
+  PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
 
 jobs:
   preflight:
@@ -93,6 +95,16 @@ jobs:
             test "$APPROVED" = true
             test "$BATCH_RELEASE_ENABLED" = true
             if [ "$HAS_NODE" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
+          fi
+      - name: 写入前只读核验实际主干及对应生产审批环境
+        if: inputs.execute
+        env:
+          HAS_NODE: ${{ steps.plan.outputs.has_node }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production
+          if [ "$HAS_NODE" = true ]; then
+            python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

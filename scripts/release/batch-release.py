@@ -240,12 +240,13 @@ def verify_release(api, plan, commit, directory, allow_draft=True):
     return release
 
 
-def write_gate(args):
+def write_gate(args, environment='release-production'):
     require(args.execute and args.approved and os.environ.get('BATCH_RELEASE_ENABLED') == 'true'
             and os.environ.get('GITHUB_REPOSITORY') == d.REPOSITORY and args.branch == 'main'
             and os.environ.get('GITHUB_REF') == 'refs/heads/main'
             and os.environ.get('GITHUB_SHA') == d.full_sha(args.commit)
             and d.git('rev-parse', 'HEAD') == args.commit, '缺少批准或发布运行未绑定 Q')
+    d.production_gate(d.GitHub(readonly=True), environment)
 
 
 def draft(args):
@@ -300,7 +301,7 @@ def verify_node_audit(args, plan, digest, mapping):
 
 
 def publish_node(args):
-    write_gate(args)
+    write_gate(args, 'npm-production')
     require(os.environ.get('NPM_PUBLISH_ENABLED') == 'true', '公共 npm 尚未启用')
     plan, digest, mapping = verified_inputs(args)
     verify_release(d.GitHub(), plan, args.commit, Path(args.output))
@@ -374,10 +375,24 @@ def anpm_evidence(run_id, source, plan_digest, version):
     require(re.fullmatch(r'[1-9]\d*', str(run_id)), '内网验收 run ID 非法')
     run = json.loads(d.command(['a1', 'ci', 'run', 'get', str(run_id), '--repo', 'ytz/wuying-sdk', '-f', 'json', '--no-jobs', '--no-hints']))
     require(type(run.get('id')) is int and run['id'] == int(run_id)
-            and type(run.get('projectId')) is int and run['projectId'] > 0
+            and type(run.get('projectId')) is int and run['projectId'] == 309686
             and type(run.get('pipelineId')) is int and run['pipelineId'] > 0
             and run.get('status') == 'SUCCESS' and run.get('revision') == source and run.get('ref') == 'refs/heads/master'
-            and run.get('pipelineName') == 'wuying-sdk Node anpm 发布' and run.get('triggerMode') == 'MANUAL', '内网正式验收来源或终态不匹配')
+            and run.get('pipelineName') == 'wuying-sdk Node anpm 发布'
+            and run.get('triggerMode') in ('MANUAL', 'AGENT'), '内网正式验收来源或终态不匹配')
+    pipeline = json.loads(d.command(['a1', 'ci', 'pipeline', 'get', str(run['pipelineId']), '--repo', 'ytz/wuying-sdk', '-f', 'json', '--no-update-check']))
+    require(isinstance(pipeline, dict) and pipeline.get('id') == run['pipelineId']
+            and pipeline.get('repo') == 'ytz/wuying-sdk' and pipeline.get('path') == '.aoneci/publish-node-anpm.yml',
+            '内网正式验收流水线配置来源不匹配')
+    if run['triggerMode'] == 'AGENT':
+        params = run.get('params')
+        require(isinstance(params, dict) and type(params.get('agent_task_approved')) in (bool, str)
+                and params['agent_task_approved'] in (True, 'true')
+                and params.get('expected_source_sha') == d.full_sha(source)
+                and params.get('channel') == 'stable' and params.get('version') == version
+                and type(params.get('execute_publish')) in (bool, str) and params['execute_publish'] in (True, 'true')
+                and type(params.get('publication_approved')) in (bool, str) and params['publication_approved'] in (True, 'true'),
+                'Agent 正式验收缺少真实授权、执行参数或固定来源')
     started, completed = evidence_time(run.get('startedAt')), evidence_time(run.get('completedAt'))
     require(started <= completed, '内网正式验收运行时间不一致')
     available = json.loads(d.command(['a1', 'ci', 'artifact', 'list', '--run', str(run_id), '--repo', 'ytz/wuying-sdk', '-f', 'json', '--no-hints']))
@@ -393,8 +408,11 @@ def anpm_evidence(run_id, source, plan_digest, version):
             'anpm 验收证据来源、运行窗口或有效期不匹配')
     data = d.command(['a1', 'ci', 'artifact', 'download', 'node-anpm-consumer-audit', '--run', str(run_id), '--repo', 'ytz/wuying-sdk'])
     audit = receipt_from_archive(data, 'candidate.json')
+    if run['triggerMode'] == 'AGENT':
+        require(audit.get('agentTaskApproved') is True and audit.get('expectedSourceSha') == source
+                and audit.get('batchId') == params.get('batch'), 'Agent 正式审计与真实参数不一致')
     require(audit.get('status') == 'verified-consumer' and audit.get('remoteConsumer') == 'passed'
-            and audit.get('sourceRunId') == str(run_id) and audit.get('trigger') == 'MANUAL'
+            and audit.get('sourceRunId') == str(run_id) and audit.get('trigger') == run['triggerMode']
             and audit.get('sourceRunUrl') == f"https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/{run['pipelineId']}/runs/{run_id}"
             and audit.get('tag') == 'latest' and audit.get('version') == version and audit.get('internalCommit') == source
             and audit.get('planSha256') == plan_digest and audit.get('package') == d.INTERNAL_NAME

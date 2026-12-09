@@ -1,0 +1,36 @@
+# Change CI 聚合：选中的任务必须 SUCCESS，未选中的任务必须确实未运行。
+name: "Change CI 质量聚合"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 5m
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "核对影响选择与真实任务状态"
+    shell: bash
+    envs:
+      CHANGE_STATUS_NODE_SDK_CHECK: "${{jobs.node-sdk-check.status}}"
+      CHANGE_STATUS_GO_SDK_CHECK: "${{jobs.go-sdk-check.status}}"
+      CHANGE_STATUS_NODE_SDK_COMPATIBILITY: "${{jobs.node-sdk-compatibility.status}}"
+      CHANGE_STATUS_GO_SDK_COMPATIBILITY: "${{jobs.go-sdk-compatibility.status}}"
+      CHANGE_STATUS_JAVA_SDK_CHECK: "${{jobs.java-sdk-check.status}}"
+      CHANGE_STATUS_JAVA_SDK_CHECK_11: "${{jobs.java-sdk-check-11.status}}"
+      CHANGE_STATUS_CLI_CHECK: "${{jobs.cli-check.status}}"
+      CHANGE_STATUS_ANDROID_HOST_CHECK: "${{jobs.android-host-check.status}}"
+      CHANGE_STATUS_LOCAL_CONTRACT_CHECK: "${{jobs.local-contract-check.status}}"
+      CHANGE_STATUS_DOCS_CHECK: "${{jobs.docs-check.status}}"
+      CHANGE_STATUS_DOCS_SITE_CHECK: "${{jobs.docs-site-check.status}}"
+      CHANGE_STATUS_CHANGELOG_CHECK: "${{jobs.changelog-check.status}}"
+      CHANGE_PARAM_RUN_NODE: "${{params.run_node}}"
+      CHANGE_PARAM_RUN_GO: "${{params.run_go}}"
+      CHANGE_PARAM_RUN_JAVA: "${{params.run_java}}"
+      CHANGE_PARAM_RUN_CLI: "${{params.run_cli}}"
+      CHANGE_PARAM_RUN_ANDROID: "${{params.run_android}}"
+      CHANGE_PARAM_RUN_CONTRACTS: "${{params.run_contracts}}"
+      CHANGE_PARAM_RUN_DOCS: "${{params.run_docs}}"
+      CHANGE_PARAM_RUN_DOCS_SITE: "${{params.run_docs_site}}"
+      CHANGE_PARAM_RUN_CHANGELOG: "${{params.run_changelog}}"
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      python3 scripts/ci/cicd_v2.py change-gate --from-env

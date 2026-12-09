@@ -4,7 +4,7 @@
 > 各段 FILE 路径相对仓库根，正文相对链接以各自来源文件所在目录解析。
 > 现行接口以公开源码、测试及对应包接入指南为准；历史设计与 Demo 不纳入合集。
 
-文档数：27。
+文档数：31。
 
 ================================================
 FILE: README.md
@@ -82,7 +82,7 @@ make check-parity
 make check-docs
 ```
 
-所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。CI（Continuous Integration，自动构建与验证）配置在 [.aoneci/pipeline-ci.yml](.aoneci/pipeline-ci.yml)，默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
+所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。变更 CI 配置在 [.aoneci/ci-change.yml](.aoneci/ci-change.yml)，`master` 全量认证配置在 [.aoneci/ci-certify.yml](.aoneci/ci-certify.yml)，默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
 
 ## 获取构建产物
 
@@ -133,6 +133,10 @@ FILE: docs/README.md
 - [当前架构](architecture.md)：跨语言依赖与生成关系。
 - [仓库迁移说明](repository-migration.md)：目录映射、开发影响、收益和当前阻塞项。
 - [CI/CD 与公开晋级](ci-cd.md)：Aone 准入、审计快照、GitHub 规则和正式发布规划。
+- [CI/CD v2 重构方案](cicd-v2-refactor-plan.md)：AI-first 开发发布、审批协议、目标任务图、版本与 Release 模型及分阶段迁移。
+- [Aone CI 八入口收敛方案](aoneci-entry-consolidation.md)：平台保留/退出任务 ID、合并职责、切换顺序与回退边界。
+- [内网 CI Toolchain 与 Certification 稳定性改造方案](ci-toolchain-hardening-plan.md)：外网依赖分流、分层工具链镜像、内网 OSS、工具链证据及 AI-first 升级审批。
+- [Release v2 记录约定](../releases/README.md)：版本计划、Release Notes、渠道回读结果及 S/P/Q 的记录规则。
 - [文档站检查接入方案](docs-site-ci.md)：Mintlify 站点的生成页、示例语言、构建与链接检查及覆盖边界。
 - [贡献指南](../CONTRIBUTING.md) · [AI 工作约定](../AGENTS.md)。
 - [Node 示例目录](../packages/js-sdk/examples/) · [Go 示例目录](../packages/go-sdk/examples/) · [Java 独立示例](../packages/java-sdk/examples/basic/pom.xml)。
@@ -256,11 +260,11 @@ FILE: docs/ci-cd.md
 ## 日常开发与公开同步
 
 1. 开发者把 feature/fix/refactor 分支 push 到内网 GitLab，并通过 MR 合并到受保护的 `master`。
-2. `.aoneci/pipeline-ci.yml` 并行运行各 SDK、CLI、移动主机合同、跨语言 parity、文档、文档站和 Changelog 变更片段检查，`admission-gate` 只在全部依赖成功后通过。修改 SDK、CLI、构建或发布内容的业务 MR 必须随代码提交 `.changes/*.md`；格式和本地命令见根目录 `CONTRIBUTING.md` 与 `.changes/README.md`。文档站检查的内容与边界见 [文档站检查接入方案](docs-site-ci.md)。
-3. `.aoneci/security-scan.yml` 对同一提交执行 YY 扫描。该扫描只覆盖提交快照或 push 增量，不代表扫描完整内网历史。
-4. 发布负责人在 Aone 对 `master` 的固定 commit 手动运行 `.aoneci/promote-github.yml`。该流水线会重新执行全部准入和 YY 扫描，不能输入任意 SHA。
+2. `.aoneci/ci-change.yml` 并行运行受影响的 SDK、CLI、移动主机合同、跨语言 parity、文档、文档站、Changelog 与 YY；自动事件缺少可靠 diff 时默认全量，AI 可把影响分析参数原样传入。修改 SDK、CLI、构建或发布内容的业务 MR 必须随代码提交 `.changes/*.md`；格式和本地命令见根目录 `CONTRIBUTING.md` 与 `.changes/README.md`。
+3. 合入 `master` 后，`.aoneci/ci-certify.yml` 执行全量检查、全量 YY、原制品收集并生成不可变 Certification。独立 `pipeline-ci.yml` 与 `security-scan.yml` 仅作为切换期回退，不再作为长期平台注册。
+4. 发布负责人或获本次任务授权的 Agent，在 Aone 对 `master` 的固定 commit 运行 `.aoneci/promote-github.yml`，填写 Certification run ID 和 operation ID。任务先生成审批卡并重做准入预检；默认 `execute_promotion=false`，仅预演。
 5. 晋级任务用 `git archive` 导出 tracked files，并要求导出后重新索引得到的 tree SHA 与内网 commit 完全一致。
-6. GitHub App 把快照推到 `promote/<internal-sha>-<run-id>`，创建 PR 并启用受保护的 auto-merge。公开 CI 全绿且发布负责人 Approve 后，GitHub 才创建 merge commit；包含 `Internal-Commit` trailer 的快照 commit 作为第二父提交保留在公开历史中。
+6. 获授权设置 `execute_promotion=true` 后，最后的正式步骤才取得限仓 App token，把快照推到 `promote/<internal-sha>-<run-id>` 并创建 PR。默认 `enable_auto_merge=false`，只建申请，不代表晋级已合并。若本次授权包含受保护自动合并，可显式开启，但必须先用既有只读身份实时证明保护与 auto-merge 设置；无法证明则保存 PR、停止该阶段，不扩大权限。公开检查和独立评审满足后才可创建 merge commit，快照 commit 作为第二父保留。
 
 同一时间只允许一个打开的 `promote/*` PR。若上一个晋级尚未完成，下一次 Aone 晋级会失败，避免两个基于同一旧 `main` 的完整快照乱序合并。
 
@@ -269,24 +273,36 @@ FILE: docs/ci-cd.md
 - 防回退：待晋级提交必须是该内网 commit 本身或其后代，不能把公开仓库退回旧快照。
 - 防覆盖：公开 `main` 的 tree 必须等于该内网 commit 的 tree。否则说明 GitHub 上出现了未经晋级的改动，整树快照会把它删除；晋级失败，需先把这些改动导入内网 `master`。
 
-公开 commit 的消息包含 `Internal-Commit` 与 Aone 流水线地址；Aone 同时保存包含内外 commit、tree SHA 和 PR URL 的 `github-promotion-mapping` 产物。
+公开 commit 的消息包含 `Internal-Commit` 与 Aone 流水线地址；每个写阶段立即保存内外 commit、tree、公开基线、运行编号、PR URL、真实触发方式和任务授权。预检与正式映射分别保留 90 天，失败也归档脱敏阶段记录。推送、建 PR 或请求自动合并超时后先回读精确对象，只复用同一来源、运行、目标和内容，不强推、不覆盖、不盲重试。
+
+晋级读取公开仓库时只拉取 `main` 的完整历史，不拉取其他分支或标签；保留最近晋级记录的追溯和全部同树/防覆盖检查。Git 对象读取最多尝试三次，间隔 5 秒，并在连续 60 秒几乎无传输时终止单次读取；写入操作不适用此重试。Aone 托管制品仅支持 1、7、30、60、90 天，晋级、导入和 anpm 审计使用最长的 90 天；超过 90 天的留存需要另行授权接入自定义存储，不能用无效的 `365` 参数代替。
 
 ## 第一次公开导入
 
-内网历史包含不应公开的已删除本地数据库和二进制文件，因此禁止直接 mirror、push `--all` 或复制 Git object。GitHub 仓库必须先创建为空仓库，不生成 README、LICENSE 或初始 commit。
+内网历史包含不应公开的已删除本地数据库和二进制文件，因此禁止 mirror、push `--all` 或复制内网 Git 历史。首次迁移已经完成，`.aoneci/bootstrap-github.yml` 只保留历史与回归测试，不再注册为平台任务。常规晋级要求公开 `main` 已存在，历史 `allow_initial_import` 参数必须保持 false；不允许空仓直推旁路，也不再次执行首次迁移。
 
-第一次对空仓运行晋级流水线时，发布负责人显式选择 `allow_initial_import=true`。机器人把已审计快照作为 GitHub `main` 的 root commit；这是唯一一次不通过 GitHub PR 的写入。空仓导入完成后应立即创建下述 `main` ruleset，再允许后续晋级。之后仓库已有 `main`，脚本会拒绝再次使用该选项，所有更新必须走晋级 PR。
+## Toolchain 与 Certification
+
+Certification 是仓库定义的发布合格证，不是 Aone 内建产品名。`ci-certify.yml` 在固定 `master` commit 上完成全量检查、YY 与原制品收集后生成 schema v2 证书；证书除 source、tasks、artifacts 外，还绑定 `.ci/toolchains/toolchain-lock.json` 的 SHA-256 和文档任务工具链证据。Promote 在同一来源提交上重新计算 lock 证据，版本、镜像 digest、外部下载声明或 lock 内容漂移都会拒绝旧证书。
+
+当前 lock 已按 Registry-only 方案切到 `active`：`docs-site-check` 精确使用已验收的内部 docs 镜像 digest，证书记录 `artifactStorageMode=registry-only`、固定 image digest 和 `externalRuntimeDownloads=[]`。镜像内预置且校验 Mintlify framework，正式任务不再运行时下载该 framework；镜像 tag 只便于阅读，不能作为认证身份。该模式优先解决正式 CI 稳定性，但候选镜像未来重建仍依赖白名单中的固定外部 URL、大小和 SHA-256。若需要让重建过程也不依赖公网，再按独立 MR 升级到私有不可变 OSS 的 `internal-object` 方案。完整设计、验收、迁移条件和回退见 [内网 CI Toolchain 与 Certification 稳定性改造方案](ci-toolchain-hardening-plan.md)。
 
 ## Aone 配置
 
-在 Aone 注册四条 PaC（Pipeline as Code）配置：
+本仓的 PaC（Pipeline as Code）入口需逐个注册；权限和开关配置不因文件存在即视为接通。平台只保留下列八个入口，准确任务 ID、退出清单和回退顺序见 [Aone CI 八入口收敛方案](aoneci-entry-consolidation.md)：
 
-- `.aoneci/pipeline-ci.yml`：push/MR 自动 CI。
-- `.aoneci/security-scan.yml`：push 自动 YY 扫描，也可人工全量扫描所选快照。
-- `.aoneci/promote-github.yml`：无自动 trigger，只允许人工选择 `master` commit 运行。
-- `.aoneci/import-github-pr.yml`：无自动 trigger，只允许 SDK 发布维护者人工选择 `master` 最新 commit，输入 GitHub PR 编号和完整 head SHA。
+- `.aoneci/ci-change.yml`：push/MR 的变更检查与 YY。
+- `.aoneci/ci-certify.yml`：固定 `master` 的全量认证，生成绑定源码、工具链和原制品的 Certification。
+- `.aoneci/promote-github.yml`：固定 Certification，生成审批卡；默认预演、执行时只建 PR。
+- `.aoneci/import-github-pr.yml`：无自动 trigger，固定最新 `master`、公开 PR 编号及完整 head SHA，默认预演、执行时只建导入分支和 MR。
+- `.aoneci/release-prepare.yml`：Release Control，统一 `prepare/archive/plan/result`，写操作仍需批准与隔离团队身份。
+- `.aoneci/release-evidence-check.yml`：固定可信最新 `master`，独立只读复核，不执行候选源码、不替代合并许可。
+- `.aoneci/publish-node-anpm.yml`：Certification 成功后由 AI 回读准确 master SHA、第一父空白基线和终态，再以获授权 Agent 显式触发；默认无写预演，真实 preview/stable 仍受执行开关、认证与批准门禁保护。
+- `.aoneci/toolchain-sync.yml`：Toolchain Maintenance，通过 `operation=sync|accept` 区分候选构建和离线验收。
 
-在项目 Secrets 中配置以下多行或纯文本值，禁止写入 YAML、仓库变量或日志：
+上述晋级、导入、准备、复核、内网包发布支持 `MANUAL` 和获授权的 `AGENT`。Agent 必须填写 `agent_task_approved=true` 与准确完整 `expected_source_sha`，实际触发方式取平台，不能伪装成 MANUAL。导入、准备、复核要求实时 master；晋级及包发布允许已准入 master 祖先，但不自动替换用户固定提交。授权声明不是独立审批或身份：用户授权一次任务后可完成其必要步骤，但不能延伸为发包、仓库设置修改或代替评审。
+
+后续获配置授权时，将以下多行或纯文本值放入受控 Secrets，禁止写入 YAML 明文、仓库变量或日志；预演和依赖安装不注入写凭据：
 
 | Secret | 用途 |
 | --- | --- |
@@ -298,7 +314,7 @@ FILE: docs/ci-cd.md
 
 GitHub App 只安装到目标公开仓库，Repository permissions 设为 `Contents: Read and write`、`Pull requests: Read and write`、`Workflows: Read and write`、`Metadata: Read-only`；快照包含 `.github/workflows`，缺少 Workflows 权限会导致推送被拒。每次运行通过 App JWT 换取短期 installation token，请求时只限定目标仓库及上述写权限，不保存长期 PAT。
 
-内网导入使用独立的 Aone Code PAT（Personal Access Token，个人访问令牌），不复用 GitHub App 或晋级凭据；当前 Code 平台不提供 GitLab Project Access Token。PAT 创建者在 `https://code.alibaba-inc.com/profile/account` 的“个人访问令牌”页面创建令牌，生产使用专用公共账号，个人 PAT 只用于临时验证。创建者必须具有 `ytz/wuying-sdk` 的 Developer 及以上权限，并配置：
+内网导入使用独立的 Aone Code PAT（Personal Access Token，个人访问令牌），不复用 GitHub App 或晋级凭据；当前 Code 平台不提供 GitLab Project Access Token。PAT 创建者在 `https://code.alibaba-inc.com/profile/account` 的“个人访问令牌”页面创建令牌，生产使用隔离的专用公共账号，不回退个人长期 PAT。创建者必须具有 `ytz/wuying-sdk` 的 Developer 及以上权限，并配置：
 
 - `Repository access` 选择 `SELECTED`，只包含 `ytz/wuying-sdk`。
 - scope 只选择 `repo`（推送分支）、`read:repo:cr`（查询 MR）和 `write:repo:cr`（创建 MR），不使用 `all`。
@@ -308,12 +324,13 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 ## GitHub 仓库规则
 
-在组织或仓库设置中对 `main` 建立 ruleset：
+代码不会自动修改仓库设置。上线任务须回读实际保护；当前核验器要求经典分支保护并枚举含父级的全部 rulesets，不能仅以 YAML 环境名、默认分支或确认变量证明保护：
 
 - 禁止 direct push、force push、branch deletion 和规则绕过。
-- 要求晋级 PR 至少一名发布负责人 Approve，dismiss stale approvals，并要求所有 review conversation resolved。
-- Required checks 至少包含 `Promotion policy`、`CI / Required`、`Dependency review` 和所有启用的 CodeQL 检查。
-- 只允许 merge commit，开启 auto-merge 和 automatically delete head branches；这能保留晋级 commit 的稳定 SHA 和审计 trailer。
+- 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。
+- 严格必需检查包含 `Promotion policy`、`CI / Required`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。
+- 允许 merge commit，不启用线性历史限制，不配置 App、团队或管理员绕过。请求 auto-merge 时还须回读仓库已开启 auto-merge；只建 PR 不要求自动合并开启。
+- 公开生产写入前用既有独立只读身份核验 `npm-production`、`release-production` 对应环境：存在审批人、禁止自批及管理员绕过，只允许 main。读取失败或配置缺失即阻塞，保持 OIDC 和最小令牌权限。
 - 启用 private vulnerability reporting、secret scanning、push protection 和 Dependabot alerts。
 
 普通成员负责审核，不直接点击绕过规则的合并。GitHub App 只能创建晋级分支、PR 和在规则满足后完成 auto-merge；规则不得把 App 加入 bypass list。
@@ -329,14 +346,14 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 #### 受控 Aone 流水线
 
 1. 维护者确认公开 PR 已获方案认可、目标为 `main`、保持线性历史，并记录完整的 40 位 `head.sha`。
-2. 在 Aone 人工运行 `.aoneci/import-github-pr.yml`，选择内网 `master` 的最新 commit，填写 `github_pr_number` 和维护者刚确认的 `github_pr_head_sha`。脚本同时要求手动触发、所选分支为 `master`、所选 commit 等于实时 `origin/master`，不能从公开 PR 分支或旧内网基线启动。
+2. 人工或获授权 Agent 运行 `.aoneci/import-github-pr.yml`，固定最新 `master`、`github_pr_number`、`github_pr_head_sha`；Agent 另填写任务授权和准确 `expected_source_sha`。默认 `execute_import=false` 只生成预览，不注入 Code 写身份；不能从公开候选或旧内网基线启动。
 3. 脚本匿名读取 GitHub API 和 Git refs，核验 PR 处于打开状态、目标仓库为 `wuying-team/wuying-sdk`、目标分支为 `main`，且 API 与实际拉取的 head 都等于输入 SHA。待导入提交必须非空、不含 merge commit。
-4. 校验通过后，脚本从实时 `origin/master` 创建 `import/github-pr-<N>-<head前12位>`，按原顺序执行 `git cherry-pick -x`，保留原作者并记录公开来源。推送前再次确认 `master` 未前进、工作区干净、提交数量和来源记录正确，然后以普通 push 创建导入分支，并创建目标为 `master` 的内网 MR。
+4. 预演及执行均在隔离临时克隆中从实时 `origin/master` 创建候选，禁用钩子，按原顺序 `git cherry-pick -x` 保留作者与来源，不改写可信检出、不执行候选脚本。获授权设置 `execute_import=true` 后，正式步骤才选择 Code 写身份；再次核验 master、公开 PR、提交与来源记录，以普通 push 创建 `import/github-pr-<N>-<head前12位>` 并创建目标为 master 的 MR。
 5. 内网 MR 标题为 `[GitHub PR #N] <原标题>`，正文记录公开 PR URL、head SHA、贡献者、Aone 运行链接、导入人和提交映射。流水线不会自动合并 MR，也不会关闭原 GitHub PR。
 
 自动导入拒绝修改 `.github/`、`.aoneci/`、`scripts/ci/` 的 PR，避免外部变更改写导入、检查或晋级机制。元数据不符、敏感路径、merge commit、空提交清单或 cherry-pick 冲突均失败即停止，冲突会立即 abort，以上情况都不会推送分支。导入阶段不运行外部 PR 的构建、测试或仓库脚本。
 
-重跑具有幂等性：远端分支的提交记录和内容一致时跳过推送，已有同分支打开 MR 时复用原链接；内容不一致则拒绝覆盖。`.ci-results/github-pr-import/` 中的元数据、提交清单和 diffstat 作为 Aone Artifact 保留 365 天。
+重跑只复用提交记录和内容一致的分支及来源、目标、标题和描述一致的打开 MR；内容不一致拒绝覆盖。推送或创建 MR 超时先回读精确对象，不重复写入。`.ci-results/github-pr-import/` 中的元数据、提交清单和 diffstat 作为 Aone Artifact 保留 90 天。
 
 #### 敏感路径或冲突的人工回退
 
@@ -367,7 +384,7 @@ git push --set-upstream origin import/github-pr-123-0123456789ab
 
 ### 内网评审后重新晋级
 
-内网 MR 必须经过对应 SDK 所有者评审，并通过 Aone 多语言聚合准入和 YY 扫描。合并到内网 `master` 后，按正常流程人工运行 `.aoneci/promote-github.yml`；机器人会把包含该贡献的完整审计快照创建为新的 GitHub 晋级 PR。不要在原外部 PR 上点击 Merge。
+内网 MR 必须经过对应 SDK 所有者评审，并通过 Aone 多语言聚合准入和 YY 扫描。合并到内网 `master` 后，按正常流程人工或获任务授权的 Agent 运行 `.aoneci/promote-github.yml`；机器人会把包含该贡献的完整审计快照创建为新的 GitHub 晋级 PR。不要在原外部 PR 上点击 Merge。
 
 晋级 PR 合并后，在原外部 PR 留言关联最终的公开晋级 PR 和公开 commit，然后以“已通过内网评审并完成晋级”为原因关闭原 PR。由于公开仓采用快照晋级，外部 commit SHA 不会直接成为 GitHub `main` 的 commit；贡献归属通过原 PR、内网 cherry-pick 的 Author/`-x` 来源以及最终公开结果之间的关联保留。若内网评审拒绝该变更，也应在原 PR 说明可公开的原因后关闭，不能让 GitHub 与 GitLab 长期存在两套未说明的实现。
 
@@ -379,7 +396,1289 @@ git push --set-upstream origin import/github-pr-123-0123456789ab
 - 各 SDK 所有者确认支持版本、公开包名、Maven/Go/npm 坐标、版本策略和维护责任。
 - Node/CLI 配置 npm trusted publishing/OIDC；Java 补齐 release POM、签名和 Central Portal；Go 解决 monorepo 与既有 module path 的独立仓库同步。
 
-版本必须通过内网 MR 更新并随快照晋级。未来发布任务只验证并发布该版本，不在流水线中执行 `npm version`、Maven versions plugin 或其他源码回写。
+版本必须通过内网 MR 更新并随快照晋级；发布任务只验证、分发审核版本，不回写源码。准备和内网正式发布证据必须绑定项目 `309686`、仓库 `ytz/wuying-sdk`，实际流水线路径分别为 `.aoneci/release-prepare.yml`、`.aoneci/publish-node-anpm.yml`。Agent 的授权、固定 SHA、执行与批准须从真实运行参数读取并与脱敏审计一致；历史 MANUAL 可按原契约回读，但也须绑定准确入口。拒绝同名伪入口、漂移、过期制品和预览冒充正式验收。
+
+GitHub 安全扫描保留 PR/push/schedule，新增 `workflow_dispatch` 只接受完整、准确的 main 运行提交；依赖变更复核仍只运行于 PR。公开 CI 和发布沿用既有显式入口，不增 Aone 事件或生产写权限。代码和离线验证不证明远端门禁已生效；平台设置、受控身份、发布开关和可信复核结果接入须后续授权并回读。
+
+================================================
+FILE: docs/cicd-v2-refactor-plan.md
+================================================
+# wuying-sdk CI/CD v2 重构方案
+
+> 状态：实施中；v2 机器契约、Certification 入口和无写身份晋级准备已落地，生产写入口尚未切换
+>
+> 实施分支：`refactor/cicd-release-v2`
+>
+> 基线：内网 `origin/master` 提交 `3b55dcafe7dd6f84e8a9749f8b1c37f7e8dbe360`
+>
+> 盘点日期：2026-12-08
+
+## 1. 目标与边界
+
+本方案重构仓库级 CI（Continuous Integration，持续集成）、内网到 GitHub 的晋级、版本准备和正式发布流程。目标是让开发者获得更快、更可信的反馈，让同一提交只构建一次并携带可验证证据向后流转。默认工作方式是 AI 完成分支开发、验证、MR 创建与修复、晋级准备、发布准备和全程跟踪，人只在内网合并、版本计划、公开晋级和正式发布等关键节点审批；CI 继续承担确定性的质量与发布门禁。
+
+本次不修改 `packages/` 下 SDK 的生产行为、公开 API、依赖版本和分发坐标。各 SDK 所有者继续维护包内构建、测试和用户版本信息；CI/CD 负责人维护任务编排、Runner、制品、准入、晋级、发布和审计框架。
+
+### 1.1 必须保留的安全边界
+
+- 内网 GitLab/Aone 是唯一开发和版本写入源，GitHub 是公开快照与公共发布源。
+- 内网提交、晋级快照和公开合并提交保持 `S → P → Q` 映射及 tree 等值校验。
+- 保留防回退、防覆盖、单晋级并发、固定来源提交和超时后精确回读。
+- 未受信任分支和公开 PR 不接触内网或生产写凭据。
+- 预演不取得写身份；晋级、导入和发布写入都需要明确任务授权及平台保护。
+- 发布只使用已经通过认证的原制品，不在发布阶段重新构建。
+- 人工或独立审批不由 AI、流水线变量或同一发布人自我确认代替。
+
+### 1.2 本次不解决的事项
+
+- SDK 业务测试本身的正确性和包内实现缺陷。
+- Java Central Portal、Go module 独立仓或移动端二进制分发的产品决策。
+- 法务对根 LICENSE/NOTICE、第三方再分发和正式开源范围的确认。
+- 未取得授权的 GitHub 仓库设置、Aone 入口注册、凭据配置和真实发包。
+
+## 2. 现状盘点
+
+当前仓库同时维护 8 个 Aone 入口、13 个 GitHub Actions workflow，以及约 1.35 万行 CI、发布脚本和回归测试。现有设计覆盖了日常 CI、首次公开迁移、常规晋级、外部 PR 导入、版本准备、独立证据复核、内网 anpm 和公共 npm/GitHub Release。
+
+### 2.1 已具备的能力
+
+- Aone 多语言任务片段和统一 `admission-gate`。
+- GitHub 按目录选择任务，并对晋级 PR、`main` push 和手动运行执行全量检查。
+- 固定版本工具链、固定 SHA 的 GitHub Action、无真实服务的离线测试。
+- Node、CLI、Java、Go 安装包或源码包的独立消费者验证。
+- 制品 `manifest.tsv`、`SHA256SUMS`、来源提交和运行编号绑定。
+- 晋级、导入、发布和证据处理的大量离线安全回归。
+- `.changes` 变更片段、独立包版本、共享发布批次和分包 CHANGELOG。
+
+### 2.2 当前实际阻塞
+
+- 公开晋级 PR 已能创建，但当前公开 CI 的 CLI 和 Go 检查失败；修复位于后续分支，尚未进入本方案基线。
+- GitHub Dependency review 因仓库能力未正确接通而失败。
+- 公开 `main` 保护、ruleset、auto-merge 和两个生产审批环境仍需授权后实时回读确认。
+- anpm 官方非交互认证尚未核实，真实 `next` 和 `latest` 写入保持关闭。
+- 多语言批次发布、受控团队身份和独立证据结果接入尚未完成真实平台验收。
+- GitHub 尚无正式 Release；公共 npm 上不存在 `@wuying-team/wuying-sdk` 和 `@wuying-team/wuying-cli`。
+- 根 LICENSE/NOTICE、npm scope ownership 和各语言正式维护责任仍未完成确认。
+
+### 2.3 主要结构问题
+
+1. 普通 CI、晋级和 anpm 发布重复执行同一套完整多语言检查。
+2. 首次迁移和 Node 首发的临时入口与长期批次发布入口并存于主维护面。
+3. GitHub 质量聚合检查依赖只允许晋级 PR 的策略检查，导致外部贡献和 Dependabot PR 天然显示红灯。
+4. Aone push 分支白名单与 MR 事件类型可能漏掉 `codex/*` 等实际开发分支的后续提交，需结合平台事件语义验证。
+5. 平台尚未接通的保护和身份已经形成大量活跃代码路径，维护面大于当前实际使用面。
+6. CI/CD 负责人被迫处理包内测试时序、原生编译和 SDK fixture，所有权边界不清晰。
+
+## 3. 重构原则
+
+1. **一次构建，逐级验证**：`master` 对固定提交完整构建一次；晋级和发布消费其制品与认证记录，不在 Aone 重复构建。
+2. **开发反馈与发布认证分离**：开发分支按影响范围快速检查，`master` 执行完整认证。
+3. **包所有者提供稳定入口**：CI 调用包级约定命令，不在仓库级流水线复制业务测试逻辑。
+4. **质量、策略、发布分离**：质量检查回答“代码是否通过”；晋级策略回答“是否允许进入公开 main”；发布门禁回答“是否允许写入分发渠道”。
+5. **版本、批次、渠道分离**：版本属于包，批次关联多个包，npm/anpm/GitHub Release 是独立渠道状态。
+6. **计划与结果分离**：审核后的发布计划不可变，实际发布结果单独记录。
+7. **AI 默认执行，人审批关键风险**：常规开发和流程操作默认由 AI 完成；人不手填 SHA、运行编号和长参数，只审批绑定到不可变对象的一次性操作。
+8. **先稳定再下线**：新链路完成真实验收前保留旧链路的只读或回退能力；验证完成后再删除重复入口。
+
+## 4. 目标职责模型
+
+| 角色 | 负责 | 不负责 |
+| --- | --- | --- |
+| SDK 所有者 | 包内构建/测试入口、公开兼容性、版本 bump、用户 CHANGELOG、发布坐标 | Aone/GitHub 编排、生产凭据和跨仓晋级实现 |
+| CI/CD 负责人 | Runner、缓存、任务图、聚合门禁、制品、来源证明、晋级、发布框架和平台配置 | 修改 SDK 业务实现以让流水线通过 |
+| AI Agent | 失败归因、变更范围判断、片段和 Release Notes 草稿、预演、证据汇总、获授权后的任务触发和跟踪 | 自行批准发布、修改保护规则、读取个人凭据、跳过失败 |
+| 独立评审人 | 公开范围、破坏性变更、晋级和正式发布审批 | 用口头确认替代机器证据 |
+
+CI 失败应自动归属到包所有者或 CI/CD 负责人。包内测试、API parity 和业务 fixture 失败归包所有者；Runner、缓存、制品、权限和编排失败归 CI/CD 负责人。
+
+### 4.1 AI-first 标准工作方式
+
+标准开发发布链路不要求人持续盯流水线或复制参数：
+
+1. AI 从最新内网 `master` 创建任务分支，读取仓库约定并完成代码或 CI 修改。
+2. AI 运行本地检查，生成用户变更片段草稿、影响范围和风险摘要。
+3. AI 推送任务分支、创建内网 MR、持续读取 CI 结果并在任务授权范围内修复；无法安全修复时标记 `needs_attention`。
+4. 所有检查通过后，AI 生成“开发 MR 合并审批卡”。人确认业务方案、兼容性和变更范围后点击一次批准；平台合并并自动启动 Certification。
+5. 普通源码同步由 AI 根据 Certification 生成“公开晋级审批卡”。人确认公开范围、许可/安全结论和目标提交后点击一次批准；AI 触发 Promote，并跟踪 GitHub PR 到检查完成和受保护合并。
+6. 需要正式发布时，AI 从已合入 `master` 的未消费片段生成准确版本、CHANGELOG、Plan 和 Release MR。人通过“版本计划审批卡”确认各包版本、breaking/Migration、渠道和 Release Notes 后合并 Release MR。
+7. AI 对包含版本信息的 Release commit 重新取得 Certification，并按公开晋级审批将相同 tree 晋级到 GitHub。
+8. 公开 Release commit 和原制品全部就绪后，AI 生成“正式发布审批卡”。人确认准确 Q、版本、tag、渠道和制品摘要后点击一次批准；AI 触发受保护发布并持续回读各渠道，最终提交 Result。
+
+人处理的是四类关键决定：开发 MR 合并、版本计划、公开晋级和正式发布。普通源码同步不需要版本计划或正式发布审批；一个已经完成业务合并的常规发布批次只需要版本计划、公开晋级和正式发布三个后续审批。破坏性版本、许可变化、首次开通分发渠道和安全例外可以增加独立审批，但不能让所有日常步骤都退化成人工操作。
+
+### 4.2 审批必须绑定不可变对象
+
+审批不是一个可以被 AI 自行设置的布尔参数。每次审批至少绑定：
+
+- 操作类型：`merge-internal`、`approve-release-plan`、`promote-public`、`publish-release` 或受控 `import-external`；
+- 仓库、来源完整 SHA、tree SHA、目标分支和目标平台；
+- Certification digest，发布时另绑定 Plan digest、版本、tag、渠道和制品摘要；
+- 发起 Agent/task ID、批准人、批准时间、有效期和单次使用的 operation ID；
+- 本次允许的写入范围，例如只创建 MR、允许受保护自动合并、只发布指定版本。
+
+来源提交、Plan、制品、目标或渠道发生变化时原审批自动失效。AI 不得把旧审批移用于新提交，也不得通过重新运行任务扩大审批范围。
+
+### 4.3 审批卡片
+
+人看到的是结构化摘要和少量按钮，而不是流水线参数表。审批卡至少显示：
+
+- 要执行什么、为什么现在可以执行；
+- 代码/MR/Release Plan 链接及变更摘要；
+- S/P/Q、tree、Certification 和制品摘要；
+- 通过、失败、跳过的检查，已知限制及责任人；
+- 版本、tag、目标渠道、是否 breaking、Migration 和回退方式；
+- 准确权限范围和审批失效条件。
+
+按钮只提供“批准本次操作”“拒绝”“要求修改”。所有 SHA、run ID、artifact ID、版本和渠道由 AI 从可信 API 填充并由 CI 再校验，人无需复制粘贴。
+
+## 5. 目标流水线架构
+
+源码开发和正式版本发布是两条相关但不同的链路。普通开发合入后可以晋级公开源码，不代表产生新包版本；只有 Release MR 才消费片段、修改版本和生成发布信息。
+
+### 5.1 源码开发与公开同步
+
+```text
+AI 开发分支 / MR
+    │
+    ├─ 修改源码、测试或 CI
+    ├─ 用户可感知变化提交 .changes/<id>.md
+    ├─ Change CI：按影响范围快速检查，无生产身份
+    ├─ [人审：开发 MR 合并]
+    ▼
+内网 master（开发提交 S-dev）
+    │
+    ├─ Certification：完整检查 + YY + 制品 + certification.json
+    ├─ [人审：公开晋级]
+    ▼
+Promote：核验证书与 tree，创建 GitHub promote PR（P-dev）
+    │
+    ├─ GitHub Public CI：兼容性 + CodeQL + Dependency review
+    ▼
+公开 main（Q-dev，tree(S-dev)=tree(P-dev)=tree(Q-dev)）
+
+结果：公开源码已同步；.changes 仍等待未来 Release MR 消费，不自动升版本或发包。
+```
+
+### 5.2 正式版本与发布信息
+
+```text
+AI 发起发布准备
+    │
+    ├─ 读取未消费的用户 .changes
+    ├─ 按发布单元计算 major/minor/patch
+    ├─ 更新各包版本文件和锁文件
+    ├─ 生成各包 CHANGELOG
+    ├─ 生成 releases/<batch>/plan.json
+    ├─ 生成 releases/<batch>/notes.md
+    ├─ 创建 release/<batch> 内网 MR
+    ├─ [人审：准确版本、breaking/Migration、渠道和 Release Notes]
+    ▼
+内网 master（Release commit S-release）
+    │
+    ├─ Certification：全量检查 + YY + 最终版本制品
+    ├─ certification.json 绑定 S-release/tree/版本/制品摘要
+    ├─ [人审：公开晋级 Release candidate]
+    ▼
+Promote → GitHub promote PR（P-release）
+    │
+    ├─ GitHub Public CI / Security
+    ▼
+公开 main（Q-release，tree(S-release)=tree(P-release)=tree(Q-release)）
+    │
+    ├─ Release preflight：核对 Q、Plan digest、版本、tag 和原制品
+    ├─ [人审：正式发布到指定渠道]
+    ▼
+按渠道发布
+    ├─ npm / anpm / GitHub Release 独立写入和回读
+    ├─ 创建包级 tag 与批次 tag
+    ├─ 生成 releases/<batch>/result.json
+    └─ AI 创建只含 Result 的归档 MR，将 S/P/Q、URL、摘要和渠道状态写回内网
+
+结果：Plan 表示批准发布什么，Result 表示实际上在哪些渠道发布成功。
+Result 归档 MR 仅允许修改当前批次的 `result.json`，平台复核 schema、Plan digest、远端回读和文件白名单后由可信机器人自动合并，不新增业务审批；校验失败或出现非白名单修改时才转人工。Result 随下一次普通源码晋级同步到 GitHub，不回写或改动已经发布的 Q。
+```
+
+### 5.3 Change CI：开发快速反馈
+
+触发：开发分支 push、MR 创建、MR 更新和重新打开。平台不支持可靠 MR 更新事件时，对所有存在 MR 的来源分支触发，不依赖 `feature/*` 等命名约定。
+
+- 根据变更路径选择 Node、Go、Java、CLI、Android、iOS、文档和契约任务。
+- `.github/`、`.aoneci/`、`scripts/ci/`、`scripts/release/`、根工具链和跨包清单变化触发 common 全量。
+- 只生成供调试的短期制品；不生成可发布认证。
+- 聚合结果只表达质量，不混入“是否允许直接合并 GitHub main”的策略判断。
+- 目标反馈时间：单包变更 P50 不超过 10 分钟；具体 SLO 在取得实际运行基线后确认。
+
+### 5.4 Certification：`master` 完整认证
+
+触发：内网 `master` push，按提交 SHA 去重；同一 SHA 只允许一个有效认证结果。
+
+- 执行全部语言、兼容矩阵、跨语言契约、文档、文档站、变更信息和 YY 扫描。
+- 构建所有当前支持的交付制品并完成独立消费者验证。
+- 输出不可变 `certification.json`，至少包含：
+  - 仓库、提交 SHA、tree SHA、流水线和 attempt；
+  - 每个必需任务的真实结果和工具链版本；
+  - 每个制品的 artifact ID、文件清单、大小和 SHA-256；
+  - YY 扫描目标、模式和结果；
+  - 配置版本或 schema 版本；
+  - 创建时间、失效时间和是否允许晋级。
+- 认证失败只修复后生成新提交，不对失败提交签发可晋级结果。
+- Aone Artifact 保留期不足以覆盖发布周期时，另行授权长期只读存储；不能用仓库变量冒充证据。
+
+### 5.5 Promote：只做晋级，不重复构建
+
+触发：人工或获本次任务授权的 Agent 固定已认证的 `master` 提交。
+
+- 默认仅预演；正式步骤才获取限仓 GitHub App token。
+- 校验认证记录的项目、入口、提交、tree、任务集合、状态、时效和制品摘要。
+- 重新执行轻量来源检查、tree 等值、防回退、防覆盖和公开仓基线回读。
+- 不再在 Aone 重新执行全部 SDK 构建；安全策略要求重新扫描时，只重跑明确要求的新鲜安全检查。
+- 创建单提交 `promote/*` PR，保留 `Internal-Commit`、Aone 运行和 tree 信息。
+- GitHub 仍执行公开环境检查，因为它验证的是公开 Runner、公开依赖解析和 GitHub 安全能力，不是重复发包构建。
+
+### 5.6 GitHub Public CI：质量信号与晋级资格分离
+
+- `CI / Quality`：外部 PR、Dependabot PR 和晋级 PR 均可获得真实绿色或红色质量结论。
+- `Promotion eligibility`：仅判断同仓 `promote/*`、Bot、单一审计提交和 trailer。
+- 优先通过 GitHub ruleset 的更新限制、受保护环境或可条件化的合并机制限制公开 `main` 只能接受晋级结果，而不是让外部 PR 的质量聚合故意失败。
+- 若 GitHub 当前能力无法安全替代 required check，保留策略失败，但在 UI 和文档中明确区分，不让 `CI / Quality` 一同变红。
+- 先启用并验证 Dependency graph/Dependency review，再把它作为正式 required check；不能通过删除安全检查取得绿色。
+
+### 5.7 Release：只分发审核版本和原制品
+
+- 固定公开提交 Q、对应 Certification、GitHub CI run 和已审核 Release Plan。
+- 不执行项目构建，只验证、下载和分发原制品。
+- 公共 npm、anpm 和 GitHub Release 分渠道执行和回读，写入前后均绑定版本、包名、摘要和来源。
+- 各生产环境保留独立审批、防自批、禁止管理员绕过和唯一 `main` 来源。
+- 同版本已存在且摘要不一致时停止；不覆盖 tag、附件或已发布包。
+- 最终将实际结果写入经过确定性校验的 `result.json`，而不是只留在短期 Artifact；正常归档由可信机器人自动合并，异常才转人工。
+
+### 5.8 External import：保持独立信任边界
+
+- 公开 PR 仅运行无密钥 GitHub CI。
+- 维护者或获授权 Agent 固定 PR number 和完整 head SHA，先预演再创建内网导入分支和 MR。
+- 不在 GitHub Actions 中连接内网，不执行候选仓库钩子，不自动解决冲突或合并。
+- 内网评审、Certification 和 Promote 完成后，机器人在原公开 PR 关联最终晋级结果并关闭原 PR。
+
+## 6. 流水线入口收敛
+
+### 6.1 Aone 目标入口
+
+| 目标入口 | 触发 | 用途 |
+| --- | --- | --- |
+| `ci-change.yml` | push/MR | 按影响范围快速检查 |
+| `ci-certify.yml` | `master` push | 全量认证、YY、发布制品和证书 |
+| `promote-github.yml` | MANUAL/AGENT | 消费认证并创建公开晋级 PR |
+| `import-github-pr.yml` | MANUAL/AGENT | 公开贡献受控导入 |
+| `release.yml` | MANUAL/AGENT | 版本准备、anpm 渠道发布和结果归档 |
+| `release-evidence-check.yml` | 可信独立入口 | 仅在平台无法让主发布入口安全回读时保留 |
+
+迁移完成后：
+
+- `bootstrap-github.yml` 移入历史目录或删除活跃注册；首次迁移已完成，不继续作为日常入口维护。
+- `security-scan.yml` 可继续作为平台独立任务，但结果必须汇入 Certification，不再让维护者手工拼接两个成功记录。
+- `publish-node-anpm.yml` 合并为 Release 的 anpm 渠道，不再重复全量 CI。
+- `release-prepare.yml` 的生成能力合并进 Release，写身份仍与无凭据生成步骤隔离。
+
+### 6.2 GitHub 目标入口
+
+保留 `ci.yml`、`security.yml`、`release.yml` 及包级 reusable workflow。首发完成且通用批次入口真实验收后删除 `publish-node.yml`，避免两套公共 npm 状态机长期并存。
+
+## 7. 版本、CHANGELOG 与 Release v2
+
+### 7.1 概念分离
+
+- **Package version**：属于 `js-sdk`、`cli`、`java-sdk` 或 `go-mobile`。
+- **Batch ID**：例如 `20261208.1`，只用于关联一次协调发布，不代替包版本。
+- **Channel**：npm、anpm、GitHub Release、未来 Maven/Go tag，状态独立。
+- **Plan**：发布前审核的版本、片段和制品要求，批准后不可变。
+- **Result**：发布后各渠道真实回读结果，可以是 `completed`、`partial` 或 `failed`。
+
+### 7.2 建议目录
+
+```text
+releases/
+└── 20261208.1/
+    ├── plan.json       # 审核后的不可变计划
+    ├── notes.md        # 面向评审人的批次摘要
+    └── result.json     # 发布后提交的真实结果；发布前不存在
+```
+
+`plan.json` 至少记录准备基线、包版本、previous version、bump、用户片段摘要、必需渠道、包级 tag 和预期制品名。Plan 不能写入包含自身的最终 Release commit，避免自引用；合并后的 S 由 Certification 绑定。`result.json` 至少记录 S/P/Q、共同 tree、Plan digest、Certification、GitHub CI、Release URL/ID、各渠道状态、远端摘要、时间和审批引用。
+
+### 7.3 状态机
+
+```text
+draft ──审核──> approved ──写渠道──> completed
+  │                  │                 ▲
+  └─> superseded     ├─> partial ──────┤
+                     └─> failed ──恢复同批次
+```
+
+- `draft` 不占用版本和片段，可被更新或替代。
+- `approved` 计划进入 `master` 后锁定，建立下一版本基线。
+- 发生任何正式渠道写入后不得 supersede，只能恢复同批次并记录 partial/failed。
+- 只有实际完成的渠道才能写入 verified；预演、preview 和上传文件不能冒充正式发布。
+- 当前实现把 `planned` 直接作为已消费历史，应改为上述显式状态。
+
+### 7.4 变更片段
+
+活跃 `.changes/` 只保存会进入用户版本信息的变更：`major`、`minor`、`patch`，以及确实需要随正式版本告知用户的文档或弃用说明。
+
+- CI、测试 fixture、Runner、审计脚本和内部文档变更不再为四个包创建 `none/internal` 活跃片段。
+- 如需运维审计，使用独立 MR 标签或 `ops-changes`，合并后自动归档，不参与包版本计算。
+- AI 可根据 diff 生成片段草稿和 bump 建议；对应 SDK 所有者批准兼容性等级和用户说明。
+- Release MR 消费片段后从活跃目录删除；Plan 保存 ID、原路径、SHA-256 和渲染后的说明。Git 历史和 Plan 已足以追溯，不再复制多层相同正文。
+- 安全片段只包含可公开摘要，未公开漏洞材料继续留在受控系统。
+
+### 7.5 CHANGELOG
+
+每个发布单元保留独立 CHANGELOG，不建立重复的全仓用户 CHANGELOG。生成器按分类聚合，不为每个片段重复标题：
+
+```markdown
+## 1.1.0
+
+### Added
+- 新增……
+
+### Fixed
+- 修复……
+
+### Breaking changes
+- 变更……
+
+### Migration
+- 迁移步骤……
+```
+
+- 只记录用户可感知的公开行为、兼容边界和迁移要求。
+- CI、测试和发布基础设施细节放入 Plan 内部摘要或 MR，不进入用户 CHANGELOG。
+- GitHub Release Notes 从 Plan 和各包 CHANGELOG 派生，不能从 commit 标题或 AI 猜测事实。
+- AI 负责合并同类项、压缩表达和生成初稿，SDK owner 审核技术准确性。
+
+### 7.6 标签和渠道
+
+保留批次标签 `release/<batch>`，同时为真正发布的包创建版本标签：
+
+- `js/v1.0.0`
+- `cli/v0.1.0`
+- `java/v0.1.0`
+- 若未来直接支持当前 monorepo Go module：`packages/go-sdk/v0.1.0`
+
+Node 公共完成条件为 npm 与 GitHub Release；anpm 作为独立内网渠道，不应因认证未接通而阻止公共版本完成。批次允许显示 `public-complete/internal-pending`，但不能把部分渠道成功描述为全部完成。
+
+### 7.7 当前首发迁移
+
+截至 2026-12-08，首发计划 `20261202.1` 仍为 `planned`，GitHub 无正式 Release，公共 npm 无对应包。执行迁移前还需只读回读 anpm stable，确认没有任何正式 `1.0.0` 写入。
+
+若所有正式渠道均未写入：
+
+1. 将旧计划标记为 `superseded`，保留“未发生正式写入”的可验证原因。
+2. 生成新的首发 Plan，JS 仍为 `1.0.0`；未公开版本不因预发布期间提高 Node 最低版本而直接跳到 `2.0.0`。
+3. 将 Node `>=22.12.0`、当前真实 API、包名和迁移要求写入首版 CHANGELOG。
+4. 将 `node-first-release` 和 `node22-support` 的用户信息折叠进首版；不把 Node 22 支持边界当成从已发布 1.x 到 2.0 的变化。
+5. 将现有 CI/internal `none` 片段迁出用户发布队列。
+6. 首发完成后删除 `first-release.mjs` 和专用 `publish-node.yml`，后续只保留统一发布状态机。
+
+如果任一正式渠道已经存在 `1.0.0`，立即停止上述折叠，按已发布契约重新计算下一个版本。
+
+## 8. AI-first 工作流与机器契约
+
+AI 是默认操作方，但不进入门禁判定和独立审批核心。流程不能依赖某次对话上下文、AI 自己记住的 SHA 或对网页文本的脆弱解析；每一步都必须有稳定的机器接口、结构化输入输出、幂等 operation ID 和可恢复状态。
+
+### 8.1 开发阶段
+
+- 从平台读取任务范围、仓库、基线和允许操作，不从自然语言猜测额外权限。
+- 自动创建任务分支和工作区，保留基线 SHA 与任务 ID。
+- 根据 diff 和所有权图判断受影响发布单元。
+- 运行对应本地检查，生成 `.changes` 草稿和 bump 建议。
+- 读取失败日志，输出“失败任务、首个根因、责任包、建议复现命令、是否基础设施问题”。
+- 创建或更新内网 MR，响应评审意见并持续跟踪到 CI 绿色或 `needs_attention`。
+- 不自动修改 SDK 业务实现，除非用户明确授权修复。
+
+### 8.2 晋级阶段
+
+- 查询 `master` 最新 Certification，校验提交、时效和失败项。
+- 生成一页式晋级报告：S、tree、制品、YY、公开基线、预计 PR 和待人工确认项。
+- 请求绑定 S/tree/Certification 的一次性公开晋级审批，不要求人填写 SHA。
+- 获批后使用 operation ID 触发正式晋级，写能力只允许创建本次分支和 PR；需要受保护自动合并时审批范围必须明确包含。
+- 跟踪到 PR 创建、检查完成或需要人工处理，不把“已创建 PR”描述为“已晋级完成”。
+
+### 8.3 发布阶段
+
+- 汇总未消费用户片段，起草版本、CHANGELOG、迁移说明和 Plan。
+- 检查旧批次、远端现有版本、tag、渠道和制品摘要。
+- 请求绑定 Q、Plan digest、准确版本、tag、渠道和制品摘要的一次性发布审批。
+- 获批后触发正式写入；生产身份由平台按阶段短时签发，AI 不持有长期 token。
+- 发布后回读各渠道，生成 `result.json` 候选和面向人的完成报告。
+
+### 8.4 机器可读操作协议
+
+每个长流程都使用统一状态，而不是让 AI 从日志猜进度：
+
+```text
+planned → running → awaiting_approval → approved → running
+                                      └→ rejected
+running → succeeded | failed | needs_attention | canceled
+```
+
+操作记录至少包含：
+
+```json
+{
+  "schemaVersion": 1,
+  "operationId": "immutable-idempotency-key",
+  "taskId": "agent-task-id",
+  "operation": "promote-public",
+  "source": {"commit": "<40-hex>", "tree": "<40-hex>"},
+  "target": {"repository": "wuying-team/wuying-sdk", "branch": "main"},
+  "evidence": {"certificationSha256": "<64-hex>"},
+  "approval": {"status": "awaiting_approval", "expiresAt": "<timestamp>"},
+  "status": "awaiting_approval"
+}
+```
+
+- `plan` 与 `execute` 是不同操作；execute 必须引用已审核 plan digest。
+- 同一 operation ID 重试只允许回读或继续相同对象，不创建第二个分支、MR、tag、Release 或包版本。
+- 读操作和明确幂等检查可自动重试；push、创建 MR、发包等写入超时必须先精确回读。
+- 错误提供稳定 code、责任域、是否可重试、所需人工动作和脱敏诊断，不只输出自然语言日志。
+- 平台通过事件或回调唤醒 AI；轮询只作为受限回退，并记录最后 cursor。
+- AI 或工作进程重启后可仅凭 task ID、operation ID 和平台状态继续，不依赖原对话仍在内存中。
+
+### 8.5 建议新增的机器入口
+
+- `make ci-change`：按变更范围运行开发检查。
+- `make ci-doctor`：汇总本地或下载的任务结果，不修改源码。
+- `ci status --operation <id> --json`：读取统一任务、检查、审批和下一动作。
+- `ci approve-request --operation <id> --json`：生成审批卡，不自行批准。
+- `promote plan|execute --operation <id> --json`：预演和执行公开晋级。
+- `make release-plan BATCH=...`：确定性生成 Plan/CHANGELOG 候选。
+- `make release-verify BATCH=...`：验证 Plan、版本、片段、tag 和结果。
+- `release execute --operation <id> --json`：按已批准 Plan 执行指定渠道并回读。
+
+AI 只调用这些稳定入口，不把长段平台实现复制进提示词。
+
+### 8.6 权限与审计
+
+- AI 开发身份只能写任务分支和 MR，不能直推 `master` 或 GitHub `main`。
+- 晋级和发布能力由平台在审批后按 operation ID、目标和有效期短时签发；任务结束立即失效。
+- 发起 AI、批准人和实际写入身份分别记录；AI 作者不能成为独立批准人。
+- 审计保存任务输入、不可变对象、审批决定、工具调用结果和外部对象映射，不保存不必要的完整提示词、原始凭据或模型内部推理。
+- Agent 真实触发身份必须保留，不能把 `AGENT` 改写为 `MANUAL`；单独的 `agent_task_approved=true` 布尔值逐步替换为平台签发的一次性批准记录。
+- 人可以随时拒绝、撤销尚未使用的批准或停止任务；已经公开的包、tag 和 Release 不自动删除或覆盖。
+
+## 9. 分阶段实施
+
+### Phase 0：稳定现有公开基线
+
+交付：
+
+- 将 CLI GCC Toolset 和 Go 测试性能修复合入 `master`，重新晋级并确认公开 CI 通过。
+- 启用并验证 GitHub Dependency graph/Dependency review。
+- 回读 main 保护、ruleset、生产环境和 App 权限，记录实际差异。
+- 冻结新增首发专用入口，未完成本方案前不继续扩展双轨状态机。
+
+退出条件：一个普通晋级 PR 的 CI、Security 和人工评审可以按现有流程完整通过。
+
+### Phase 1：统一任务契约与所有权
+
+交付：
+
+- 为每个包定义稳定的 `check`、`package`、`consumer-verify` 契约及 owner。
+- 建立路径到任务、任务到 owner 的机器清单。
+- 定义 operation、状态、错误、审批卡和一次性批准记录 schema，让 AI 不依赖页面和手工参数。
+- 修复 Aone 分支/MR 更新触发缺口。
+- 将 GitHub `CI / Quality` 与 `Promotion eligibility` 分开。
+
+退出条件：单包 MR 只运行必要任务，失败能自动归属；common 变化仍全量；AI 可以通过结构化接口创建 MR、跟踪检查并生成内网合并审批卡。
+
+### Phase 2：Certification 与制品复用
+
+交付：
+
+- 新增 `ci-certify.yml` 和 `certification.json` schema。
+- `master` 一次生成全量制品、YY 结果和认证记录。
+- Promote 改为消费认证，不再重复 Aone 全量构建。
+- 建立证据过期、attempt 替换和摘要不一致的拒绝测试。
+
+退出条件：同一 S 只有一套可发布制品；晋级任务没有 SDK 构建步骤。
+
+### Phase 3：Release v2
+
+交付：
+
+- 引入 Plan/Result 分离、显式状态机和渠道独立状态。
+- 将用户片段与 ops/internal 变更分离。
+- 修正 CHANGELOG 聚合、包级 tag 和 Go tag 策略。
+- 按 7.7 节处理尚未正式发布的首发计划。
+- 使用统一 `release.yml` 完成一次 dry-run 和一次获批真实验收。
+
+退出条件：仅查看仓库 Plan/Result 和公开 Release 即可回答每个包在哪些渠道发布了什么版本及其来源。
+
+### Phase 4：AI 辅助与可观测性
+
+交付：
+
+- `ci-doctor` 结构化结果、责任归属和复现命令。
+- AI 生成变更片段、内网合并卡、晋级卡、发布卡和发布结果候选。
+- 接入 operation ID、事件唤醒、暂停/恢复、一次性批准和短时能力签发。
+- 失败分类、耗时、重复运行、缓存命中和制品复用指标。
+
+退出条件：标准非破坏性开发发布链路除开发 MR 合并、版本计划、公开晋级和正式发布四类人工审批外可由 AI 连续完成；若业务变更已经合并，发布批次只剩后三类审批。维护者无需阅读全部原始日志即可判断根因和下一责任人；AI 不能越过任何生产门禁。
+
+### Phase 5：删除旧链路
+
+交付：
+
+- 取消首次 bootstrap 活跃注册。
+- 删除 `first-release.mjs`、`publish-node.yml` 和重复的 Node 专用发布状态机。
+- 合并 anpm 与发布准备入口，删除 Promote/Publish 中重复全量构建。
+- 将历史说明移入 archive，现行文档只描述 v2。
+
+退出条件：不存在两条能发布同一包和版本的生产入口；回退只能复用相同来源和原制品，不能回到旧双轨写入。
+
+## 10. 文件级迁移映射
+
+| 当前文件 | 目标处理 |
+| --- | --- |
+| `.aoneci/pipeline-ci.yml` | 拆分或参数化为 Change CI 与 Certification |
+| `.aoneci/security-scan.yml` | 保留独立执行能力，结果汇入 Certification |
+| `.aoneci/promote-github.yml` | 删除重复构建，消费 Certification |
+| `.aoneci/bootstrap-github.yml` | 首迁确认完成后退出活跃注册并归档 |
+| `.aoneci/publish-node-anpm.yml` | 合并为 Release 的 anpm 渠道 |
+| `.aoneci/release-prepare.yml` | 生成能力并入 Release，身份隔离保留 |
+| `.aoneci/release-evidence-check.yml` | 视平台可信执行能力保留或简化 |
+| `.github/workflows/ci.yml` | 拆分质量聚合和晋级资格 |
+| `.github/workflows/security.yml` | 接通 Dependency review，保留 CodeQL |
+| `.github/workflows/publish-node.yml` | 首发完成后删除 |
+| `.github/workflows/release.yml` | 成为唯一公共发布入口 |
+| `scripts/release/first-release.mjs` | 首发完成后删除 |
+| `scripts/release/release-plan.mjs` | 升级 schema、状态、片段和 CHANGELOG renderer |
+| `scripts/release/batch-release.py` | 统一渠道回读并输出 Result |
+| `.changes/` | 只保留用户发布片段，内部变更移出活跃队列 |
+| `releases/*.json` | 迁移为 `releases/<batch>/{plan,result}.json` |
+
+## 11. 验收指标
+
+- 单包开发变更不再默认运行全部语言任务。
+- 标准非破坏性版本从开发到发布需要开发 MR 合并、版本计划、公开晋级和正式发布四类人工审批；业务变更已合并后，发布批次只需后三类审批，不要求人手填 SHA、run ID 或 artifact ID。
+- AI/Runner 重启后能按 operation ID 恢复任务，不能重复创建分支、MR、tag、Release 或包版本。
+- 所有审批都绑定不可变 commit/tree、证据摘要、目标、权限范围和有效期；对象变化后自动失效。
+- `master` 每个 SHA 最多产生一套可晋级 Certification 和可发布制品。
+- Promote 和 Release 中 SDK 构建次数为零。
+- 所有发布制品都能追溯到 S/P/Q、CI run、artifact ID 和 SHA-256。
+- 外部 PR 的质量聚合不因“不是晋级 PR”而显示伪失败。
+- 任何正式发布都同时存在审核 Plan 和回读 Result。
+- 用户 CHANGELOG 不包含 Runner、测试 fixture、流水线网络和审计脚本细节。
+- `none/internal` 不再堆积在用户版本队列。
+- 同一包和版本只有一个生产写入口。
+- 无生产凭据任务可以完成全部预演、构建和验证。
+- 人工等待、AI 运行、CI 运行和外部平台等待时间可以分别度量，便于优化真正的瓶颈。
+
+## 12. 回退策略
+
+- 每个 Phase 独立合并；没有完成远端验收前，不删除上一阶段只读能力。
+- 新旧入口并存期只允许一个入口具备生产写开关，避免双写。
+- 新 Certification 失败时回退到现有完整准入，但不得复用不匹配的旧制品。
+- Release v2 失败时保留已写渠道和 Result，恢复同批次；不撤回、覆盖或改写公开版本。
+- 任何发现版本已在远端存在、摘要不一致或来源无法证明时立即停止，由维护者决定新版本，不自动覆盖。
+
+## 13. 本分支首批工作范围
+
+本分支首先完成方案评审和基础 schema 设计，不在一次变更中同时切换全部生产流水线。建议首批实现按以下顺序提交：
+
+1. 本方案及决策记录。
+2. 任务/owner 清单、operation/approval schema 和 Change CI 触发修正。
+3. AI 创建 MR、读取检查、生成内网合并审批卡的结构化接口。
+4. Certification schema、离线生成器和回归测试。
+5. Promote 消费 Certification 的预演模式及公开晋级审批卡。
+6. Release v2 schema、正式发布审批卡和旧首发迁移工具。
+
+每一步都必须先有离线回归，再进行 Aone/GitHub 预演，最后单独申请真实平台配置和写入授权。
+
+当前实现进度：
+
+- 已新增 `ci/tasks.json`，统一路径、任务、owner、责任域、复现命令和 Certification 制品格。
+- 已新增 `.aoneci/ci-change.yml`：自动触发安全默认全量，AI 可直接传入影响分析生成的 `run_*` 参数执行受影响任务；聚合门禁拒绝选中任务跳过和未选中任务意外执行。
+- 已新增 operation、approval、Certification、Release Plan/Result schema 及 `scripts/ci/cicd_v2.py` 机器入口。
+- 已新增 `.aoneci/ci-certify.yml`，完整检查通过后聚合原制品并签发 `certification.json`。
+- 已新增 `.aoneci/promote-github-v2.yml`，只消费固定 Certification 并生成不可变晋级审批卡，不接触 GitHub 写身份。
+- 已新增 `.aoneci/release-plan-v2.yml`，验证 Release MR 中的 Plan 并生成绑定候选 commit/tree 和 Plan digest 的版本计划审批卡。
+- 已将 GitHub `CI / Quality` 与 `Promotion eligibility` 分离，普通公开 PR 不再因晋级资格显示伪质量失败。
+- 已将 `.changes`、`releases` 和发布脚本移入独立 `Release contracts` 检查；业务 MR 的片段不再把所有语言任务误判为 common 全量。
+- 已新增 Release v2 迁移预演和 Plan/Result 验证器；旧首发计划在远端事实确认前不迁移、不覆盖。
+- 已新增 `.aoneci/result-archive-v2.yml`，只接受新增当前批次 `result.json` 的 MR，并固定校验 Plan、Plan digest、S/P/Q、包版本和渠道回读状态。
+- 尚待真实平台验收：Aone 新入口注册与严格 lint、Certification Artifact 跨任务下载、一次性批准记录、Promote v2 写入、Release v2 渠道执行及 Result 自动归档。
+
+================================================
+FILE: docs/aoneci-entry-consolidation.md
+================================================
+# Aone CI 八入口收敛方案
+
+## 目标
+
+Code 平台只保留八个面向人和 AI 的稳定入口。复杂检查继续拆成 Job 和脚本，但不再把每个内部阶段注册成独立流水线。AI 负责选择入口、填写固定 SHA/运行编号并生成审批材料；人只在内网合并、公开晋级和正式发布三个写操作前审批。
+
+```mermaid
+flowchart LR
+  A[AI 开发分支/MR] --> B[Change CI]
+  B --> H1{人审：合入 master}
+  H1 --> C[Certification]
+  C --> D[GitHub Promote]
+  D --> H2{人审：公开晋级}
+  H2 --> G[GitHub main]
+  C --> R[Release Control]
+  R --> V[Release Evidence Verify]
+  V --> P[Release Publish]
+  P --> H3{人审：正式发布}
+  X[GitHub 外部 PR] --> I[GitHub PR Import]
+  I --> A
+  T[Toolchain Maintenance] -. 固定 digest .-> C
+```
+
+## 保留的八个平台注册
+
+| 平台 ID | 入口文件 | 统一职责 |
+| --- | --- | --- |
+| 367037 | `.aoneci/ci-change.yml` | 分支/MR 影响范围检查与 YY 扫描 |
+| 367038 | `.aoneci/ci-certify.yml` | master 全量检查、YY、原制品和 Certification |
+| 345120 | `.aoneci/promote-github.yml` | Certification 审批卡、公开预检和受控 PR 写入 |
+| 347914 | `.aoneci/import-github-pr.yml` | 外部 PR 的隔离导入 |
+| 361811 | `.aoneci/release-prepare.yml` | `prepare/archive/plan/result` 四种 Release Control 操作 |
+| 361810 | `.aoneci/release-evidence-check.yml` | 独立只读发布证据复核 |
+| 361320 | `.aoneci/publish-node-anpm.yml` | Certification 成功后由 AI 固定 SHA 显式运行的 Release Publish；当前渠道为 anpm |
+| 367524 | `.aoneci/toolchain-sync.yml` | `sync/accept` 两种工具链维护操作 |
+
+Import 与 Promote 不合并，因为前者处理外部不可信输入，后者持有公开写能力。Release Control 与 Evidence Verify 不合并，因为复核必须保持独立只读入口，不能与申请写身份共用任务边界。
+
+## 退出的八个平台任务
+
+| 平台 ID | 旧任务 | 退出原因与替代入口 |
+| --- | --- | --- |
+| 361321 | 首次迁移 GitHub 文档仓 | 一次性迁移已完成；只保留 Git 历史 |
+| 340461 | 代码质量扫描（多语言） | 平台模板只执行过代码统计；由 Change/Certification/公开检查覆盖 |
+| 367035 | GitHub 晋级准备 v2 | 已并入 `promote-github.yml` |
+| 367036 | Release Plan 审批准备 v2 | 已并入 `release-prepare.yml operation=plan` |
+| 367034 | Release Result 归档门禁 v2 | 已并入 `release-prepare.yml operation=result` |
+| 367850 | CI Toolchain 候选验收 | 已并入 `toolchain-sync.yml operation=accept` |
+| 343402 | YY 敏感信息扫描 | 已并入 Change CI；Certification 本来就执行全量 YY |
+| 341517 | 旧 wuying-sdk CI | Change CI/Certification 稳定且 Release Publish Agent 无写预演通过后退出 |
+
+仓库暂时保留旧入口 YAML 作为迁移期回退和历史契约，但平台不再注册。完成一次稳定周期后，可把这些文件移入历史目录并同步精简回归测试；不能在平台删除前先移除生产回退代码。
+
+## 切换顺序
+
+1. 合入本次配置，严格 lint 八个保留入口。
+2. 验证 Change CI、Certification、Promote、Release Control 与 Toolchain Maintenance 的无写 dry-run。
+3. 先注销六个一次性或已合并任务：361321、340461、367035、367036、367034、367850。
+4. Change CI 与 Certification 连续成功，且固定 master SHA 的 Release Publish Agent 无写预演成功后，再注销 343402 与 341517。
+5. 删除前记录任务 ID、最后成功运行和替代入口；删除后核对默认列表恰好为八个任务。
+
+## 回退
+
+平台删除不删除 Git 中的旧 YAML。若保留入口在真实环境出现阻塞，先从对应提交重新注册旧入口并固定配置来源，再恢复触发；禁止临时放宽 SHA、审批、身份隔离或 tree 等值门禁。
+
+================================================
+FILE: docs/ci-toolchain-hardening-plan.md
+================================================
+# wuying-sdk 内网 CI Toolchain 与 Certification 稳定性改造方案
+
+> 状态：方案二（Registry-only）已完成候选构建和双执行池验收，正在切换正式 CI；方案一（私有不可变 OSS）保留为未来升级
+>
+> 激活分支：`feat/ci-toolchain-activate-registry-only`
+>
+> 基线：内网 `origin/master` 提交 `8cd4a1651fef047a3a3bf433cff982df312bc0dd`
+>
+> 盘点日期：2026-12-09
+
+## 1. 摘要
+
+CI/CD v2 已把开发检查、`master` Certification、GitHub 晋级和正式发布拆成不同信任阶段，但当前构建环境仍允许部分工具在任务运行时直接从外网下载。2026-12-09 的首次 `master` Certification 真实运行表明：同一提交、同一容器镜像和同一资源规格，在不同 Aone 执行宿主上会因外网可达性不同得到不同结果。
+
+本方案把该问题从“为 Mintlify 增加重试”提升为通用的内网 CI Toolchain 治理：
+
+- 稳定的编译器、CLI、扫描器和文档运行时进入分层 OCI 工具链镜像；
+- npm、Maven、Go module 等随项目锁文件变化的依赖走内网代理仓；
+- 大型固定二进制、tar/zip 和不能作为包分发的运行时进入内网 OSS 镜像并固定 SHA-256；
+- Certification 记录源码、制品之外的工具链镜像 digest 和依赖锁摘要；
+- AI 负责发现更新、生成候选、验证、提交 MR 和汇总证据，人只审批新的来源、版本、摘要和工具链晋级。
+
+首期只建设 `wuying-ci-base` 与 `wuying-ci-docs`，解决当前 Mintlify 阻塞并验证整套机制；Node、Go、Java、Android 等语言工具链在出现明确复用收益或外网不稳定证据后渐进迁移，避免一次性重做全部 CI。
+
+仓库已经落地机器 lock/policy、固定对象校验与安全解包、离线 runtime 注入、候选 Dockerfile/流水线、Certification schema v2 工具链绑定及离线测试。内部候选镜像已构建并从 Registry 回读不可变 digest：base 为 `sha256:479b4e28b51bf96aed1715785120cc37bf8c42bf095285cfd2b3cc8d8f2e8703`，docs 为 `sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d`。验收 run `99764105`（4-16Gi）和 `99764134`（8-32Gi）均在离线 runtime 模式完成四项文档检查并通过严格构建结果校验。
+
+本次选择方案二：lock 标记 `active + registry-only`，正式文档任务只使用 docs 镜像 digest，运行中不下载 Mintlify framework。它先解决当前阻塞，代价是未来重建候选镜像仍需从白名单中的固定外部 URL 获取一次原始 framework。方案一要求私有、长期、不可覆盖的自定义 OSS，把候选重建也收口到内网；当前默认 Aone OSS 上传能力不满足这些条件，因此作为未来独立升级，不阻塞本次激活。SBOM、漏洞扫描和连续三次正式 Certification 仍需按后续验收执行，不能由候选验收结果代替。
+
+## 2. Certification 的职责
+
+Certification 不是 Aone 内建概念，而是本仓库定义的发布合格证流程。Change CI 回答“这个分支是否可以合入”，Certification 回答“这个确切的内网 `master` 提交和这批确切制品是否可以进入公开晋级阶段”。
+
+```mermaid
+flowchart TD
+    A[AI 开发分支 / MR] --> B[Change CI<br/>按影响范围检查]
+    B --> C{人审：内网合并}
+    C -->|批准| D[内网 master<br/>固定提交 S]
+    D --> E[Certification<br/>全量检查 + YY + 原制品]
+    E --> F[certification.json<br/>绑定 commit、tree、run、任务和制品摘要]
+    F --> G{人审：公开晋级}
+    G -->|批准| H[GitHub Promote PR<br/>固定快照 P]
+    H --> I[GitHub Public CI / Security]
+    I --> J[公开 main<br/>固定提交 Q]
+    J --> K{人审：正式发布}
+    K -->|批准| L[分发已认证原制品]
+```
+
+当前 Certification 的安全边界：
+
+- 只由内网 `master` push 触发，并按完整提交 SHA 去重；
+- 完整运行多语言、兼容性、跨语言契约、文档、Changelog 和 YY 检查；
+- `admission-gate` 拒绝任何非 `SUCCESS` 的必需任务；
+- 通过后下载本次运行生成的 Node、Go、CLI、Android、iOS、Java 8/11 原制品；
+- 生成并回验 `certification.json`，但不持有 GitHub 晋级或生产发布写身份；
+- 后续 Promote 必须指定 Certification Run ID，并重新核验来源 commit 和 tree。
+
+因此本次问题不是“生成证书的脚本报错”，而是完整检查未通过，`admission-gate` 和证书生成任务按设计没有运行。
+
+## 3. 本次故障及证据
+
+### 3.1 运行结果
+
+内网 `master` 合并提交为：
+
+```text
+8cd4a1651fef047a3a3bf433cff982df312bc0dd
+```
+
+同一提交的真实运行结果：
+
+| Pipeline | Run ID | 结果 | 文档站任务宿主 |
+| --- | ---: | --- | --- |
+| 旧 `wuying-sdk CI` | `99603866` | 成功 | kernel `5.10.134`，约 7 TB 文件系统 |
+| `Change CI v2` | `99603867` | 成功 | kernel `5.10.134`，约 7 TB 文件系统 |
+| `Certification v2` | `99603868` | 失败 | kernel `5.10.112`，约 3.4 TB 文件系统 |
+| Certification 重跑 | `99609785` | 相同失败后取消 | kernel `5.10.112` |
+| Certification 8C/32G 重跑 | `99611072` | 相同失败后取消 | kernel `5.10.112` |
+
+原始 Certification 中除 `docs-site-check` 外的 Node、Go、Node/Go 兼容性、Java 8/11、CLI、Android、跨语言契约、普通文档、Changelog 和 YY 均成功。提高 CPU/内存后仍然失败，排除了 SDK 代码、计算资源不足和普通 npm 安装问题。
+
+### 3.2 直接失败点
+
+`docs:validate` 调用固定的 `mint 4.3.8`，再由 Mintlify CLI 在运行时下载：
+
+```text
+https://releases.mintlify.com/mint-0.0.4475.tar.gz
+```
+
+当前文件观测值：
+
+| 项目 | 值 |
+| --- | --- |
+| 大小 | `67,410,070` 字节 |
+| SHA-256 | `cedc981bf3f95a6e78dc363f7a4d32e5056cc2bc690744c5cdf549413dbecaae` |
+| Mint CLI 错误 | `failed to install mintlify framework version 0.0.4475, RequestError` |
+
+`docs-site/scripts/validate-site.cjs` 每次创建隔离 HOME，避免下载失败时静默复用旧缓存。这保证了校验严格性，但也意味着每一次运行都必须重新访问外部 CDN。`package-lock.json` 只锁定 `mint` npm 包，不包含该 67 MB framework；当前只固定了版本号，没有在仓库契约中固定下载内容摘要。
+
+### 3.3 根因链路
+
+```mermaid
+flowchart LR
+    A[Certification 调度到受限宿主池] --> B[docs:validate 创建全新 HOME]
+    B --> C[Mint CLI 未发现本地 framework]
+    C --> D[访问 releases.mintlify.com]
+    D -->|RequestError| E[严格文档构建失败]
+    E --> F[docs-site-check 失败]
+    F --> G[admission-gate 不运行]
+    G --> H[certification.json 不生成]
+    H --> I[GitHub Promote 被阻断]
+
+    J[同一提交在另一宿主池] --> K[外网下载成功]
+    K --> L[Change CI / 旧 CI 成功]
+```
+
+### 3.4 问题本质
+
+本次故障同时暴露五个结构性问题：
+
+1. **结果依赖宿主网络**：同一提交在不同 Aone 宿主池得到不同结论。
+2. **运行时下载未进入锁文件**：版本固定不等于字节固定，无法只凭 `package-lock.json` 复现。
+3. **Certification 未记录工具链身份**：当前证书绑定源码和原制品，但没有绑定执行镜像 digest 与外部工具摘要。
+4. **外部依赖没有分类治理**：CLI、包依赖、大型二进制和容器镜像尚未按适合的内网载体分流。
+5. **重试掩盖不了确定性缺陷**：有限重试可以吸收抖动，不能解决某个执行池没有稳定外网的问题。
+
+## 4. 目标与非目标
+
+### 4.1 目标
+
+- Certification 的必需检查默认不依赖任务宿主直接访问公网。
+- 同一 commit、tree 和工具链 digest 在允许的平台差异内产生一致结论。
+- 所有非包管理器外部二进制都有来源、版本、大小、SHA-256 和内网位置。
+- 所有 CI 工具链镜像使用不可变 digest，不使用 `latest` 作为认证身份。
+- Certification 能证明“源码 + 工具链 + 原制品”的完整关系。
+- AI 可以自动准备工具链升级，人只审批不可变候选及风险摘要。
+- 新机制先服务当前文档任务，再可复用到 CodeQL、OpenAPI generator、protoc、浏览器运行时和其他未来工具。
+
+### 4.2 非目标
+
+- 不在本方案中修改 `packages/` 下 SDK 运行时、公开 API 或业务测试。
+- 不把所有项目依赖和 `node_modules` 烘焙进镜像。
+- 不把密钥、Token、个人账号或生产凭据写入镜像、仓库或 Certification。
+- 不以跳过 `docs:validate`、改成 warning 或取消完整构建换取绿色。
+- 不在首期一次性迁移所有语言构建任务。
+- 不用 Code 仓库存放 67 MB 及后续大型二进制。
+
+## 5. 总体架构
+
+```mermaid
+flowchart TB
+    subgraph External[受控外部来源]
+        E1[npm / Maven / Go 上游]
+        E2[GitHub Release / CDN tar、zip]
+        E3[外部 OCI 镜像]
+    end
+
+    subgraph Sync[Toolchain Sync Gate]
+        S1[来源白名单]
+        S2[版本与 SHA-256 校验]
+        S3[许可证 / SBOM / 漏洞扫描]
+        S4[生成候选清单]
+    end
+
+    subgraph Internal[内网依赖平面]
+        I1[内网 npm / Maven / Go 代理]
+        I2[内网 OSS 固定对象]
+        I3[内部 OCI Registry]
+    end
+
+    subgraph Images[分层 CI Toolchain]
+        B[wuying-ci-base]
+        D[wuying-ci-docs]
+        N[wuying-ci-node 可选]
+        G[wuying-ci-go 可选]
+        J[wuying-ci-java 可选]
+        M[wuying-ci-mobile 可选]
+    end
+
+    subgraph Pipelines[仓库流水线]
+        C1[Change CI]
+        C2[Certification]
+        C3[Promote / Release]
+    end
+
+    E1 --> S1
+    E2 --> S1
+    E3 --> S1
+    S1 --> S2 --> S3 --> S4
+    S4 --> I1
+    S4 --> I2
+    S4 --> I3
+    I3 --> B
+    B --> D
+    B --> N
+    B --> G
+    B --> J
+    B --> M
+    I1 --> Pipelines
+    I2 --> Images
+    D --> C1
+    D --> C2
+    N --> C1
+    G --> C1
+    J --> C2
+    M --> C2
+    C2 --> C3
+```
+
+该架构有两层含义：
+
+1. **先把字节搬进内网并锁定**：解决外网可达性和内容不可验证问题。
+2. **再按任务形成可复用执行环境**：解决每次安装、版本漂移和历史不可复现问题。
+
+## 6. 外部依赖分类与载体
+
+不是所有外部依赖都应该放进 Docker 镜像。按变化频率和使用方式分流：
+
+| 依赖类型 | 示例 | 内网载体 | 原因 |
+| --- | --- | --- | --- |
+| 稳定 CLI、编译器、扫描器 | Mint CLI、protoc、OpenAPI generator、SBOM 工具 | OCI 工具链镜像 | 多任务复用，版本稳定，适合扫描和 digest 固定 |
+| 项目包依赖 | npm、Maven、Go modules | 内网代理仓 | 随 lockfile 变化，不应频繁重建基础镜像 |
+| 大型固定运行时 | Mintlify framework、浏览器包、模型、tar/zip | 当前预置于 digest 固定的 OCI 镜像；未来可加私有不可变 OSS | 方案二先稳定正式任务；方案一再消除候选重建的公网依赖 |
+| 外部基础镜像 | Node/JDK/Go/Android 基础镜像 | 内部 OCI Registry | 避免运行时从外部 Registry 拉取 |
+| 本次 SDK 交付物 | Node tgz、Java jar、Go/移动源码包 | Aone Artifact | 它们属于本次运行证据，必须绑定 Run ID 和 commit |
+| 凭据和授权 | OSS AK/SK、Registry token、GitHub App token | Aone Secret / 平台身份 | 禁止进入镜像、源码和普通变量 |
+
+默认 Aone Artifact 最长保留 90 天，适合运行制品和短期证据，不适合作为永久工具链源。当前使用内部 OCI Registry 保存正式任务所需 runtime；若未来引入方案一，原始大对象应进入获授权的自定义私有 OSS。Aone Artifact 只作为同步过程的临时交接和审计记录。
+
+## 7. 工具链镜像分层
+
+### 7.1 镜像族
+
+```mermaid
+flowchart TD
+    A[集团受信基础镜像<br/>固定 digest] --> B[wuying-ci-base]
+    B --> C[wuying-ci-docs]
+    B --> D[wuying-ci-node]
+    B --> E[wuying-ci-go]
+    B --> F[wuying-ci-java]
+    B --> G[wuying-ci-mobile]
+
+    C --> C1[Node + mint CLI + Mintlify framework]
+    D --> D1[Node 多版本测试辅助工具]
+    E --> E1[Go + 静态分析工具]
+    F --> F1[JDK 8/11 + Maven/Gradle 工具]
+    G --> G1[Android/移动绑定固定工具]
+```
+
+### 7.2 `wuying-ci-base`
+
+建议只放跨任务、低频变化的基础能力：
+
+- 集团受信 Alibaba Cloud Linux 基础镜像；
+- CA 证书、时区和 locale；
+- `git`、`curl`、`jq`、`tar`、`unzip`、`sha256sum`；
+- Python 及生成 Certification 所需的最小运行时；
+- SBOM、镜像签名或摘要验证工具；
+- 非敏感的 Aone CI 运行辅助工具。
+
+不放 SDK 源码、项目依赖、用户 HOME 缓存和任何凭据。
+
+### 7.3 `wuying-ci-docs`
+
+首期专项镜像建议包含：
+
+- Node `22.22.2`；
+- `mint 4.3.8` 及锁定的 npm 依赖；
+- Mintlify framework `0.0.4475`；
+- framework 原始文件 SHA-256 和镜像内安装清单；
+- 运行严格 `docs:validate` 所需的本地目录布局；
+- 镜像标签、OCI labels、SBOM 和不可变 image digest。
+
+文档脚本仍检查 `passed=true`、`build.ran=true`、`build.passed=true`，只把 framework 来源从运行时外网下载改为已验证的内网预置，不降低任何规则。
+
+### 7.4 禁止超级镜像
+
+不建设同时包含 Node、Go、Java、Android、Mintlify 和所有扫描器的 `wuying-ci:latest`：
+
+- 任一工具升级都会使全部任务重新构建和回归；
+- 镜像体积和拉取时间持续增长；
+- 漏洞影响面扩大；
+- 很难从 Certification 判断某任务实际使用的工具版本；
+- 历史 tag 被覆盖后无法复现。
+
+共享基础层、专项 profile 和不可变 digest 是默认模式。
+
+## 8. 机器可读 Toolchain Lock
+
+建议新增仓库级锁文件，例如 `.ci/toolchains/toolchain-lock.json`：
+
+```json
+{
+  "schemaVersion": 1,
+  "state": "active",
+  "artifactStorageMode": "registry-only",
+  "images": {
+    "base": {
+      "repository": "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-base",
+      "tag": "2026.12.1",
+      "digest": "sha256:479b4e28b51bf96aed1715785120cc37bf8c42bf095285cfd2b3cc8d8f2e8703"
+    },
+    "docs": {
+      "repository": "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs",
+      "tag": "node-22.22.2-mint-4.3.8-framework-0.0.4475-r1",
+      "digest": "sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d"
+    }
+  },
+  "externalArtifacts": {
+    "mintlifyFramework": {
+      "source": "https://releases.mintlify.com/mint-0.0.4475.tar.gz",
+      "internalObject": null,
+      "size": 67410070,
+      "sha256": "cedc981bf3f95a6e78dc363f7a4d32e5056cc2bc690744c5cdf549413dbecaae"
+    }
+  }
+}
+```
+
+要求：
+
+- 正式 CI 只读取已合入 `master` 的 lock；
+- Registry 使用 tag 便于人阅读，运行身份必须使用 digest；
+- OSS 对象路径同时包含版本和摘要，不允许原地覆盖；
+- 来源、大小、摘要或内部位置变化必须经过独立 MR；
+- lock 变更自动触发工具链策略检查和完整 Certification；
+- JSON 不保存密钥，只保存公开元数据和不可变标识。
+
+`artifactStorageMode=registry-only` 表示正式任务完全消费内部镜像，但候选重建原料尚未落入自定义 OSS。未来采用方案一时，独立 MR 将其改为 `internal-object`，并把 `internalObject` 设置为包含版本和 SHA-256 的不可变路径；不能在不具备私有、长期、不可覆盖能力时伪装成该模式。
+
+## 9. AI-first 工具链更新流程
+
+```mermaid
+sequenceDiagram
+    participant AI as AI Agent
+    participant EXT as 外部来源
+    participant SYNC as Toolchain Sync
+    participant STORE as 内网 OSS / Registry
+    participant CI as 候选 CI
+    participant H as 人工审批
+    participant M as 内网 master
+
+    AI->>EXT: 检测候选版本和发布元数据
+    AI->>SYNC: 创建一次性同步计划
+    SYNC->>EXT: 下载允许的固定 URL
+    SYNC->>SYNC: 校验大小、SHA-256、许可证、SBOM
+    SYNC->>STORE: 写入版本+摘要不可变路径
+    SYNC->>CI: 构建候选工具链镜像
+    CI->>CI: 漏洞扫描、功能回归、断网验证
+    AI->>H: 提交版本、摘要、差异、风险和回退审批卡
+    H-->>AI: 批准 / 拒绝 / 要求修改
+    AI->>M: 合并 toolchain lock MR
+    M->>CI: 运行完整 Certification
+```
+
+人审批的不是“允许 AI 下载任意外网内容”，而是一次不可变候选：
+
+- 来源域名和完整 URL；
+- 旧版本与新版本；
+- 文件大小、SHA-256、镜像 digest；
+- SBOM、许可证和漏洞差异；
+- 哪些 CI 任务会切换；
+- 失败时回退到哪个旧 digest。
+
+来源字节、摘要、目标路径或镜像 digest 发生变化时，原审批自动失效。
+
+## 10. Certification 证据扩展
+
+Certification 应从“源码 + 任务 + 制品”扩展为“源码 + 工具链 + 任务 + 制品”：
+
+```mermaid
+flowchart LR
+    S[Source<br/>commit + tree] --> C[Certification]
+    T[Toolchain<br/>image digest + lock digest] --> C
+    R[Checks<br/>真实任务状态] --> C
+    A[Artifacts<br/>ID + manifest + SHA-256] --> C
+    C --> P[Promote 验证]
+    P --> G[GitHub 公开快照]
+    G --> L[Release 分发原制品]
+```
+
+建议在 `certification.json` 增加：
+
+```json
+{
+  "toolchain": {
+    "lockSha256": "<toolchain-lock-sha256>",
+    "jobs": {
+      "docs-site-check": {
+        "image": "hub.docker.alibaba-inc.com/<namespace>/wuying-ci-docs",
+        "imageDigest": "sha256:<digest>",
+        "tools": {
+          "node": "22.22.2",
+          "mint": "4.3.8",
+          "mintlifyFramework": "0.0.4475"
+        },
+        "externalRuntimeDownloads": []
+      }
+    }
+  }
+}
+```
+
+门禁规则：
+
+- 必需任务使用的镜像 digest 必须存在于已审核 lock；
+- Certification 任务不得把可变 tag 当成最终身份；
+- `externalRuntimeDownloads` 对正式认证任务默认必须为空；
+- 工具链 lock digest 不匹配时 Promote 拒绝；
+- Release 仍然只分发原 Certification 产物，不因工具链加固重新构建。
+
+## 11. Code / Aone CI 当前能力映射
+
+现有平台能力已足以实现方案二，当前 Registry namespace 和目标执行池按 digest 拉取已通过真实验收。方案一仍需另行申请或确认自定义 OSS bucket、服务身份、私有读策略、无自动过期和不可覆盖能力。
+
+| 需求 | 当前能力 | 约束与用途 |
+| --- | --- | --- |
+| 构建和推送内部镜像 | `build-image@1.0.36` | 支持内部 Registry、缓存、amd64/arm64/riscv64 和多架构；目标 namespace 需允许 Aone CI 拉取 |
+| 同步外部镜像 | `sync-image` | 将允许的外部基础镜像同步到内部 Registry；需固定来源和目标 digest |
+| 上传运行制品 | `upload-artifact@1.1.4` | 适合短期证据；默认制品最长 90 天，不是永久工具链源 |
+| 默认 OSS 上传 | `upload-oss@0.0.12` | 默认路径公开读、默认 30 天且支持的保留期最长 90 天，不满足方案一 |
+| 下载固定文件 | `download-artifact@0.1.7` | 支持明确 `run-id`、自定义 OSS、单文件保留及摘要校验后的消费 |
+| 长期保存 | 自定义 OSS | 自定义存储不受默认 `retention-days` 清理；需要专用最小权限身份和生命周期策略 |
+| 密钥管理 | Code/Aone CI Secret | 保存 OSS/Registry 凭据；不能进入普通变量、日志、镜像层或 artifact |
+| YAML/组件静态检查 | `a1 ci yaml lint`、组件元数据 | 只证明配置可解析，不能代替真实镜像拉取和断网运行验收 |
+
+不把普通 Aone Artifact 作为永久工具链仓库：即使 `download-artifact` 可以通过 `run-id` 跨运行获取，默认制品仍最多保留 90 天，且把长期依赖绑定到某个历史 Pipeline Run 会增加删除和续期风险。
+
+## 12. 文件级改造范围
+
+以下仓库侧改造已实施；本分支完成 Registry-only active 切换，平台正式 Certification 仍按后续阶段验收：
+
+| 路径 | 本分支结果 |
+| --- | --- |
+| `.ci/toolchains/toolchain-lock.json` | 新增工具链镜像、外部对象、版本和摘要契约 |
+| `.ci/images/base/Dockerfile` | 新增跨任务基础镜像定义 |
+| `.ci/images/docs/Dockerfile` | 新增文档工具链镜像定义，预置 Mintlify framework |
+| `.ci/toolchains/policies.json` | 定义允许来源域名、对象类型、摘要算法和禁止项 |
+| `.aoneci/toolchain-sync.yml` | 人工触发固定来源验证和候选镜像构建，无发布身份；私有不可变 OSS、SBOM 和漏洞扫描待后续接入 |
+| `.aoneci/toolchain-acceptance.yml` | 用固定候选 digest 在两种资源规格运行离线四项检查并归档证据 |
+| `.aoneci/include/jobs/docs-site-check.yaml` | 使用已验收 docs image digest，不再为 framework 外部下载增加重试 |
+| `docs-site/scripts/validate-site.cjs` | 从锁定本地 framework 运行，继续严格检查 JSON build 结果 |
+| `scripts/ci/cicd_v2.py` | Certification 创建/核验增加 toolchain lock 和 image digest |
+| `.aoneci/include/jobs/certification.yaml` | 收集工具链证据并写入 Certification |
+| `.aoneci/promote-github-v2.yml` | `cert-verify` 从来源提交重新计算工具链证据，不重复构建 |
+| `scripts/ci/*test*`、`scripts/docs.test.mjs` | 增加摘要错误、外网禁用、镜像漂移和回退测试 |
+| `docs/docs-site-ci.md` | 更新文档站 framework 内网来源与升级规则 |
+| `.aoneci/README.md`、`docs/ci-cd.md` | 更新工具链治理、运行手册和故障归属 |
+
+实现没有修改 `packages/` SDK 运行时。当前 lock 明确为 `active + registry-only`，`internalObject=null` 是刻意选择的过渡契约：它证明正式任务使用内部镜像，但不声称候选重建已经拥有长期内网对象源。
+
+## 13. 分阶段落地
+
+### 阶段 0：恢复当前流程但不伪装为长期完成
+
+- 由 Aone 平台确认 pipeline `367038` 的执行池和 `releases.mintlify.com:443` 可达性，或把它迁移到与 `367037` 一致的可用执行池。
+- 网络恢复后重新运行原 master Certification，证明当前发布流程可继续。
+- 保留下载失败为阻断，不跳过 `docs:validate`。
+- 该阶段只恢复服务，不宣称已经消除外网依赖。
+
+### 阶段 1：建立工具链契约和内网对象镜像（方案一，未来可选）
+
+- 申请专用 Registry namespace、OSS bucket 和最小权限机器身份。
+- 新增 toolchain lock 和来源策略文件。
+- 将 `mint-0.0.4475.tar.gz` 写入版本+摘要不可变 OSS 路径。
+- 同步任务校验文件大小和 SHA-256，并输出来源、内部对象和审计记录。
+- 验证对象不能被同路径覆盖；如平台不能原生禁止覆盖，写入前后精确回读并由流程拒绝已存在对象。
+
+### 阶段 2：构建 `base + docs` 镜像并切换文档任务（当前方案二）
+
+- 使用 Aone `build-image` 构建候选镜像并推送内部 Registry。
+- 已生成工具版本清单并回读最终 image digest；SBOM 与漏洞报告仍待补齐。
+- 已在 4-16Gi 和 8-32Gi 上使用候选 digest 运行文档全检查。
+- 已用 `WUYING_TOOLCHAIN_OFFLINE_REQUIRED=true` 和离线 npm 模式验证四项检查。
+- 人已审批候选；本分支更新 toolchain lock，Certification 将使用固定 digest。
+
+### 阶段 3：扩展 Certification 和 Promote 证据
+
+- Certification 记录 lock SHA-256、每个必需任务的 image digest 和工具版本。
+- 证书生成器拒绝可变 tag、未知 digest 和未审核工具链。
+- Promote 复核工具链证据与来源 tree，不重跑 SDK 构建。
+- 完成真实 Aone Run → Certification → Promote dry-run 验收。
+
+### 阶段 4：按证据渐进扩展其他 profile
+
+满足任一条件时才建立新的专项镜像：
+
+- 同一外部工具在两个以上必需任务重复下载；
+- 外网失败已经造成 Change CI 或 Certification 阻塞；
+- 安装耗时成为主要 CI 瓶颈；
+- 工具需要统一许可证、漏洞或版本治理；
+- 历史构建无法按现有方式复现。
+
+优先顺序建议：文档 → Android/移动工具 → Java 多 JDK → Node 多版本 → Go。包依赖仍走内网代理，不因新增 profile 改成镜像内固定。
+
+## 14. 安全与供应链要求
+
+- 外部来源采用域名和路径白名单，不允许任务接收任意 URL。
+- 同步必须使用完整版本 URL，下载后校验大小和 SHA-256；能验证发布签名时同时验证签名。
+- 内网对象路径、镜像 tag 和 digest 写入审计记录；正式任务只信任 digest。
+- 禁止覆盖已经获批的 OSS 对象、镜像 tag 和工具链版本；修订使用新的 `-rN`。
+- 工具链镜像生成 SBOM 并执行漏洞扫描；阻断规则和临时豁免必须有期限及批准人。
+- Dockerfile 不使用未固定的远端脚本管道，不把 Secret 写入 `ARG`、`ENV`、layer 或构建日志。
+- 构建使用的 Registry/OSS 身份只允许写指定前缀；Certification 身份默认只读。
+- 外部同步入口与 SDK 发布入口分离，工具链同步成功不能直接触发 npm、anpm 或 GitHub 发布。
+- 公开 GitHub CI 仍在公开 Runner 上验证公开环境，不用内网镜像掩盖公共依赖解析问题。
+
+## 15. 验收标准
+
+### 15.1 功能验收
+
+- Aone 文档任务在明确阻断 `releases.mintlify.com` 的环境中仍可完成严格构建。
+- `docs:check-api`、`docs:check-examples`、`docs:validate`、`docs:links` 全部执行且保持阻断语义。
+- toolchain lock 中版本、大小、摘要或 image digest 任一错误都会在使用前失败。
+- Registry-only 模式下镜像内 runtime 不存在时明确失败，不回退公网下载；internal-object 模式上线后再验收对象缺失错误。
+- 同一 commit、tree 和工具链 digest 重跑得到一致的任务选择和证据结构。
+
+### 15.2 供应链验收
+
+- 候选镜像有 SBOM、漏洞扫描、来源和构建 Run ID。
+- 正式任务的日志能打印非敏感的 image digest、lock digest 和工具版本。
+- Certification 包含 toolchain lock SHA-256 和 `docs-site-check` image digest。
+- Promote 对未知或变化的 toolchain digest 明确拒绝。
+- 无 Secret 出现在镜像 history、artifact、日志或仓库文件中。
+
+### 15.3 平台验收
+
+- 内部 Registry namespace 能被所有目标 Aone 执行池按 digest 拉取。
+- 方案一上线后，OSS 对象可由同步身份写入、Certification 或构建身份只读；方案二不把此项作为前提。
+- amd64 首期镜像覆盖当前 Runner；引入 arm64 Runner 前完成多架构真实拉取验收。
+- 连续至少三次 Certification 在不同宿主上通过文档任务。
+- 旧镜像 digest 在回退窗口内仍可拉取，且回退不需要重新访问公网。
+
+## 16. 回退与故障处理
+
+- toolchain lock 保留上一个已认证 digest；新镜像失败时通过独立 MR 回退 lock，不覆盖 tag。
+- 旧镜像按审计周期保留；方案一上线后，内网 OSS 对象也不得因新版本上线立即删除。
+- 同步失败只影响新工具链候选，现有 Certification 继续使用旧 digest。
+- Registry 拉取故障时停止 Certification，不自动切换到公网或可变 tag。
+- 摘要不一致视为供应链事件，停止使用该对象并重新获取来源证据，不能只更新 lock 迎合新字节。
+- 阶段 2 完成前，阶段 0 的执行池修复作为临时回退；阶段 2 验收后取消运行时公网下载能力。
+
+## 17. 所有权与审批
+
+| 对象 | 主要负责人 | 人工审批点 |
+| --- | --- | --- |
+| SDK 包内构建和测试入口 | 各 SDK owner | 业务/API 变化 |
+| Toolchain policy、镜像、OSS 路径 | CI/CD owner | 新来源、新工具、权限扩大 |
+| 工具版本候选和升级 MR | AI 准备，CI/CD owner 复核 | 版本、摘要、SBOM、漏洞和回退 |
+| Registry/OSS 机器身份 | 平台/CI 管理员 | 创建、权限变更和轮换 |
+| Certification | Aone 可信任务 | 不单独人工签证；必须满足机器门禁 |
+| GitHub Promote | AI 执行准备 | 人审批固定 Certification 和公开范围 |
+| 正式发布 | AI 执行准备 | 人审批固定 Q、版本、渠道和原制品摘要 |
+
+工具链更新审批不能代替公开晋级和正式发布审批；它只允许新的执行环境进入候选和认证范围。
+
+## 18. 实施前待确认项
+
+1. 方案一是否确有需求；若需要，再确认自定义 OSS bucket、endpoint、生命周期、不可变策略和审计保留期。
+2. Aone 是否提供镜像签名/准入能力；没有时至少固定 digest、生成 SBOM 并保留扫描报告。
+3. 首期镜像是否只支持当前 amd64 Runner，何时需要 amd64/arm64 多架构。
+4. 工具链漏洞阻断等级、例外批准人和最长豁免时间。
+5. `wuying-ci-base` 是仓库专用还是后续由团队公共 CI 基础镜像承接。
+6. Registry 旧 digest 的保留与清理策略，确保回退窗口不依赖重新访问公网。
+
+上述基础设施信息确认后，再从本方案拆出实施 MR；实施 MR 不与工具链升级、SDK 业务变更或正式发布混在同一个审批中。
+
+================================================
+FILE: releases/README.md
+================================================
+# Release v2 记录
+
+正式批次使用 `releases/<batch>/` 目录，不再把计划和实际结果混在同一个文件中：
+
+```text
+releases/<batch>/
+├── plan.json
+├── notes.md
+└── result.json   # 发布前不存在
+```
+
+- `plan.json` 是版本计划审批的对象，记录准备基线、各包准确版本、包级 tag、渠道和变更片段。它不记录最终 Release commit，避免文件自引用；合并后的 `S-release` 由 Certification 绑定。
+- `notes.md` 从 Plan 和包 CHANGELOG 派生，供人审核 GitHub Release 信息，不从 commit 标题猜测。
+- `result.json` 在正式发布后由各渠道回读生成，记录 S/P/Q、共同 tree、Plan 摘要、URL、远端摘要及 `completed`、`partial` 或 `failed` 状态。
+- Result 归档只允许新增当前批次的 `result.json`。平台完成 schema、Plan digest、远端证据和文件白名单检查后可由可信机器人自动合并；异常才转人工。
+
+当前根目录中的 `releases/20261202.1.json` 是尚未完成远端事实确认的 v1 首发计划。先运行只读渠道核验，再用下列命令生成迁移预览；不得直接覆盖旧记录：
+
+```sh
+python3 scripts/release/release-v2.py migrate-legacy \
+  --legacy releases/20261202.1.json \
+  --base-commit <40-hex-master-commit> \
+  --output _output/release-v2/20261202.1
+```
+
+验证已经写入仓库的 v2 批次：
+
+```sh
+make release-verify BATCH=20261208.1
+```
 
 ================================================
 FILE: docs/docs-site-ci.md
@@ -406,7 +1705,7 @@ FILE: docs/docs-site-ci.md
 | --- | --- | --- |
 | `docs:check-api` | 生成参考页、导航、语言切换器、覆盖清单过期或被手工修改 | 基于站点锁定的 SDK 声明快照与原稿重新计算期望内容，在内存中逐项比较，不写文件 |
 | `docs:check-examples` | 通用示例缺少 TypeScript/Go/Java/Android/iOS/CLI 六语言入口、代码块为空、单语言例外未分类、覆盖报告过期 | 扫描 `docs/**/*.mdx` 的 CodeGroup 与代码块，对照语言策略和覆盖清单；不执行示例代码 |
-| `docs:validate` | MDX 语法、组件或 `docs.json` 配置导致站点无法构建 | Mintlify CLI 执行 `mint validate`，构建失败即退出非零 |
+| `docs:validate` | MDX 语法、组件或 `docs.json` 配置导致站点无法构建 | Mintlify CLI 执行 `mint validate --client-version 0.0.4475`，完整严格构建失败即退出非零 |
 | `docs:links` | 站内链接和导航引用指向不存在的页面 | Mintlify CLI 执行 `mint broken-links` |
 
 四项全部执行后，还要求 `docs-site/` 工作区无改动，防止检查过程意外生成或改写快照。任一项失败即阻塞准入；不自动重新生成、不跳过失败、不升级依赖。
@@ -415,7 +1714,7 @@ FILE: docs/docs-site-ci.md
 
 | 平台 | 入口 | 作业 | 门禁 |
 | --- | --- | --- | --- |
-| Aone | `.aoneci/pipeline-ci.yml`（push/MR 自动 CI） | `docs-site-check`，片段为 `.aoneci/include/jobs/docs-site-check.yaml` | 加入 `admission-gate.needs` |
+| Aone | `.aoneci/ci-change.yml`（push/MR）与 `.aoneci/ci-certify.yml`（master） | `docs-site-check`，片段为 `.aoneci/include/jobs/docs-site-check.yaml` | 分别加入 `change-gate.needs` 与 `admission-gate.needs` |
 | Aone | `.aoneci/promote-github.yml`（人工晋级） | 同一片段 | 加入 `admission-gate.needs`，晋级前必须通过 |
 | GitHub | `.github/workflows/ci.yml` | `docs-site`，调用 `.github/workflows/reusable-docs-site.yml` | 加入 `CI / Required` |
 
@@ -434,7 +1733,31 @@ npm run --prefix docs-site docs:validate
 npm run --prefix docs-site docs:links
 ```
 
-安装依赖需要能访问 npm 源；预览方式见 [文档站源码说明](../docs-site/INTERNAL-README.md)。
+安装依赖仍需要能访问配置的 npm 源；Mintlify framework 则由 active 的内部 docs 镜像注入并校验，不再在正式 Aone 文档任务中从 `https://releases.mintlify.com` 下载。预览方式见 [文档站源码说明](../docs-site/INTERNAL-README.md)。
+
+### framework 下载与版本固定
+
+`mint 4.3.8` 的 npm 锁文件不锁定运行时下载的 framework。晋级曾在下载 `mint-latest.tar.gz` 时连续收到 HTTP 403；只读复查该地址返回 Amazon S3 `AccessDenied`，而发布版本文本为 `0.0.4475`、对应 `mint-0.0.4475.tar.gz` 可访问。该证据不能进一步区分对象缺失、对象权限或发布端策略，也不能据此认定是 npm 源或内网网络封禁。
+
+`docs-site/package.json` 的 `config.mintlifyFrameworkVersion` 因此固定为 `0.0.4475`，`docs:validate` 调用 `scripts/validate-site.cjs`，使用该 CLI 已支持的 `--client-version` 和 JSON 报告。包装脚本每次创建独立临时 HOME，结束后清理，避免 CLI 下载失败时静默复用旧缓存；只有进程成功且报告明确包含 `passed=true`、`build.ran=true`、`build.passed=true` 才通过，不接受外部参数覆盖版本或关闭检查。
+
+仓库用 `.ci/toolchains/toolchain-lock.json` 固定来源 URL、大小和 SHA-256，并由 `scripts/ci/toolchain.py` 校验。当前 `active + registry-only` 的内网 docs 镜像设置 `WUYING_MINTLIFY_FRAMEWORK_DIR` 与 `WUYING_TOOLCHAIN_OFFLINE_REQUIRED=true`：脚本先核验镜像内 `mint-version.txt`，再把 runtime 复制到本次临时 HOME；缺失、版本漂移或符号链接均在启动 Mint CLI 前失败，不回退公网。active 校验还要求 `.aoneci/include/jobs/docs-site-check.yaml` 的实际 `image` 精确等于 lock 的 `repository@sha256:digest`，防止证书只记录 lock、任务却仍运行旧镜像。证据中的 `externalRuntimeDownloads` 必须为空。
+
+人工候选入口 `.aoneci/toolchain-sync.yml` 只接受 lock 中的固定 URL，下载后再次校验大小和 SHA-256，安全解包并按 `base + docs` 构建候选镜像。入口默认 `execute_build=false`；正式构建必须显式提供内部基础镜像的完整 `@sha256`，也不持有 SDK 发布身份。候选 tag 使用 `failfast` 防覆盖。当前候选已从 Registry 回读 digest，并在 4-16Gi 与 8-32Gi 执行池完成离线四项检查，经人工审批后采用 Registry-only 激活；正式任务只消费固定 digest，不依赖候选 tag。
+
+### 方案一：私有不可变 OSS（未来升级）
+
+Registry-only 已消除正式文档任务的 framework 公网下载，但重新构建新候选镜像时仍需读取固定外部对象。只有需要把候选重建也变成内网闭环时，才升级到方案一：
+
+1. 申请私有、无自动过期的自定义 OSS bucket 或专用前缀，使用 Aone Secret/平台服务身份，不使用个人 AK/SK。
+2. 启用对象锁、WORM 或等效的“创建后不可覆盖”权限；对象 key 同时包含版本与 SHA-256。
+3. 同步时使用 if-not-exists 语义，上传后从 OSS 回读大小和 SHA-256；已存在但内容不同必须失败。
+4. 在独立 MR 中把 lock 的 `artifactStorageMode` 从 `registry-only` 改为 `internal-object`，填入 `internalObject`，候选构建只从该内网对象读取。
+5. 重新完成双执行池离线验收和 Certification，再合入激活；失败时回退 lock MR，不覆盖旧对象或镜像。
+
+Aone 默认 `upload-oss@0.0.12` 路径为公开读、默认 30 天且支持的保留期最长 90 天，不满足这里的私有、长期、不可变要求；方案一必须使用已确认权限与生命周期的自定义存储。它是未来增强项，不是当前 Registry-only 正式 CI 的运行依赖。
+
+Aone、GitHub 与本地沿用同一脚本，不使用 `--no-build`、不关闭规则，也不升级 mint、TypeScript 或 SDK 依赖。固定版本下载、摘要校验或离线 runtime 验证失败仍阻塞准入。更新 framework 时，在单独 MR 中同步 lock、配置、回归断言和本文，运行候选同步、镜像扫描、断网构建与全部四项检查；不能只凭 HEAD 请求成功或 npm 安装成功宣称构建通过。
 
 ## 本次接入验证
 
@@ -495,7 +1818,8 @@ make test-java JAVA_SDK_RUNTIME=11
 | `make llms` | 重新生成 AI 文档合集 |
 | `make check-docs` | 文档脚本测试、本地链接与合集一致性 |
 | `npm ci --include=dev --prefix docs-site` 后运行 `npm run --prefix docs-site docs:check-api`、`docs:check-examples`、`docs:validate`、`docs:links` | Mintlify 文档站生成页、示例语言、构建与站内链接，见 [文档站检查接入方案](docs/docs-site-ci.md) |
-| `make check-ci` | 变更片段、GitHub Action 固定 SHA 策略、晋级/导入及打包脚本语法、离线导入与归档契约测试 |
+| `make check-ci` | 变更片段、Action 固定 SHA 与任务授权策略、脚本语法、离线晋级/导入/归档与恢复测试 |
+| `make check-release check-node-distribution` | 发布准备、准确证据绑定、Agent 授权及实际生产保护核验的离线回归 |
 
 首次使用移动工具先运行 `bash packages/go-sdk/scripts/mobile.sh setup`。工具或平台缺失不能当成测试通过。Node 的 `npm run lint` 目前只有占位命令；参考现有 CI 的类型、构建和制品检查，不报告占位检查为有效 lint。
 
@@ -514,13 +1838,14 @@ npm run change:check
 
 ## 分支与 CI
 
-CI（Continuous Integration，持续集成）通过 `.aoneci/pipeline-ci.yml` 同提交引入任务片段；Java 8/11 矩阵运行，安全扫描是独立 `.aoneci/security-scan.yml`。目录与开发影响见 [仓库迁移说明](docs/repository-migration.md)，内网到公开仓库的流程见 [CI/CD 与公开晋级](docs/ci-cd.md)。
+CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按影响范围运行并内置 YY，`master` 再由 `.aoneci/ci-certify.yml` 完成全量认证；Java 8/11 矩阵保持不变。目录与开发影响见 [仓库迁移说明](docs/repository-migration.md)，内网到公开仓库的流程见 [CI/CD 与公开晋级](docs/ci-cd.md)。
 
 - 自动 push 范围为 `master`、`feature/*`、`fix/*`、`refactor/*`、`release/**`；面向 master 的合并请求 opened/reopened 也触发。
 - `admission-gate` 是 Aone 多语言 CI 的统一准入结果；不能用跳过任务、忽略失败或单纯扩大超时替代修复。
-- `.aoneci/promote-github.yml` 没有自动 trigger。只有 `master` 固定提交在同一人工运行中重新通过全部检查和 YY 扫描后，GitHub App 才能创建晋级 PR。
+- `.aoneci/promote-github.yml` 没有自动 trigger；人工或获本次任务授权的 Agent 固定已准入 master 提交，同次重新通过全部检查和 YY。默认只预演；`execute_promotion=true` 才在最后步骤选择 App 写身份创建 PR，默认不自动合并。请求自动合并另须实际保护核验与独立评审。
+- 晋级、导入、准备/归档、只读证据复核、内网包发布的 Agent 任务须 `agent_task_approved=true` 和准确完整 `expected_source_sha`，保留平台真实触发方式。导入默认 `execute_import=false`；预演与依赖安装无写凭据。授权不延伸到发包、仓库设置或代替独立评审，原 preview 自动级联不变。
 - 不开启真实服务执行开关，不把凭据写入源码、日志或归档，不从开发分支自动发布或推送 GitHub。构建产物只经官方组件上传到 Aone 平台内置存储，不注入自建 OSS 密钥。
-- 本地含 include 的配置在未推送前不能以远端旧 ref 完整校验本地片段。可先运行 `python3 scripts/ci/expand-aone-includes.py .ci-results/pipeline-expanded.yml`，再运行 `a1 ci yaml lint .ci-results/pipeline-expanded.yml --strict` 校验本地展开结果；展开器只支持本仓现行片段结构，不代表远端运行通过。获得推送授权后，用 `a1 ci yaml lint .aoneci/pipeline-ci.yml --repo ytz/wuying-sdk --ref <已推送分支> --strict` 校验同一提交。
+- 本地含 include 的配置在未推送前不能以远端旧 ref 完整校验本地片段。可先运行 `python3 scripts/ci/expand-aone-includes.py .ci-results/change-expanded.yml ci-change.yml`，再运行 `a1 ci yaml lint .ci-results/change-expanded.yml --strict` 校验本地展开结果；展开器只支持本仓现行片段结构，不代表远端运行通过。获得推送授权后，用 `a1 ci yaml lint .aoneci/ci-change.yml --repo ytz/wuying-sdk --ref <已推送分支> --strict` 校验同一提交。
 
 ## 流水线构建产物下载
 
@@ -613,11 +1938,11 @@ GOWORK=off go build ./...
 
 ## Node 双渠道首发维护
 
-公共 `@wuying-team/wuying-sdk@1.0.0` 与内网派生 `@ali/wuying-sdk@1.0.0` 计划分别发布至 npm latest 与 anpm latest；内网 master 准入成功后预览至 next，公共 npm 仅人工发布。CLI 更名但不发布；两种 SDK 的依赖与 import 路径不能同名互换，详见 [Node 安装说明](packages/js-sdk/README.md)。
+公共 `@wuying-team/wuying-sdk@1.0.0` 与内网派生 `@ali/wuying-sdk@1.0.0` 计划分别发布至 npm latest 与 anpm latest；内网 master 准入成功后预览至 next，公共 npm 沿用获任务授权的显式发布入口。CLI 更名但不发布；两种 SDK 的依赖与 import 路径不能同名互换，详见 [Node 安装说明](packages/js-sdk/README.md)。
 
 维护者先审核 `.changes`、CHANGELOG 与 `releases/20261202.1.json`，运行 `make check-first-release` 和 `make check-node-distribution`。跨包片段保留 CLI 部分，不重复消费 Node 内容。两侧发布入口、固定 S/P/Q、无写凭据派生/消费者、平台开关、超时回读和审计要求见 [.aoneci 发布说明](.aoneci/README.md#node-双渠道发布入口默认禁止真实写入)。真实写入默认关闭，anpm 未取得官方非交互认证及固定 tnpm 版本之前始终拒绝写入；不读取个人登录配置、不猜 token 变量。
 
-GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附件草稿，再经 npm-production 审批发公共 npm、回读/独立安装验收、转正式 Release。缺失/跳过的 Node、安全检查或过期制品不能用聚合 success 替代。单渠道成功只记部分完成，已公开版本、tag 和附件不覆盖或撤回。配置 scope/owner、凭据、受保护环境、Aone 注册/开关，以及提交推送/合并/真实发布须分别授权。
+GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附件草稿，再经实际 npm-production 审批发公共 npm、回读/独立安装验收，经 release-production 审批转正式 Release；生产写前必须用既有独立只读身份回读主干保护与对应环境，名称和确认变量不证明保护。缺失/跳过的 Node、安全检查或过期制品不能用聚合 success 替代。单渠道成功只记部分完成，已公开版本、tag 和附件不覆盖或撤回。配置 scope/owner、凭据、受保护环境、Aone 注册/开关，以及提交推送/合并/真实发布须分别授权。
 
 ## 通过 GitHub 贡献
 
@@ -626,7 +1951,7 @@ GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附
 1. 照常 fork 仓库并提交 PR。GitHub CI 会运行各 SDK、文档和安全检查，结果可作为评审依据。
 2. `Promotion policy` 检查只接受机器人创建的晋级 PR，外部 PR 上该项失败属于预期，不需要处理。
 3. PR 请保持线性历史（不含 merge commit），并写明动机和已运行的测试。维护者会在 PR 中评审并提出修改意见。
-4. 方案认可后，维护者运行受控的 `.aoneci/import-github-pr.yml` 手动流水线，核验 PR 编号和完整 head SHA，把提交导入内网导入分支并创建 MR；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
+4. 方案认可后，维护者或获授权 Agent 运行受控 `.aoneci/import-github-pr.yml`，固定最新内网 master、PR 编号与完整 head SHA；默认预演，明确 `execute_import=true` 才使用隔离写身份创建导入分支和 MR，不自动合并；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
 5. 原 PR 会以“已导入并完成晋级”关闭，并附上公开晋级 PR 和 commit 链接；导入提交保留原作者署名。若内部评审决定不接收，也会在原 PR 说明可公开的原因后关闭。
 
 维护者的导入步骤见 [CI/CD 与公开晋级的“外部贡献”一节](docs/ci-cd.md#外部贡献)。

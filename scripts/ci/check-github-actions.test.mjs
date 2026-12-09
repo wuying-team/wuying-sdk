@@ -11,7 +11,7 @@ const checker = path.join(repository, 'scripts/ci/check-github-actions.mjs');
 const inputs = [
   '.github/workflows', '.tool-versions', 'packages/js-sdk/package.json',
   'packages/js-sdk/package-lock.json', 'packages/cli/package-lock.json',
-  '.aoneci',
+  '.aoneci', 'scripts/ci/run-java-sdk-check.sh',
 ];
 
 async function fixture(action) {
@@ -171,8 +171,8 @@ test('汇总真实执行脚本拒绝每个已选中任务的失败、取消及�
   const text = await readFile(path.join(repository, '.github/workflows/ci.yml'), 'utf8');
   const script = text.split('  required:\n')[1].split('        run: |\n')[1]
     .split('\n').map(line => line.replace(/^          /, '')).join('\n');
-  const names = ['NODE', 'GO', 'JAVA', 'CLI', 'ANDROID', 'IOS', 'CONTRACTS', 'DOCS', 'DOCS_SITE'];
-  const env = { ...process.env, CHANGES: 'success', PROMOTION_POLICY: 'success' };
+  const names = ['NODE', 'GO', 'JAVA', 'CLI', 'ANDROID', 'IOS', 'CONTRACTS', 'RELEASE', 'DOCS', 'DOCS_SITE'];
+  const env = { ...process.env, CHANGES: 'success' };
   for (const name of names) { env[name] = 'success'; env[`${name}_SELECTED`] = 'true'; }
   const run = overrides => spawnSync('bash', ['-c', script], { env: { ...env, ...overrides }, encoding: 'utf8' });
   assert.equal(run({}).status, 0);
@@ -182,10 +182,136 @@ test('汇总真实执行脚本拒绝每个已选中任务的失败、取消及�
     assert.notEqual(run({ [name]: 'failure', [`${name}_SELECTED`]: 'false' }).status, 0);
   }
   assert.notEqual(run({ CHANGES: 'skipped' }).status, 0);
-  assert.notEqual(run({ PROMOTION_POLICY: 'skipped' }).status, 0);
 });
 
+for (const [name, replacement] of [
+  ['遗漏任务环境绑定', ''],
+  ['注释伪装任务环境绑定', '      # NODE_GYP_FORCE_PYTHON: python3.9\n'],
+  ['任务环境绑定旧版本', '      NODE_GYP_FORCE_PYTHON: python3.6\n'],
+  ['仅在单个步骤环境绑定', ''],
+]) {
+  test(`拒绝 GitHub CLI ${name}`, async () => {
+    await fixture(async root => {
+      const file = '.github/workflows/reusable-cli.yml';
+      await editText(root, file, '      NODE_GYP_FORCE_PYTHON: python3.9\n', replacement);
+      if (name === '仅在单个步骤环境绑定') {
+        await editText(root, file, '      - name: Build and test CLI\n',
+          '      - name: Build and test CLI\n        env:\n          NODE_GYP_FORCE_PYTHON: python3.9\n');
+      }
+      const result = check(root);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /native Python must remain bound in the job environment/);
+    });
+  });
+}
+
+test('GitHub CLI 任务环境将原生 Python 绑定传给互相独立的步骤进程', async () => {
+  const text = await readFile(path.join(repository, '.github/workflows/reusable-cli.yml'), 'utf8');
+  const environment = text.split('    steps:')[0];
+  const python = environment.match(/^      NODE_GYP_FORCE_PYTHON: (\S+)$/m)?.[1];
+  assert.equal(python, 'python3.9');
+  await fixture(async root => {
+    const bin = path.join(root, 'consumer-python-bin');
+    await mkdir(bin);
+    await writeFile(path.join(bin, python), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+    await writeFile(path.join(bin, 'npm'), '#!/bin/bash\n[[ "$NODE_GYP_FORCE_PYTHON" = "$EXPECTED_PYTHON" ]]\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: bin, NODE_GYP_FORCE_PYTHON: python };
+    const start = text.indexOf('          NODE_GYP_FORCE_PYTHON="$(command -v python3.9)"\n');
+    const end = text.indexOf('          node --version\n', start);
+    assert.ok(start >= 0 && end > start);
+    const install = `set -eu\n${text.slice(start, end).split('\n').map(line => line.trim()).join('\n')}\nnpm ci\n`;
+    const first = spawnSync('/bin/bash', ['-c', install], { encoding: 'utf8',
+      env: { ...env, EXPECTED_PYTHON: path.join(bin, python) } });
+    assert.equal(first.status, 0, first.stderr);
+    // 后续步骤启动新 shell，不继承前一步 export，但仍接收任务环境。
+    const consumer = spawnSync('/bin/bash', ['-c', 'set -eu\ncommand -v "$NODE_GYP_FORCE_PYTHON"\nnpm install\n'],
+      { encoding: 'utf8', env: { ...env, EXPECTED_PYTHON: python } });
+    assert.equal(consumer.status, 0, consumer.stderr);
+    assert.equal(consumer.stdout.trim(), path.join(bin, python));
+  });
+});
+
+for (const [file, python, minor, indent] of [
+  ['.github/workflows/reusable-cli.yml', 'python3.9', 9, '          '],
+  ['.aoneci/include/jobs/cli-check.yaml', 'python3', 11, '        '],
+]) {
+  const binding = `NODE_GYP_FORCE_PYTHON="$(command -v ${python})"`;
+  const versionCheck = `"$NODE_GYP_FORCE_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, ${minor}), sys.version'`;
+  const setup = [binding, 'export NODE_GYP_FORCE_PYTHON', 'test -x "$NODE_GYP_FORCE_PYTHON"',
+    versionCheck, '"$NODE_GYP_FORCE_PYTHON" --version'].map(line => `${indent}${line}\n`).join('');
+  for (const [name, before, after] of [
+    ['遗漏解释器绑定', `${indent}${binding}\n`, ''],
+    ['注释伪装解释器绑定', binding, `# ${binding}`],
+    ['只设置打包脚本解释器', 'export NODE_GYP_FORCE_PYTHON', 'export PYTHON_BIN="$NODE_GYP_FORCE_PYTHON"'],
+    ['绑定错误解释器', binding, 'NODE_GYP_FORCE_PYTHON="$(command -v python3.6)"'],
+    ['遗漏版本检查', `${indent}${versionCheck}\n`, ''],
+    ['版本断言退回旧版本', versionCheck, versionCheck.replace(`(3, ${minor})`, '(3, 6)')],
+    ['安装后才绑定解释器', setup, `${indent}npm ci --include=dev --prefix packages/js-sdk\n${setup}`],
+  ]) {
+    test(`拒绝 ${file} ${name}`, async () => {
+      await fixture(async root => {
+        await editText(root, file, before, after);
+        const result = check(root);
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stderr, /native Python must be bound, exported and version-checked/);
+      });
+    });
+  }
+  test(`${file} 的真实 Python 前置脚本拒绝旧版本和缺失解释器，并将绑定传给安装子进程`, async () => {
+    const text = await readFile(path.join(repository, file), 'utf8');
+    const start = text.indexOf(`${indent}${binding}\n`);
+    const end = text.indexOf(`${indent}node --version\n`, start);
+    assert.ok(start >= 0 && end > start);
+    const script = `set -eu\n${text.slice(start, end).split('\n').map(line => line.trim()).join('\n')}\nnpm ci\n`;
+    await fixture(async root => {
+      const bin = path.join(root, 'python-bin');
+      const missing = path.join(root, 'missing-python-bin');
+      await mkdir(bin);
+      await mkdir(missing);
+      await writeFile(path.join(bin, python), `#!/bin/bash\nif [[ "$1" = -c ]]; then\n  [[ "$MOCK_PYTHON_MINOR" = "${minor}" ]]\nelse\n  printf 'Python 3.%s.0\\n' "$MOCK_PYTHON_MINOR"\nfi\n`, { mode: 0o755 });
+      const npmMock = '#!/bin/bash\n[[ "$NODE_GYP_FORCE_PYTHON" = "$EXPECTED_PYTHON" ]] || exit 1\nprintf "%s\\n" "$NODE_GYP_FORCE_PYTHON" > "$PYTHON_CALLS"\n';
+      for (const dir of [bin, missing]) await writeFile(path.join(dir, 'npm'), npmMock, { mode: 0o755 });
+      const calls = path.join(root, 'python-calls.log');
+      const run = async overrides => {
+        await writeFile(calls, '');
+        return spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...process.env,
+          PATH: bin, MOCK_PYTHON_MINOR: String(minor), EXPECTED_PYTHON: path.join(bin, python),
+          PYTHON_CALLS: calls, NODE_GYP_FORCE_PYTHON: '/invalid/inherited-python', ...overrides } });
+      };
+      assert.equal((await run({})).status, 0);
+      assert.equal((await readFile(calls, 'utf8')).trim(), path.join(bin, python));
+      assert.notEqual((await run({ MOCK_PYTHON_MINOR: '6' })).status, 0);
+      assert.equal(await readFile(calls, 'utf8'), '');
+      assert.notEqual((await run({ PATH: missing })).status, 0);
+      assert.equal(await readFile(calls, 'utf8'), '');
+    });
+  });
+}
+
 for (const [name, mutate, expected] of [
+  ['Agent 授权默认打开', root => editText(root, '.aoneci/release-prepare.yml',
+    '    type: boolean\n    default: false', '    type: boolean\n    default: true'), /explicit Agent authorization/],
+  ['导入伪造人工触发', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
+    'AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"', 'AONE_TRIGGER_MODE: "MANUAL"'), /import: preview|real trigger/],
+  ['晋级默认执行', root => editText(root, '.aoneci/promote-github.yml',
+    'name: 创建公开分支和 PR（默认仅预演）\n    type: boolean\n    default: false',
+    'name: 创建公开分支和 PR（默认仅预演）\n    type: boolean\n    default: true'), /execution and auto-merge/],
+  ['晋级预检泄漏私钥', root => editText(root, '.aoneci/include/jobs/promote-github.yaml',
+    'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /must not inherit write credentials/],
+  ['晋级写入失去执行条件', root => editText(root, '.aoneci/promote-github.yml',
+    '    when: ${{params.execute_promotion}}\n', ''), /must not inherit write credentials/],
+  ['导入预演泄漏身份', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
+    'envs:\n', 'envs:\n  WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"\n'), /preview must be credential-free/],
+  ['anpm 上传失去执行条件', root => editText(root, '.aoneci/publish-node-anpm.yml',
+    '    when: ${{params.execute_publish}}\n', ''), /explicit upload step/],
+  ['安全显式扫描不核对提交', root => editText(root, '.github/workflows/security.yml',
+    '          test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"\n', ''), /security dispatch: missing executable command/],
+  ['依赖复核扩大到显式事件', root => editText(root, '.github/workflows/security.yml',
+    "    if: github.event_name == 'pull_request'", "    if: github.event_name != 'schedule'"), /dependency review stays PR-only/],
+  ['公开发布遗漏环境回读', root => editText(root, '.github/workflows/publish-node.yml',
+    '          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production\n', ''), /publish-node.yml: missing executable command/],
+  ['批次发布复用写身份核验保护', root => editText(root, '.github/workflows/release.yml',
+    'PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}', 'PROTECTION_READ_TOKEN: ${{ github.token }}'), /independent read identity/],
   ['包声明与锁文件不一致', root => editJson(root, 'packages/js-sdk/package.json', data => {
     data.engines.node = '>=18';
   }), /minimum supported Node/],
@@ -243,7 +369,7 @@ for (const [name, mutate, expected] of [
   ['GitHub Java 遗漏运行时 8', root => editText(root, '.github/workflows/reusable-java.yml',
     "runtime: ['8', '11']", "runtime: ['11']"), /runtime 8\/11 coverage/],
   ['Aone Java 遗漏运行时 8', root => editText(root, '.aoneci/include/jobs/java-sdk-check.yaml',
-    'value: ["8", "11"]', 'value: ["11"]'), /runtime 8\/11 coverage/],
+    'JAVA_SDK_RUNTIME: "8"', 'JAVA_SDK_RUNTIME: "11"'), /runtime 8\/11 coverage/],
   ['Aone 汇总遗漏状态断言', root => editText(root, '.aoneci/include/jobs/admission-gate.yaml',
     '      test "$NODE_COMPATIBILITY_STATUS" = SUCCESS', ''), /Aone gate: missing executable command/],
   ['Aone 兼容任务条件跳过', root => editText(root, '.aoneci/pipeline-ci.yml',
@@ -265,6 +391,11 @@ for (const [name, mutate, expected] of [
     'true:success|false:success|false:skipped) ;;', 'true:success|true:skipped|false:success|false:skipped) ;;'), /GitHub aggregate: missing executable command/],
   ['汇总选择条件漂移', root => editText(root, '.github/workflows/ci.yml',
     "          NODE_SELECTED: ${{ needs.changes.outputs.node == 'true'", "          NODE_SELECTED: ${{ needs.changes.outputs.node == 'false'"), /selected aggregate mismatch for node/],
+  ['质量汇总重新依赖晋级资格', root => editText(root, '.github/workflows/ci.yml',
+    'needs: [changes, node, go, java, cli, android, ios, contracts, release-contracts, docs, docs-site]',
+    'needs: [changes, promotion-policy, node, go, java, cli, android, ios, contracts, release-contracts, docs, docs-site]'), /quality aggregate must not depend/],
+  ['普通 PR 被要求满足晋级资格', root => editText(root, '.github/workflows/ci.yml',
+    "if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')", "if: github.event_name == 'pull_request'"), /promotion eligibility must be independent/],
   ['移动源码归档遗漏', root => editText(root, '.aoneci/include/jobs/go-sdk-check.yaml',
     '      name: android-sdk-source', '      name: disabled-android'), /missing android source-only archive/],
 ]) {

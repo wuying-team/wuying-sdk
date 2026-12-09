@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""晋级离线回归：隔离 Git 仓库与模拟 API，不调用 GitHub 或内网服务。"""
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+REAL_GIT = shutil.which('git')
+REAL_OPENSSL = shutil.which('openssl')
+spec = importlib.util.spec_from_file_location('distribution_fixtures', ROOT / 'scripts/release/node_distribution_test.py')
+f = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(f)
+
+GIT_MOCK = r'''
+import json, os, subprocess, sys
+from pathlib import Path
+args = sys.argv[1:]
+args = [os.environ['PUBLIC_BARE'] if arg == 'https://github.com/wuying-team/wuying-sdk.git' else arg for arg in args]
+if 'fetch' in args:
+    public = 'refs/heads/main:refs/remotes/origin/main' in args
+    key = 'public' if public else 'internal'
+    trace = Path(os.environ['FETCH_TRACE'])
+    calls = json.loads(trace.read_text())
+    calls.append({'target': key, 'args': [arg for arg in args if 'extraheader=' not in arg]})
+    trace.write_text(json.dumps(calls))
+    attempt = sum(call['target'] == key for call in calls)
+    if attempt <= int(os.environ.get(key.upper() + '_FETCH_FAILURES', '0')):
+        print('模拟 Git RPC 连接中断与 early EOF', file=sys.stderr)
+        raise SystemExit(128)
+if 'push' in args:
+    if any(arg in ('--force', '-f', '--mirror', '--all') or ':refs/heads/main' in arg for arg in args):
+        raise SystemExit('禁止强推或直推 main')
+    with open(os.environ['WRITES'], 'a') as stream: stream.write('branch\n')
+    if os.environ.get('NO_APPLY_PUSH') == 'true': raise SystemExit(1)
+if 'ls-remote' in args and 'refs/heads/main' in args and os.environ.get('RACE_MAIN') == 'true':
+    print('0' * 40 + '\trefs/heads/main'); raise SystemExit(0)
+result = subprocess.run([os.environ['REAL_GIT'], *args])
+if 'push' in args and os.environ.get('TIMEOUT_PUSH') == 'true': raise SystemExit(28)
+raise SystemExit(result.returncode)
+'''
+
+CURL_MOCK = r'''
+import json, os, subprocess, sys
+from pathlib import Path
+args = sys.argv[1:]
+url = next(arg for arg in args if arg.startswith('https://'))
+method = args[args.index('-X') + 1] if '-X' in args else 'GET'
+state_file = Path(os.environ['PRS'])
+prs = json.loads(state_file.read_text())
+if '/access_tokens' in url:
+    with open(os.environ['WRITES'], 'a') as stream: stream.write('token\n')
+    print(json.dumps({'token': 'offline-installation-token'}))
+elif url.endswith('/graphql'):
+    with open(os.environ['WRITES'], 'a') as stream: stream.write('auto-merge\n')
+    if os.environ.get('NO_APPLY_AUTO') != 'true':
+        prs[0]['auto_merge'] = {'merge_method': 'merge'}
+        if os.environ.get('MERGE_NOW') == 'true':
+            git = [os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE']]
+            tree = subprocess.check_output([*git, 'rev-parse', prs[0]['head']['sha'] + '^{tree}'], text=True).strip()
+            merged = subprocess.check_output([*git, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                                              'commit-tree', tree, '-p', os.environ['PUBLIC_BASE'], '-p', prs[0]['head']['sha']],
+                                             input='Merge snapshot\n', text=True).strip()
+            subprocess.run([*git, 'update-ref', 'refs/heads/main', merged], check=True)
+            prs[0].update(state='closed', merged_at='2024-01-01T00:00:00Z', merge_commit_sha=merged)
+            if os.environ.get('TAMPER_MERGED_PR') == 'true': prs[0]['body'] = '其他任务'
+        state_file.write_text(json.dumps(prs))
+    if os.environ.get('TIMEOUT_AUTO') == 'true': raise SystemExit(28)
+    print('{}')
+elif '/git/commits/' in url:
+    git = [os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE']]
+    sha = url.rsplit('/', 1)[1]
+    tree = subprocess.check_output([*git, 'rev-parse', sha + '^{tree}'], text=True).strip()
+    parents = subprocess.check_output([*git, 'rev-list', '-1', '--parents', sha], text=True).split()[1:]
+    print(json.dumps({'tree': {'sha': tree}, 'parents': [{'sha': parent} for parent in parents]}))
+elif '/pulls' in url:
+    if method == 'POST':
+        with open(os.environ['WRITES'], 'a') as stream: stream.write('pr\n')
+        if os.environ.get('NO_APPLY_PR') != 'true':
+            payload = json.loads(Path(args[args.index('--data-binary') + 1][1:]).read_text())
+            sha = subprocess.check_output([os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE'],
+                                           'rev-parse', 'refs/heads/' + payload['head']], text=True).strip()
+            prs = [{'state': 'open', 'user': {'type': 'Bot'}, 'body': payload['body'], 'node_id': 'PR_fixture',
+                    'html_url': 'https://github.com/wuying-team/wuying-sdk/pull/1',
+                    'head': {'sha': sha, 'ref': payload['head'], 'repo': {'full_name': 'wuying-team/wuying-sdk'}},
+                    'base': {'sha': os.environ['PUBLIC_BASE'], 'ref': 'main', 'repo': {'full_name': 'wuying-team/wuying-sdk'}}}]
+            state_file.write_text(json.dumps(prs))
+        if os.environ.get('TIMEOUT_PR') == 'true': raise SystemExit(28)
+        print('{}')
+    else:
+        print(json.dumps(prs))
+else:
+    raise SystemExit('未模拟的 API，拒绝访问网络')
+'''
+
+PYTHON_MOCK = r'''
+import io, json, os, sys, urllib.request
+source = sys.stdin.read()
+if sys.argv[1:] != ['-'] or 'd.protected_main' not in source:
+    raise SystemExit('不执行候选 Python')
+def urlopen(request, timeout=None):
+    if os.environ.get('DENY_PROTECTION') == 'true': raise PermissionError('模拟保护读取权限不足')
+    prefix = 'https://api.github.com/repos/wuying-team/wuying-sdk'
+    if not request.full_url.startswith(prefix): raise ValueError('拒绝其他目标')
+    key = request.full_url[len(prefix):].lstrip('/').split('&per_page=')[0]
+    if key.startswith('rulesets?'): key = 'rulesets?includes_parents=true'
+    objects = json.loads(os.environ['PROTECTION_OBJECTS'])
+    return io.BytesIO(json.dumps(objects[key]).encode())
+urllib.request.urlopen = urlopen
+exec(compile(source, '<可信保护核验>', 'exec'), {})
+'''
+
+
+class PromotionTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='wuying-promotion-test-')
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.work, self.public = self.root / 'work', self.root / 'public'
+        self.internal_bare, self.public_bare = self.root / 'internal.git', self.root / 'public.git'
+        self.env = {key: os.environ[key] for key in ('PATH', 'SYSTEMROOT') if key in os.environ}
+        self.env.update(HOME=str(self.root / 'home'), GIT_CONFIG_NOSYSTEM='1',
+                        GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='core.hooksPath', GIT_CONFIG_VALUE_0='/dev/null',
+                        GIT_AUTHOR_DATE='2024-01-01T00:00:00Z', GIT_COMMITTER_DATE='2024-01-01T00:00:00Z')
+        Path(self.env['HOME']).mkdir()
+        for bare, branch, work in [(self.internal_bare, 'master', self.work), (self.public_bare, 'main', self.public)]:
+            self.git('init', '-q', '--bare', str(bare))
+            self.git('-C', str(bare), 'symbolic-ref', 'HEAD', 'refs/heads/' + branch)
+            self.git('init', '-q', '-b', branch, str(work))
+            self.git('-C', str(work), 'config', 'user.name', 'Fixture')
+            self.git('-C', str(work), 'config', 'user.email', 'fixture@example.com')
+            self.git('-C', str(work), 'remote', 'add', 'origin', str(bare))
+            (work / '.gitignore').write_text('/scripts/\n/.ci-results/\n')
+            (work / 'sample.txt').write_text('base\n')
+            self.git('-C', str(work), 'add', '--all')
+        self.git('-C', str(self.work), 'commit', '-qm', 'Internal base')
+        self.old = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
+        self.git('-C', str(self.public), 'commit', '-qm', 'Public base\n\nInternal-Commit: ' + self.old)
+        self.base = self.git('-C', str(self.public), 'rev-parse', 'HEAD')
+        self.git('-C', str(self.public), 'push', '-q', 'origin', 'main')
+        (self.work / 'sample.txt').write_text('admitted update\n')
+        self.git('-C', str(self.work), 'add', '--all')
+        self.git('-C', str(self.work), 'commit', '-qm', 'Admitted update')
+        self.source = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
+        self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
+        for filename in ('scripts/ci/promote-github.sh', 'scripts/release/node-distribution.py', 'scripts/ci/package_artifacts.py'):
+            target = self.work / filename; target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / filename, target)
+        self.bin = self.root / 'bin'; self.bin.mkdir()
+        for name, body in [('git', GIT_MOCK), ('curl', CURL_MOCK), ('python3', PYTHON_MOCK)]:
+            target = self.bin / name; target.write_text('#!' + sys.executable + '\n' + body); target.chmod(0o755)
+        openssl = self.bin / 'openssl'
+        openssl.write_text('#!/bin/bash\nif [[ "$1" == dgst ]]; then printf offline-signature; else exec "$REAL_OPENSSL" "$@"; fi\n')
+        openssl.chmod(0o755)
+        self.prs, self.writes = self.root / 'prs.json', self.root / 'writes.txt'
+        self.fetch_trace = self.root / 'fetch.json'
+        self.fetch_trace.write_text('[]')
+        sleep = self.bin / 'sleep'
+        sleep.write_text('#!/bin/bash\n[[ "$*" == 5 ]]\n')
+        sleep.chmod(0o755)
+        self.prs.write_text('[]'); self.writes.write_text('')
+        protection = f.FakeGitHub()
+        protection.objects['branches/main']['commit']['sha'] = self.base
+        self.protection = {**protection.objects, 'rulesets?includes_parents=true': [{'id': 1}]}
+        self.env.update(PATH=str(self.bin) + ':' + self.env['PATH'], REAL_GIT=REAL_GIT, REAL_OPENSSL=REAL_OPENSSL,
+                        PUBLIC_BARE=str(self.public_bare), PUBLIC_BASE=self.base, PRS=str(self.prs), WRITES=str(self.writes),
+                        FETCH_TRACE=str(self.fetch_trace),
+                        SOURCE_SHA=self.source, SOURCE_BRANCH='master', EXPECTED_SOURCE_SHA=self.source,
+                        AONE_TRIGGER_MODE='AGENT', AGENT_TASK_APPROVED='true', GITHUB_REPOSITORY='wuying-team/wuying-sdk',
+                        AONE_PIPELINE_RUN_ID='123', AONE_PIPELINE_URL='https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/123',
+                        GITHUB_READONLY_CONFIRMED='true', GITHUB_READ_TOKEN='offline-reader')
+
+    def git(self, *args):
+        result = subprocess.run([REAL_GIT, *args], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def run_promotion(self, execute=False, **extra):
+        env = {**self.env, 'PROTECTION_OBJECTS': json.dumps(self.protection), **extra}
+        if execute:
+            env.update(EXECUTE_PROMOTION='true', GITHUB_APP_ID='1', GITHUB_APP_INSTALLATION_ID='2',
+                       GITHUB_APP_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\noffline\n-----END PRIVATE KEY-----')
+        result = subprocess.run(['bash', 'scripts/ci/promote-github.sh'], cwd=self.work, env=env,
+                                capture_output=True, text=True, timeout=60)
+        self.mapping = json.loads((self.work / '.ci-results/promotion/mapping.json').read_text())
+        self.assertNotIn('offline-installation-token', json.dumps(self.mapping))
+        return result
+
+    def test_default_agent_preflight_has_no_token_or_remote_writes(self):
+        result = self.run_promotion()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertTrue(self.mapping['dryRun'])
+        self.assertEqual(self.writes.read_text(), '')
+        self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
+        self.assertEqual(self.git('-C', str(self.work), 'rev-parse', 'HEAD'), self.source)
+
+    def test_transient_fetch_failures_retry_only_reads_and_keep_exact_tree(self):
+        result = self.run_promotion(INTERNAL_FETCH_FAILURES='1', PUBLIC_FETCH_FAILURES='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = json.loads(self.fetch_trace.read_text())
+        self.assertEqual([call['target'] for call in calls], ['internal', 'internal', 'public', 'public'])
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertEqual(self.mapping['internalTree'], self.git('-C', str(self.work), 'rev-parse', self.source + '^{tree}'))
+        self.assertEqual(self.writes.read_text(), '')
+
+    def test_permanent_fetch_failures_stop_after_three_attempts_and_save_stage(self):
+        for target in ('internal', 'public'):
+            with self.subTest(target=target):
+                self.fetch_trace.write_text('[]')
+                result = self.run_promotion(**{target.upper() + '_FETCH_FAILURES': '3'})
+                self.assertNotEqual(result.returncode, 0)
+                calls = json.loads(self.fetch_trace.read_text())
+                self.assertEqual(sum(call['target'] == target for call in calls), 3)
+                self.assertEqual(self.mapping['status'], 'failed-' + target + '-fetch')
+                self.assertEqual(self.writes.read_text(), '')
+                self.assertFalse(self.mapping['pullRequestUrl'])
+                self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
+
+    def test_public_fetch_keeps_main_history_without_other_branches_or_tags(self):
+        self.git('-C', str(self.public_bare), 'update-ref', 'refs/heads/docs-site', self.base)
+        self.git('-C', str(self.public_bare), 'update-ref', 'refs/tags/fixture', self.base)
+        result = self.run_promotion()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [call for call in json.loads(self.fetch_trace.read_text()) if call['target'] == 'public']
+        self.assertEqual(len(calls), 1)
+        args = calls[0]['args']
+        self.assertIn('--no-tags', args)
+        self.assertEqual(args[-2:], ['origin', 'refs/heads/main:refs/remotes/origin/main'])
+        self.assertFalse(any(arg.startswith('--depth') or arg.startswith('--filter') for arg in args))
+        self.assertIn('http.lowSpeedLimit=1', args)
+        self.assertIn('http.lowSpeedTime=60', args)
+
+    def test_authorization_source_and_automatic_events_are_rejected(self):
+        for extra in [{'AGENT_TASK_APPROVED': 'false'}, {'AGENT_TASK_APPROVED': 'TRUE'},
+                      {'EXPECTED_SOURCE_SHA': ''}, {'EXPECTED_SOURCE_SHA': '0' * 40},
+                      {'AONE_TRIGGER_MODE': 'PUSH'}, {'AONE_TRIGGER_MODE': 'PIPELINE_RUN'}, {'SOURCE_SHA': self.old}]:
+            with self.subTest(extra=extra):
+                self.assertNotEqual(self.run_promotion(**extra).returncode, 0)
+                self.assertTrue(self.mapping['status'].startswith('failed-'))
+                self.assertEqual(self.writes.read_text(), '')
+
+    def test_manual_compatibility_and_fixed_master_ancestor(self):
+        result = self.run_promotion(AONE_TRIGGER_MODE='MANUAL', EXPECTED_SOURCE_SHA='')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.work / 'later.txt').write_text('later\n')
+        self.git('-C', str(self.work), 'add', 'later.txt')
+        self.git('-C', str(self.work), 'commit', '-qm', 'Later master')
+        self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
+        self.git('-C', str(self.work), 'switch', '-q', '--detach', self.source)
+        self.assertEqual(self.run_promotion().returncode, 0)
+        self.assertEqual(self.mapping['internalCommit'], self.source)
+
+    def test_execute_only_creates_pr_and_exact_rerun_reuses_objects(self):
+        result = self.run_promotion(execute=True, TIMEOUT_PUSH='true', TIMEOUT_PR='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-review')
+        self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', self.mapping['publicCommit'] + '^{tree}'),
+                         self.git('-C', str(self.work), 'rev-parse', self.source + '^{tree}'))
+        self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
+        self.assertEqual(self.run_promotion(execute=True).returncode, 0)
+        self.assertEqual(self.writes.read_text().splitlines().count('branch'), 1)
+        self.assertEqual(self.writes.read_text().splitlines().count('pr'), 1)
+        self.assertNotIn('auto-merge', self.writes.read_text())
+
+    def test_partial_success_saves_mapping_and_never_retries(self):
+        for mode, stage in [('NO_APPLY_PUSH', 'branch-requested'), ('NO_APPLY_PR', 'pr-requested')]:
+            with self.subTest(mode=mode):
+                result = self.run_promotion(execute=True, **{mode: 'true'})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.mapping['status'], 'failed-' + stage)
+        self.assertTrue(self.mapping['publicCommit'])
+        self.assertNotEqual(self.git('-C', str(self.public_bare), 'rev-parse', self.mapping['publicBranch']), '')
+        self.assertEqual(self.writes.read_text().splitlines().count('pr'), 1)
+
+    def test_races_conflicts_other_runs_and_initial_import_are_blocked(self):
+        self.assertNotEqual(self.run_promotion(execute=True, RACE_MAIN='true').returncode, 0)
+        self.assertNotIn('branch', self.writes.read_text())
+        self.prs.write_text(json.dumps([{'head': {'ref': 'promote/other-456', 'repo': {'full_name': 'wuying-team/wuying-sdk'}}}]))
+        self.assertNotEqual(self.run_promotion().returncode, 0)
+        self.prs.write_text('[]')
+        self.git('-C', str(self.public_bare), 'update-ref', 'refs/heads/promote/' + self.source[:12] + '-123', self.base)
+        self.assertNotEqual(self.run_promotion(execute=True).returncode, 0)
+        self.assertNotEqual(self.run_promotion(ALLOW_INITIAL_IMPORT='true').returncode, 0)
+
+    def test_auto_merge_requires_live_protection_and_recovers_timeout(self):
+        self.protection['branches/main']['protected'] = False
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.mapping['pullRequestUrl'])
+        self.assertNotIn('auto-merge', self.writes.read_text())
+        self.protection['branches/main']['protected'] = True
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', TIMEOUT_AUTO='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'auto-merge-confirmed-awaiting-review')
+        self.assertEqual(self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true').returncode, 0)
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
+
+    def test_immediate_merge_readback_requires_exact_pr_and_two_parent_tree(self):
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', MERGE_NOW='true', TIMEOUT_AUTO='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'merged-confirmed')
+        parents = self.git('-C', str(self.public_bare), 'rev-list', '-1', '--parents', 'main').split()[1:]
+        self.assertEqual(parents, [self.base, self.mapping['publicCommit']])
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
+
+    def test_immediate_merge_rejects_changed_pr_body(self):
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', MERGE_NOW='true', TAMPER_MERGED_PR='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.mapping['status'], 'failed-auto-merge-requested')
+
+    def test_unreadable_or_missing_auto_merge_protection_never_writes_mutation(self):
+        for extra in [{'DENY_PROTECTION': 'true'}, {'GITHUB_READONLY_CONFIRMED': 'false'}, {'NO_APPLY_AUTO': 'true'}]:
+            with self.subTest(extra=extra):
+                result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', **extra)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(self.mapping['pullRequestUrl'])
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

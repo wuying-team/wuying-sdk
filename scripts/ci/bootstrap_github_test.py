@@ -177,6 +177,17 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(len(self.api.created), 1)
         audit = json.loads((self.root / ".ci-results/bootstrap/mapping.json").read_text())
         self.assertEqual(audit, mapping)
+        self.assertNotIn('GITHUB_APP_PRIVATE_KEY', json.dumps(audit))
+        self.assertNotIn('GITHUB_READ_TOKEN', json.dumps(audit))
+
+    def test_task_approval_cannot_replace_one_time_bootstrap_authority(self):
+        before = self.refs()
+        self.env.update(AONE_TRIGGER_MODE='AGENT', AGENT_TASK_APPROVED='true')
+        with patch.object(boot, 'installation_token') as token, self.assertRaises(ValueError):
+            self.run_bootstrap()
+        token.assert_not_called()
+        self.assertEqual(self.refs(), before)
+        self.assertEqual(self.api.created, [])
 
     def test_agent_approval_never_allows_automatic_events_or_replaces_other_gates(self):
         before = self.refs()

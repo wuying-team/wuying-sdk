@@ -5,6 +5,7 @@
     "change:add": "node scripts/release/create-change.mjs",
     "change:check": "node scripts/release/validate-changes.mjs",
     "change:test": "node --test scripts/release/*.test.mjs",
+    "cicd:v2:test": "python3 scripts/ci/cicd_v2_test.py && python3 scripts/release/release_v2_test.py",
     "llms:build": "node scripts/build-llms-txt.mjs",
     "docs:check": "node --test scripts/docs.test.mjs && node scripts/check-docs.mjs && node scripts/build-llms-txt.mjs --check"
   },

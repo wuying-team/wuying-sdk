@@ -1,0 +1,66 @@
+# v2 全量认证入口。注册新入口并完成真实 dry-run 前，旧流水线仍保留为回退。
+name: "wuying-sdk Certification v2"
+triggers:
+  push:
+    branches: [master]
+params:
+  whitespace_base_sha:
+    name: master push 的完整祖先 SHA
+    default: ""
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+strategy:
+  fast-fail: false
+  concurrency:
+    group: "certification-${{git.commitId}}"
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  node-sdk-check:
+    <<: !include jobs/node-sdk-check.yaml
+  go-sdk-check:
+    <<: !include jobs/go-sdk-check.yaml
+  node-sdk-compatibility:
+    <<: !include jobs/node-sdk-compatibility.yaml
+  go-sdk-compatibility:
+    <<: !include jobs/go-sdk-compatibility.yaml
+  java-sdk-check:
+    <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
+  cli-check:
+    <<: !include jobs/cli-check.yaml
+  android-host-check:
+    <<: !include jobs/android-host-check.yaml
+  local-contract-check:
+    <<: !include jobs/local-contract-check.yaml
+  docs-check:
+    <<: !include jobs/docs-check.yaml
+  docs-site-check:
+    <<: !include jobs/docs-site-check.yaml
+  changelog-check:
+    <<: !include jobs/changelog-check.yaml
+  yy-sensitive-scan:
+    <<: !include jobs/yy-sensitive-scan.yaml
+  admission-gate:
+    needs:
+      - node-sdk-check
+      - go-sdk-check
+      - node-sdk-compatibility
+      - go-sdk-compatibility
+      - java-sdk-check
+      - java-sdk-check-11
+      - cli-check
+      - android-host-check
+      - local-contract-check
+      - docs-check
+      - docs-site-check
+      - changelog-check
+      - yy-sensitive-scan
+    <<: !include jobs/admission-gate.yaml
+  certification:
+    # admission-gate 已完整依赖并逐项拒绝所有非 SUCCESS 状态。
+    needs: [admission-gate]
+    <<: !include jobs/certification.yaml

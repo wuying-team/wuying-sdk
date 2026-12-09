@@ -161,11 +161,13 @@ func TestDirectoryPendingSyncPersistsAcrossRestart(t *testing.T) {
 	if err := restarted.Connect(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// 内存 ready 先发布，持久化清理随后完成；必须等待两个条件，而非把它们视为原子更新。
 	if !waitFor(t, 2*time.Second, func() bool {
-		state, _ := restarted.GetGroupSyncState("agv_b")
-		return state.State == "ready"
+		state, ok := restarted.GetGroupSyncState("agv_b")
+		return ok && state.State == "ready" && len(store.directorySnapshot().PendingSyncs) == 0
 	}) {
-		t.Fatal("pending sync not restored after restart")
+		state, ok := restarted.GetGroupSyncState("agv_b")
+		t.Fatalf("重启同步未在期限内完成：exists=%t state=%+v pending=%+v", ok, state, store.directorySnapshot().PendingSyncs)
 	}
 	if got := store.directorySnapshot().PendingSyncs; len(got) != 0 {
 		t.Fatalf("pending sync not cleared after Ready: %+v", got)

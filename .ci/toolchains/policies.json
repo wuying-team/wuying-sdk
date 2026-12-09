@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "allowedSources": {
+    "releases.mintlify.com": [
+      "^/mint-[0-9]+\\.[0-9]+\\.[0-9]+\\.tar\\.gz$"
+    ]
+  },
+  "internalObjectPrefix": "wuying-sdk/toolchains/",
+  "registryPrefix": "hub.docker.alibaba-inc.com/",
+  "digestAlgorithm": "sha256",
+  "maximumArtifactBytes": 1073741824,
+  "forbiddenImageTags": [
+    "latest",
+    "main",
+    "master"
+  ]
+}

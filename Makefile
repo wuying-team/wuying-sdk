@@ -5,7 +5,7 @@ JAVA_SDK := packages/java-sdk
 CLI := packages/cli
 JAVA_SDK_RUNTIME ?= 11
 
-.PHONY: test-node test-go test-java test-cli test-android-host check-parity check-changes check-first-release check-node-distribution check-release llms check-docs check-ci
+.PHONY: test-node test-go test-java test-cli test-android-host check-parity check-changes check-first-release check-node-distribution check-release check-toolchain check-cicd-v2 ci-change ci-doctor release-verify llms check-docs check-ci
 
 test-node:
 	npm test --prefix $(NODE_SDK)
@@ -42,6 +42,32 @@ check-release:
 	node --test scripts/release/release-plan.test.mjs
 	python3 scripts/release/batch_release_test.py
 	python3 scripts/release/release_request_test.py
+	python3 scripts/release/release_v2_test.py
+
+check-cicd-v2:
+	python3 scripts/ci/cicd_v2_test.py
+
+check-toolchain:
+	python3 scripts/ci/toolchain.py check
+	python3 scripts/ci/toolchain_test.py
+
+# 固定 Git 范围：make ci-change CI_BASE=<sha> CI_HEAD=<sha>
+# 或直接传路径：make ci-change PATHS="packages/js-sdk/src/a.ts docs/README.md"
+ci-change:
+	@if [ -n "$(CI_BASE)" ] || [ -n "$(CI_HEAD)" ]; then \
+		test -n "$(CI_BASE)" && test -n "$(CI_HEAD)"; \
+		python3 scripts/ci/cicd_v2.py impact --base "$(CI_BASE)" --head "$(CI_HEAD)"; \
+	else \
+		python3 scripts/ci/cicd_v2.py impact --paths $(PATHS); \
+	fi
+
+ci-doctor:
+	@test -n "$(SELECTION)" && test -n "$(RESULTS)"
+	python3 scripts/ci/cicd_v2.py doctor --selection "$(SELECTION)" --results "$(RESULTS)"
+
+release-verify:
+	@test -n "$(BATCH)"
+	python3 scripts/release/release-v2.py verify --batch "$(BATCH)" --json
 
 llms:
 	node scripts/build-llms-txt.mjs
@@ -51,10 +77,11 @@ check-docs:
 	node scripts/check-docs.mjs
 	node scripts/build-llms-txt.mjs --check
 
-check-ci: check-changes check-release
+check-ci: check-changes check-release check-toolchain check-cicd-v2
 	node --test scripts/ci/check-github-actions.test.mjs
 	node scripts/ci/check-github-actions.mjs
 	bash -n scripts/ci/promote-github.sh
+	python3 scripts/ci/promote_github_test.py
 	bash -n scripts/ci/bootstrap-github-docs.sh
 	python3 scripts/ci/bootstrap_github_test.py
 	bash -n scripts/ci/import-github-pr.sh

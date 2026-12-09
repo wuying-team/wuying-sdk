@@ -19,6 +19,13 @@ COMMIT = "a" * 40
 FAILURE_ONLY = "${{failure() && !cancelled()}}"
 
 
+def validate_aone_retention(text):
+    # 官方 upload-artifact@1.1.4 的运行时枚举；strict YAML lint 不校验此约束。
+    for value in re.findall(r"(?m)^ +retention-days: ([^\n]+)$", text):
+        if value.strip() not in ('1', '7', '30', '60', '90'):
+            raise ValueError('Aone 托管制品保留期不受支持：' + value)
+
+
 def artifact_steps(text):
     # 只提取本仓命名步骤中的上传契约；完整 YAML 语法仍交由 a1 lint 验证。
     result = []
@@ -142,6 +149,24 @@ class ArtifactsTests(unittest.TestCase):
             pkg.run(["bash", "-c", "echo boom >&2; exit 3"], self.root)
         self.assertIn("boom", str(caught.exception))
 
+    def test_node_headers_root_falls_back_to_active_node_toolchain(self):
+        configured = self.root / "configured"
+        fallback = self.root / "fallback"
+        for prefix in (configured, fallback):
+            (prefix / "include/node").mkdir(parents=True)
+            (prefix / "include/node/common.gypi").write_text("fixture")
+        (fallback / "bin").mkdir()
+        node = fallback / "bin/node"
+        node.write_text("#!/bin/sh\n")
+        node.chmod(0o755)
+        env = {"npm_config_nodedir": str(configured), "PATH": str(fallback / "bin")}
+        self.assertEqual(pkg.node_headers_root(env), configured)
+        env.pop("npm_config_nodedir")
+        self.assertEqual(pkg.node_headers_root(env), fallback)
+        (fallback / "include/node/common.gypi").unlink()
+        with self.assertRaises(ValueError):
+            pkg.node_headers_root(env)
+
     def test_java_consumer_uses_real_entry_class(self):
         # 示例必须引用真实公开入口，否则消费者验证会在 javac 阶段恒失败。
         entry = pkg.ROOT / "packages/java-sdk/src/main/java/com/aliyun/wuying/sdk/WuyingClient.java"
@@ -193,17 +218,18 @@ class ArtifactsTests(unittest.TestCase):
     def test_yaml_language_isolation(self):
         text = (pkg.ROOT / ".aoneci/pipeline-ci.yml").read_text()
         ids = re.findall(r"^  ([a-z][a-z0-9-]+):$", text.split("jobs:\n", 1)[1], re.M)
-        self.assertEqual(len(ids), 12)
+        self.assertEqual(len(ids), 13)
         self.assertFalse(any("oss" in item for item in ids))
         self.assertNotIn("oss_distribution_enabled", text)
         gate = text.split("  admission-gate:\n", 1)[1]
         needs = re.findall(r"^      - (\S+)$", gate, re.M)
-        self.assertEqual(len(needs), 11)
+        self.assertEqual(len(needs), 12)
         self.assertIn("fast-fail: false", text)
         # 下载入口是语言任务内的平台制品；交付包保留 30 天，失败日志另存 7 天。
         packages = {"node-sdk-check": "name: node-sdk-package",
                     "cli-check": "name: cli-package",
-                    "java-sdk-check": 'name: "java-sdk-jar-runtime-${{matrix.runtime}}"',
+                    "java-sdk-check": "name: java-sdk-jar-runtime-8",
+                    "java-sdk-check-11": "name: java-sdk-jar-runtime-11",
                     "go-sdk-check": "name: go-sdk-source"}
         for job, name in packages.items():
             job_text = (pkg.ROOT / ".aoneci/include/jobs" / (job + ".yaml")).read_text()
@@ -223,13 +249,23 @@ class ArtifactsTests(unittest.TestCase):
             self.assertNotIn("upload-oss", content)
             self.assertNotIn("oss-distribute", content)
 
+    def test_all_aone_retention_values_match_official_runtime_choices(self):
+        for file in sorted((pkg.ROOT / '.aoneci').rglob('*.y*ml')):
+            with self.subTest(file=file.relative_to(pkg.ROOT)):
+                validate_aone_retention(file.read_text())
+        for days in ('1', '7', '30', '60', '90'):
+            validate_aone_retention('  retention-days: ' + days + '\n')
+        for days in ('0', '91', '365', 'true', '"90"', '${{params.days}}'):
+            with self.subTest(days=days), self.assertRaisesRegex(ValueError, '保留期不受支持'):
+                validate_aone_retention('  retention-days: ' + days + '\n')
+
     def test_aone_artifact_upload_policy(self):
         packages = {
             "node-sdk-check": ("node-sdk-package", "_output/ci-artifacts/node/**"),
             "cli-check": ("cli-package", "_output/ci-artifacts/cli/**"),
             "go-sdk-check": ("go-sdk-source", "_output/ci-artifacts/go/**"),
-            "java-sdk-check": ("java-sdk-jar-runtime-${{matrix.runtime}}",
-                               "_output/ci-artifacts/java-runtime-${{matrix.runtime}}/**"),
+            "java-sdk-check": ("java-sdk-jar-runtime-8", "_output/ci-artifacts/java-runtime-8/**"),
+            "java-sdk-check-11": ("java-sdk-jar-runtime-11", "_output/ci-artifacts/java-runtime-11/**"),
         }
         jobs = list(packages) + ["android-host-check", "local-contract-check", "docs-check",
                                  "docs-site-check", "changelog-check"]
@@ -247,13 +283,15 @@ class ArtifactsTests(unittest.TestCase):
                         self.assertEqual(upload['days'], 30)
                         self.assertEqual(upload['missing'], 'error')
                         self.assertIn('_output/ci-artifacts/' + unit + '/**', upload['body'])
-                expected_log = ("java-sdk-check-runtime-${{matrix.runtime}}" if job == "java-sdk-check"
+                expected_log = (job + "-runtime-8" if job == "java-sdk-check"
+                                else "java-sdk-check-runtime-11" if job == "java-sdk-check-11"
                                 else job + "-logs")
                 self.assertEqual(uploads[-1]["name"], expected_log)
                 self.assertEqual(uploads[-1]["when"], FAILURE_ONLY)
                 self.assertEqual(uploads[-1]["days"], 7)
                 self.assertEqual(uploads[-1]["missing"], "error")
-                log_path = (".ci-results/java-sdk-check-${{matrix.runtime}}/**" if job == "java-sdk-check"
+                log_path = (".ci-results/java-sdk-check-8/**" if job == "java-sdk-check"
+                            else ".ci-results/java-sdk-check-11/**" if job == "java-sdk-check-11"
                             else ".ci-results/" + job + "/**")
                 self.assertIn(log_path, uploads[-1]["body"])
                 if job in packages:
@@ -272,9 +310,8 @@ class ArtifactsTests(unittest.TestCase):
                     self.assertIn('run-id: "${{pipeline.inst.parent?.id ?: \'\'}}"', text)
                     self.assertIn('--from-record .ci-results/whitespace-upstream/whitespace-baseline.json', text)
                     self.assertIn('--run-id "$WHITESPACE_PARENT_RUN_ID"', text)
-                if job == "java-sdk-check":
-                    for reports in ("surefire", "failsafe"):
-                        self.assertIn("packages/java-sdk/target/" + reports + "-reports/**", uploads[-1]["body"])
+                if job in {"java-sdk-check", "java-sdk-check-11"}:
+                    self.assertNotIn("packages/java-sdk/target/", uploads[-1]["body"])
                 if job == "cli-check":
                     self.assertIn("test -s packages/cli/src/sdk-build.json", text)
 
@@ -285,8 +322,21 @@ class ArtifactsTests(unittest.TestCase):
         self.assertIn("printf '准入提交：%s\\n' \"$actual\"", gate)
         self.assertNotIn(".ci-results/admission-gate", gate)
         self.assertNotIn("upload-artifact", gate)
+
+    def test_aone_java_jobs_use_isolated_pods_and_shared_runner(self):
+        java_8 = (pkg.ROOT / ".aoneci/include/jobs/java-sdk-check.yaml").read_text()
+        java_11 = (pkg.ROOT / ".aoneci/include/jobs/java-sdk-check-11.yaml").read_text()
+        runner = (pkg.ROOT / "scripts/ci/run-java-sdk-check.sh").read_text()
+        self.assertIn('JAVA_SDK_RUNTIME: "8"', java_8)
+        self.assertIn('JAVA_SDK_RUNTIME: "11"', java_11)
+        self.assertNotIn("matrix:", java_8 + java_11)
+        self.assertIn("run-java-sdk-check.sh", java_8)
+        self.assertIn("run-java-sdk-check.sh", java_11)
+        for reports in ("surefire", "failsafe"):
+            self.assertIn("packages/java-sdk/target/" + reports + "-reports", runner)
+        self.assertIn('cp -a "$source/." "$target/"', runner)
         expected = {"node-sdk-check", "go-sdk-check", "node-sdk-compatibility", "go-sdk-compatibility",
-                    "java-sdk-check", "cli-check", "android-host-check",
+                    "java-sdk-check", "java-sdk-check-11", "cli-check", "android-host-check",
                     "local-contract-check", "docs-check", "docs-site-check", "changelog-check"}
         for entry in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml"):
             text = (pkg.ROOT / ".aoneci" / entry).read_text()
@@ -296,8 +346,27 @@ class ArtifactsTests(unittest.TestCase):
             self.assertEqual(set(needs), required)
             self.assertEqual(len(needs), len(required))
             if entry != "pipeline-ci.yml":
-                final_job = "bootstrap-github" if entry == "bootstrap-github.yml" else "promote-github"
-                self.assertIn("    needs: [admission-gate]", text.split("  " + final_job + ":\n", 1)[1])
+                final_job = "bootstrap-github" if entry == "bootstrap-github.yml" else "promotion-preflight"
+                expected_needs = ("    needs: [admission-gate, promotion-plan]"
+                                  if entry == "promote-github.yml"
+                                  else "    needs: [admission-gate]")
+                self.assertIn(expected_needs, text.split("  " + final_job + ":\n", 1)[1])
+            if entry == "promote-github.yml":
+                plan = text.split("  promotion-plan:\n", 1)[1].split("  node-sdk-check:\n", 1)[0]
+                self.assertIn("name: wuying-sdk-certification", plan)
+                self.assertIn('path: "."', plan)
+                self.assertIn("cert=.ci-results/certification/certification.json", plan)
+                self.assertNotIn("promotion-v2/certification/certification.json", plan)
+                writer = text.split("  promote-github:\n", 1)[1]
+                self.assertIn("needs: [promotion-preflight]", writer)
+                self.assertIn("when: ${{params.execute_promotion}}", writer)
+                self.assertNotIn("secrets.", writer.split('      - name: "创建 Bot PR', 1)[0])
+                preflight = (pkg.ROOT / ".aoneci/include/jobs/promote-github.yaml").read_text()
+                self.assertNotIn("secrets.", preflight)
+                self.assertIn('EXECUTE_PROMOTION: "false"', preflight)
+                self.assertIn('ENABLE_AUTO_MERGE: "false"', preflight)
+                self.assertIn("when: ${{always()}}", preflight)
+                self.assertIn("retention-days: 90", writer)
             if entry == "bootstrap-github.yml":
                 self.assertNotRegex(text, r"(?m)^triggers:")
                 self.assertIn("group: github-promotion", text)
@@ -310,9 +379,8 @@ class ArtifactsTests(unittest.TestCase):
 
     def test_node_publication_entry_contracts(self):
         entry = (pkg.ROOT / ".aoneci/publish-node-anpm.yml").read_text()
-        self.assertIn('pipelines: ["pipeline-ci.yml"]', entry)
-        for field in ("status: [success]", "trigger-modes: [push]", "branches: [master]", "cancel-in-progress: false"):
-            self.assertIn(field, entry)
+        self.assertNotRegex(entry, r"(?m)^triggers:")
+        self.assertIn("cancel-in-progress: false", entry)
         self.assertNotRegex(entry, r"(?m)^ +target-branch:")
         self.assertNotRegex(entry, r"(?m)^  (push|merge_request|schedule):")
         self.assertIn("default: false", entry)
@@ -328,11 +396,19 @@ class ArtifactsTests(unittest.TestCase):
             self.assertIn("${{jobs." + job + ".status}}", prepare)
         self.assertIn("download-artifact@0.1.7", prepare)
         self.assertIn('run-id: "${{pipeline.inst.id}}"', prepare)
+        self.assertEqual(prepare.count('path: "."'), 1)
+        self.assertEqual(entry.count('path: "."'), 4)
+        self.assertNotIn("path: _output/ci-artifacts/node\n          run-id:", entry)
+        self.assertNotIn("path: _output/node-anpm-candidate\n          run-id:", entry)
+        self.assertIn("--audit _output/node-anpm-candidate/candidate.json", entry)
+        self.assertNotIn("_output/node-anpm-audit", entry)
         self.assertNotIn("tnpm login", entry + prepare)
         self.assertNotIn("secrets.", prepare)
         self.assertNotIn("npm run build", prepare)
         section = entry.split("  publish-node-anpm:\n", 1)[1].split('  verify-node-anpm:\n', 1)[0]
         consumer_anpm = entry.split('  verify-node-anpm:\n', 1)[1]
+        self.assertIn('when: ${{params.execute_publish}}', section.split("    steps:", 1)[0])
+        self.assertIn('when: ${{params.execute_publish}}', consumer_anpm.split("    steps:", 1)[0])
         self.assertNotIn('secrets.', consumer_anpm)
         self.assertIn('verify-remote-anpm', consumer_anpm)
         self.assertNotIn("npm ci", section)
@@ -363,6 +439,26 @@ class ArtifactsTests(unittest.TestCase):
             body = '\n'.join(line[10:] for line in script.splitlines())
             result = subprocess.run(['bash', '-n'], input=body, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_agent_import_and_release_audit_boundaries(self):
+        importing = (pkg.ROOT / '.aoneci/include/jobs/import-github-pr.yaml').read_text()
+        preview, writer = importing.split('  - name: "授权执行后', 1)
+        self.assertNotIn('secrets.', preview)
+        self.assertIn('EXECUTE_IMPORT: "false"', preview)
+        self.assertIn('when: ${{params.execute_import}}', writer)
+        self.assertIn('when: ${{always()}}', writer)
+        self.assertIn('retention-days: 90', writer)
+        preparation = (pkg.ROOT / '.aoneci/release-prepare.yml').read_text()
+        self.assertIn('task-authorization.json', preparation)
+        check = (pkg.ROOT / '.aoneci/release-evidence-check.yml').read_text()
+        self.assertIn('python3 -I scripts/release/release-request.py --check-request', check)
+        self.assertNotIn('WUYING_CODE_PAT', check)
+        self.assertNotIn('WRITER_HOME', check)
+        self.assertIn('WUYING_RELEASE_CHECK_TRUSTED_ENTRY_CONFIRMED', check)
+        for text in (importing, preparation, check):
+            self.assertIn('${{pipeline.inst.triggerMode}}', text)
+            self.assertIn('${{params.agent_task_approved}}', text)
+            self.assertIn('${{params.expected_source_sha}}', text)
 
     def test_mobile_source_delivery_and_rejection_of_links(self):
         import json
@@ -453,7 +549,7 @@ class ArtifactsTests(unittest.TestCase):
         inputs = [file.relative_to(pkg.ROOT) for file in (pkg.ROOT / '.github/workflows').glob('*.y*ml')]
         inputs += [
             '.tool-versions', 'packages/js-sdk/package.json', 'packages/js-sdk/package-lock.json',
-            'packages/cli/package-lock.json',
+            'packages/cli/package-lock.json', 'scripts/ci/run-java-sdk-check.sh',
         ]
         inputs += [file.relative_to(pkg.ROOT) for file in (pkg.ROOT / '.aoneci').rglob('*.y*ml')]
         for file in inputs:
@@ -590,6 +686,9 @@ class ArtifactsTests(unittest.TestCase):
         self.assertIn("json.dumps(metadata['name'])", source)
         self.assertIn("def npm_consumer", source)
         self.assertIn("compiler=None", source)
+        self.assertIn('"--build-from-source", "--nodedir=" + str(node_prefix)', source)
+        self.assertIn('shutil.which("node", path=env.get("PATH"))', source)
+        self.assertIn('include/node/common.gypi', source)
 
     def test_anpm_local_include_expansion(self):
         spec = importlib.util.spec_from_file_location("expand", pkg.ROOT / "scripts/ci/expand-aone-includes.py")
@@ -601,7 +700,7 @@ class ArtifactsTests(unittest.TestCase):
         uploads = artifact_steps(expanded)
         audits = [item for item in uploads if item["when"] == "${{always()}}"]
         self.assertEqual({item["name"] for item in audits}, {"node-anpm-preparation-audit", "node-anpm-publication-audit"})
-        self.assertTrue(all(item["days"] == 365 for item in audits))
+        self.assertTrue(all(item["days"] == 90 for item in audits))
         self.assertIn("node-anpm-candidate", {item["name"] for item in uploads})
 
     def test_local_include_expansion(self):
@@ -628,19 +727,19 @@ class ArtifactsTests(unittest.TestCase):
                     self.assertIn(f'NODE_COMPATIBILITY_VERSION: "{node}"', expanded)
                 uploads = artifact_steps(expanded)
                 self.assertEqual(len(uploads), expanded.count("uses: upload-artifact@"))
-                self.assertEqual(len(uploads), 18 if entry == "pipeline-ci.yml" else 19)
+                self.assertEqual(len(uploads), {"pipeline-ci.yml": 20, "bootstrap-github.yml": 21, "promote-github.yml": 23}[entry])
                 baselines = [upload for upload in uploads if upload['name'] == 'whitespace-baseline']
                 self.assertEqual(len(baselines), 1)
                 self.assertEqual(baselines[0]['when'], "${{success() && pipeline.inst.triggerMode != 'PIPELINE_RUN'}}")
                 self.assertEqual(baselines[0]['days'], 7)
-                # 只展开已知版本名称以检查配置集合，不模拟平台表达式执行。
-                resolved = []
-                for upload in uploads:
-                    runtimes = ("8", "11") if "${{matrix.runtime}}" in upload["name"] else ("",)
-                    for runtime in runtimes:
-                        name = upload['name'].replace('${{matrix.runtime}}', runtime)
-                        resolved.append(dict(upload, name=name))
-                packages = [upload for upload in resolved if upload["when"] is None]
+                resolved = uploads
+                plans = [upload for upload in resolved if upload["name"] == "github-promotion-plan"]
+                self.assertEqual(len(plans), 1 if entry == "promote-github.yml" else 0)
+                for plan in plans:
+                    self.assertEqual(plan["days"], 90)
+                    self.assertIn("path: .ci-results/promotion-v2/**", plan["body"])
+                packages = [upload for upload in resolved if upload["when"] is None
+                            and upload["name"] != "github-promotion-plan"]
                 logs = [upload for upload in resolved if upload["when"] == FAILURE_ONLY]
                 self.assertEqual({upload["name"] for upload in packages}, expected_packages)
                 self.assertEqual(len(packages), 7)
@@ -653,11 +752,12 @@ class ArtifactsTests(unittest.TestCase):
                          and upload['name'] != 'whitespace-baseline']
                 if entry != "pipeline-ci.yml":
                     bootstrap = entry == "bootstrap-github.yml"
-                    self.assertEqual(len(audit), 1)
-                    self.assertEqual(audit[0]["name"], "github-bootstrap-mapping" if bootstrap else "github-promotion-mapping")
-                    self.assertEqual(audit[0]["when"], "${{always()}}")
-                    self.assertEqual(audit[0]["days"], 90 if bootstrap else 365)
-                    self.assertIn("path: .ci-results/" + ("bootstrap" if bootstrap else "promotion") + "/**", audit[0]["body"])
+                    self.assertEqual({item['name'] for item in audit}, {'github-bootstrap-mapping'} if bootstrap else
+                                     {'github-promotion-preflight-mapping', 'github-promotion-mapping'})
+                    for item in audit:
+                        self.assertEqual(item['when'], '${{always()}}')
+                        self.assertEqual(item['days'], 90)
+                        self.assertIn('path: .ci-results/' + ('bootstrap' if bootstrap else 'promotion') + '/**', item['body'])
                 else:
                     self.assertEqual(audit, [])
 

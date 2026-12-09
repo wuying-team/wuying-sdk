@@ -1,5 +1,5 @@
-# 仅供 promote-github.yml 的最终任务引用。不得加入自动触发流水线。
-name: "晋级审计快照到 GitHub"
+# 仅供 promote-github.yml 的无写身份预检引用。不得加入自动触发流水线。
+name: "晋级审计快照预检"
 image: alios-8u
 runs-on: ["${{params.runs_on_resources}}"]
 timeout: 20m
@@ -11,9 +11,10 @@ envs:
   AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
   GITHUB_REPOSITORY: "${{params.github_repository}}"
   ALLOW_INITIAL_IMPORT: "${{params.allow_initial_import}}"
-  GITHUB_APP_ID: "${{secrets.WUYING_GITHUB_APP_ID}}"
-  GITHUB_APP_INSTALLATION_ID: "${{secrets.WUYING_GITHUB_APP_INSTALLATION_ID}}"
-  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"
+  EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+  AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+  EXECUTE_PROMOTION: "false"
+  ENABLE_AUTO_MERGE: "false"
 steps:
   - name: "检出已通过准入的提交"
     uses: checkout@1.0.43
@@ -27,18 +28,12 @@ steps:
     run: |
       set -euo pipefail
       cd "$AONE_CI_SOURCE"
-      PROMOTION_DRY_RUN=true bash scripts/ci/promote-github.sh
-  - name: "创建公开晋级分支与 PR"
-    shell: bash
-    run: |
-      set -euo pipefail
-      cd "$AONE_CI_SOURCE"
-      PROMOTION_DRY_RUN=false bash scripts/ci/promote-github.sh
+      bash scripts/ci/promote-github.sh
   - name: "上传内外提交映射"
     uses: upload-artifact@1.1.4
     when: ${{always()}}
     inputs:
-      name: github-promotion-mapping
+      name: github-promotion-preflight-mapping
       path: .ci-results/promotion/**
-      retention-days: 365
+      retention-days: 90
       if-no-files-found: error

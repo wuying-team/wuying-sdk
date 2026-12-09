@@ -107,8 +107,14 @@ class BatchTests(unittest.TestCase):
     def test_write_gate_rejects_old_q_and_unapproved_requests(self):
         args = SimpleNamespace(commit=Q, execute=True, approved=True, branch='main')
         env = {'GITHUB_REPOSITORY': b.d.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': Q, 'BATCH_RELEASE_ENABLED': 'true'}
-        with patch.dict(os.environ, env, clear=True), patch.object(b.d, 'git', return_value=Q):
+        with patch.dict(os.environ, env, clear=True), patch.object(b.d, 'git', return_value=Q), \
+             patch.object(b.d, 'production_gate') as gate:
             b.write_gate(args)
+            self.assertEqual(gate.call_args.args[1], 'release-production')
+            b.write_gate(args, 'npm-production')
+            self.assertEqual(gate.call_args.args[1], 'npm-production')
+            with patch.object(b.d, 'production_gate', side_effect=ValueError('模拟未保护主干')):
+                with self.assertRaises(ValueError): b.write_gate(args)
             os.environ['GITHUB_SHA'] = P
             with self.assertRaises(ValueError): b.write_gate(args)
             os.environ['GITHUB_SHA'] = Q; args.approved = False
@@ -337,10 +343,11 @@ class BatchTests(unittest.TestCase):
                 self.legacy(tamper=lambda audit: audit.update({field: value}))
 
     def test_anpm_evidence_rejects_preview_wrong_source_and_expired_audit(self):
-        run = {'id': 300, 'projectId': 123, 'pipelineId': 501, 'status': 'SUCCESS', 'revision': S,
+        pipeline = {'id': 501, 'repo': 'ytz/wuying-sdk', 'path': '.aoneci/publish-node-anpm.yml'}
+        run = {'id': 300, 'projectId': 309686, 'pipelineId': 501, 'status': 'SUCCESS', 'revision': S,
                'ref': 'refs/heads/master', 'triggerMode': 'MANUAL', 'pipelineName': 'wuying-sdk Node anpm 发布',
                'startedAt': '2026-12-03T08:00:00+08:00', 'completedAt': '2026-12-03T01:00:00Z'}
-        available = [{'name': 'node-anpm-consumer-audit', 'id': 1, 'run_id': 300, 'project_id': 123,
+        available = [{'name': 'node-anpm-consumer-audit', 'id': 1, 'run_id': 300, 'project_id': 309686,
                       'created_at': '2026-12-03T00:30:00Z', 'expires_at': '2999-12-03T00:00:00+00:00'}]
         audit = {'status': 'verified-consumer', 'remoteConsumer': 'passed', 'tag': 'latest', 'version': '1.0.0', 'internalCommit': S,
                  'sourceRunId': '300', 'trigger': 'MANUAL',
@@ -351,6 +358,9 @@ class BatchTests(unittest.TestCase):
             if argv[1:3] == ['ci', 'run']:
                 self.assertEqual(argv[3:5], ['get', '300'])
                 return json.dumps(run).encode()
+            if argv[1:3] == ['ci', 'pipeline']:
+                self.assertEqual(argv[3:5], ['get', '501'])
+                return json.dumps(pipeline).encode()
             self.assertEqual(argv[argv.index('--run') + 1], '300')
             if 'list' in argv: return json.dumps(available).encode()
             return zipped(audit, 'candidate.json')
@@ -362,6 +372,8 @@ class BatchTests(unittest.TestCase):
             for target, changes in [
                 (run, {'id': 301}), (run, {'id': '300'}), (run, {'projectId': None}), (run, {'pipelineId': 0}),
                 (run, {'revision': P}), (run, {'triggerMode': 'PUSH'}), (run, {'status': 'RUNNING'}),
+                (run, {'projectId': 123}), (pipeline, {'id': 502}), (pipeline, {'repo': 'other/repo'}),
+                (pipeline, {'path': '.aoneci/forged.yml'}),
                 (run, {'startedAt': None}), (run, {'completedAt': '2026-12-02T00:00:00Z'}),
                 (available[0], {'run_id': 301}), (available[0], {'project_id': 124}), (available[0], {'id': True}),
                 (available[0], {'created_at': '2026-12-02T23:59:59Z'}),
@@ -394,6 +406,42 @@ class BatchTests(unittest.TestCase):
                         registry.assert_not_called()
                     finally:
                         audit.clear(); audit.update(original)
+
+    def test_agent_anpm_evidence_binds_real_params_audit_and_pipeline(self):
+        run = {'id': 300, 'projectId': 309686, 'pipelineId': 501, 'status': 'SUCCESS', 'revision': S,
+               'ref': 'refs/heads/master', 'triggerMode': 'AGENT', 'pipelineName': 'wuying-sdk Node anpm 发布',
+               'startedAt': '2026-12-03T00:00:00Z', 'completedAt': '2026-12-03T01:00:00Z',
+               'params': {'agent_task_approved': True, 'expected_source_sha': S, 'execute_publish': True,
+                          'publication_approved': True, 'channel': 'stable', 'version': '1.0.0', 'batch': BATCH}}
+        artifact = {'name': 'node-anpm-consumer-audit', 'id': 1, 'run_id': 300, 'project_id': 309686,
+                    'created_at': '2026-12-03T00:30:00Z', 'expires_at': '2999-12-03T00:00:00Z'}
+        audit = {'status': 'verified-consumer', 'remoteConsumer': 'passed', 'tag': 'latest', 'version': '1.0.0',
+                 'internalCommit': S, 'sourceRunId': '300', 'trigger': 'AGENT', 'agentTaskApproved': True,
+                 'expectedSourceSha': S, 'batchId': BATCH, 'planSha256': 'e' * 64,
+                 'sourceRunUrl': 'https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/501/runs/300',
+                 'package': b.d.INTERNAL_NAME, 'registry': b.d.INTERNAL_REGISTRY, 'remoteSha256': b.d.digest(b'remote')}
+        def command(argv):
+            if argv[1:3] == ['ci', 'run']: return json.dumps(run).encode()
+            if argv[1:3] == ['ci', 'pipeline']:
+                return json.dumps({'id': 501, 'repo': 'ytz/wuying-sdk', 'path': '.aoneci/publish-node-anpm.yml'}).encode()
+            if 'list' in argv: return json.dumps([artifact]).encode()
+            return zipped(audit, 'candidate.json')
+        with patch.object(b.d, 'command', side_effect=command), patch.object(b.d, 'Registry') as registry:
+            registry.return_value.package.return_value = {'versions': {'1.0.0': {}}}
+            registry.return_value.download.return_value = b'remote'
+            self.assertEqual(b.anpm_evidence('300', S, 'e' * 64, '1.0.0')['status'], 'verified')
+            for changes in [{'agent_task_approved': False}, {'agent_task_approved': 1}, {'agent_task_approved': 'TRUE'},
+                            {'execute_publish': False}, {'publication_approved': 1}, {'expected_source_sha': P},
+                            {'channel': 'preview'}, {'version': '2.0.0'}]:
+                original = copy.deepcopy(run['params']); run['params'].update(changes)
+                with self.subTest(changes=changes), self.assertRaises(ValueError): b.anpm_evidence('300', S, 'e' * 64, '1.0.0')
+                run['params'] = original
+            for changes in [{'trigger': 'MANUAL'}, {'agentTaskApproved': False}, {'expectedSourceSha': P}, {'batchId': 'wrong'}]:
+                original = copy.deepcopy(audit); audit.update(changes)
+                with self.subTest(changes=changes), self.assertRaises(ValueError): b.anpm_evidence('300', S, 'e' * 64, '1.0.0')
+                audit.clear(); audit.update(original)
+            run.pop('params')
+            with self.assertRaises(ValueError): b.anpm_evidence('300', S, 'e' * 64, '1.0.0')
 
     def test_evidence_timestamps_require_timezone_and_compare_as_instants(self):
         expected = b.evidence_time('2026-12-03T00:00:00Z')

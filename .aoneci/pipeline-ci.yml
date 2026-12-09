@@ -1,3 +1,4 @@
+# 迁移期回退文件；八入口切换完成后不再注册，日常检查使用 ci-change/ci-certify。
 # 多语言检查的自动触发入口；任务片段从本次运行的同一提交引入。
 # 不接入正式发布或真实云测试；敏感信息扫描见 security-scan.yml。
 name: "wuying-sdk CI"
@@ -19,7 +20,8 @@ params:
 strategy:
   fast-fail: false
   concurrency:
-    group: "${{git.merge_request?.id ?: git.branch ?: pipeline.inst.creator}}"
+    # v2 过渡期仍保留旧入口；同一提交的 PUSH/MR 副本只执行一次。
+    group: "legacy-${{git.commitId}}"
     parallelism: 1
     cancel-in-progress: true
 jobs:
@@ -33,6 +35,8 @@ jobs:
     <<: !include jobs/go-sdk-compatibility.yaml
   java-sdk-check:
     <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
   cli-check:
     <<: !include jobs/cli-check.yaml
   android-host-check:
@@ -52,6 +56,7 @@ jobs:
       - node-sdk-compatibility
       - go-sdk-compatibility
       - java-sdk-check
+      - java-sdk-check-11
       - cli-check
       - android-host-check
       - local-contract-check
