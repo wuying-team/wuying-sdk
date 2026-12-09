@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuying-team.github.io/wuying-sdk/schemas/release-plan-v2.json",
+  "title": "wuying-sdk release plan v2",
+  "type": "object",
+  "required": ["schemaVersion", "batchId", "status", "repository", "source", "packages", "fragments", "releaseTag"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": {"const": 2},
+    "batchId": {"type": "string", "pattern": "^[0-9]{8}\\.[1-9][0-9]*$"},
+    "status": {"const": "planned"},
+    "repository": {"const": "wuying-team/wuying-sdk"},
+    "source": {
+      "type": "object",
+      "required": ["preparationBaseCommit"],
+      "properties": {"preparationBaseCommit": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}
+    },
+    "packages": {"type": "array", "minItems": 1, "items": {"type": "object"}},
+    "fragments": {"type": "array", "minItems": 1, "items": {"type": "object"}},
+    "releaseTag": {"type": "string"}
+  }
+}

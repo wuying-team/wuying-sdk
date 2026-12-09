@@ -127,12 +127,26 @@ class FakeGitHub:
             "actions/workflows/security.yml/runs?head_sha=" + Q + "&event=push&per_page=1": {"workflow_runs": [{"id": 200}]},
         }
         names = ["CI / Required", "Detect changed areas", "Promotion policy"]
-        names += [f"Node SDK / Node {version} compatibility" for version in (18, 22, 24)]
+        names += [f"Node SDK / Node {version} compatibility" for version in ('22.12.0', '22.22.2', '24.23.0')]
         names += ["Node SDK / Build and artifact smoke"]
         names += [prefix + "fixture" for prefix in ("Go SDK /", "Java SDK /", "CLI /", "Android host /", "iOS host /", "Cross-language contracts /", "Docs and generated files /", "Docs site /")]
         for run_id in (100, 200, 300, 400):
             self.objects[f"actions/runs/{run_id}"]["id"] = run_id
+        self.objects.update({
+            '': {'full_name': d.REPOSITORY, 'allow_merge_commit': True, 'allow_auto_merge': True},
+            'branches/main': {'protected': True, 'commit': {'sha': Q}},
+            'branches/main/protection': {
+                'required_pull_request_reviews': {'required_approving_review_count': 1, 'dismiss_stale_reviews': True,
+                    'require_last_push_approval': True, 'bypass_pull_request_allowances': {'users': [], 'teams': [], 'apps': []}},
+                **{key: {'enabled': True} for key in ('enforce_admins', 'required_conversation_resolution')},
+                **{key: {'enabled': False} for key in ('allow_force_pushes', 'allow_deletions', 'required_linear_history')},
+                'required_status_checks': {'strict': True, 'contexts': ['CI / Required', 'Promotion policy', 'Dependency review',
+                    'CodeQL (javascript-typescript)', 'CodeQL (go)', 'CodeQL (java-kotlin)']}},
+            'rulesets/1': {'enforcement': 'active', 'bypass_actors': [], 'rules': []},
+        })
         self.lists = {
+            'rulesets?includes_parents=true': [{'id': 1}],
+            'actions/workflows/security.yml/runs?head_sha=' + Q: [{'id': 200, 'head_sha': Q, 'event': 'push', 'head_branch': 'main'}],
             "actions/runs/100/attempts/1/jobs": [{"name": name, "conclusion": "success"} for name in names],
             "actions/runs/200/attempts/1/jobs": [{"name": f"CodeQL ({language})", "conclusion": "success"} for language in ("javascript-typescript", "go", "java-kotlin")],
             "actions/runs/300/attempts/1/jobs": [{"name": "Dependency review", "conclusion": "success"}],
@@ -145,6 +159,14 @@ class FakeGitHub:
             "actions/workflows/security.yml/runs?event=pull_request&head_sha=" + P: [{"id": 300, "head_sha": P, "pull_requests": [{"number": 7, "head": {"sha": P}}]}],
             "actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + P: [{"id": 400, "head_sha": P, "pull_requests": [{"number": 7, "head": {"sha": P}}]}],
         }
+
+        for environment in ('npm-production', 'release-production'):
+            self.objects['environments/' + environment] = {
+                'name': environment, 'can_admins_bypass': False,
+                'protection_rules': [{'type': 'required_reviewers', 'prevent_self_review': True,
+                                      'reviewers': [{'type': 'User', 'reviewer': {'id': 1}}]}],
+                'deployment_branch_policy': {'custom_branch_policies': True}}
+            self.lists['environments/' + environment + '/deployment-branch-policies'] = [{'name': 'main', 'type': 'branch'}]
 
     def get(self, path):
         return copy.deepcopy(self.objects[path])
@@ -213,6 +235,64 @@ class DistributionTests(unittest.TestCase):
             missing.pop(job)
             with self.subTest(missing=job), self.assertRaises(ValueError):
                 d.aone_gate("master", "MANUAL", "preview", missing)
+
+    def test_agent_task_authorization_is_strict_and_automatic_preview_is_preserved(self):
+        statuses = {name: 'SUCCESS' for name in d.AONE_CHECKS}
+        d.aone_gate('master', 'AGENT', 'stable', statuses, 'true', S, S)
+        d.aone_gate('master', 'PIPELINE_RUN', 'preview', statuses)
+        for approval, expected in [('false', S), ('1', S), ('TRUE', S), ('true', ''), ('true', P), ('true', '0' * 40)]:
+            with self.subTest(approval=approval, expected=expected), self.assertRaises(ValueError):
+                d.aone_gate('master', 'AGENT', 'stable', statuses, approval, expected, S)
+
+    def test_protected_main_and_production_environment_fail_closed(self):
+        api = FakeGitHub()
+        self.assertEqual(d.protected_main(api, auto_merge=True), Q)
+        for environment in ('npm-production', 'release-production'):
+            d.production_gate(api, environment)
+        mutations = [
+            lambda a: a.objects[''].update(full_name='other/repo'),
+            lambda a: a.objects[''].update(allow_merge_commit=False),
+            lambda a: a.objects[''].update(allow_auto_merge=False),
+            lambda a: a.objects['branches/main'].update(protected=False),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(required_approving_review_count=0),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(required_approving_review_count=True),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(require_last_push_approval=False),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews']['bypass_pull_request_allowances']['apps'].append({'id': 1}),
+            lambda a: a.objects['branches/main/protection']['required_status_checks'].update(strict=False),
+            lambda a: a.objects['branches/main/protection']['required_status_checks']['contexts'].pop(),
+            lambda a: a.objects['rulesets/1'].update(enforcement='evaluate'),
+            lambda a: a.objects['rulesets/1'].update(bypass_actors=[{'actor_id': 1}]),
+            lambda a: a.objects['rulesets/1'].update(rules=[{'type': 'required_linear_history'}]),
+        ]
+        for key in ('enforce_admins', 'required_conversation_resolution', 'allow_force_pushes', 'allow_deletions', 'required_linear_history'):
+            mutations.append(lambda a, key=key: a.objects['branches/main/protection'][key].update(enabled=key not in ('enforce_admins', 'required_conversation_resolution')))
+        for index, mutate in enumerate(mutations):
+            with self.subTest(index=index):
+                changed = FakeGitHub(); mutate(changed)
+                with self.assertRaises(ValueError): d.protected_main(changed, auto_merge=True)
+        for environment in ('npm-production', 'release-production'):
+            for field, value in [('can_admins_bypass', True), ('protection_rules', []), ('deployment_branch_policy', {})]:
+                changed = FakeGitHub(); changed.objects['environments/' + environment][field] = value
+                with self.assertRaises(ValueError): d.production_gate(changed, environment)
+            changed = FakeGitHub()
+            changed.objects['environments/' + environment]['protection_rules'][0]['prevent_self_review'] = False
+            with self.assertRaises(ValueError): d.production_gate(changed, environment)
+            changed = FakeGitHub()
+            changed.lists['environments/' + environment + '/deployment-branch-policies'].append({'name': '*', 'type': 'tag'})
+            with self.assertRaises(ValueError): d.production_gate(changed, environment)
+        with patch.object(api, 'get', side_effect=PermissionError('模拟只读权限不足')):
+            with self.assertRaises(PermissionError): d.production_gate(api, 'npm-production')
+
+    def test_protection_reader_never_inherits_writer_credentials(self):
+        env = {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟写身份', 'NODE_AUTH_TOKEN': '模拟包仓身份',
+               'PROTECTION_READ_TOKEN': '模拟只读身份', 'PROTECTION_READONLY_CONFIRMED': 'true'}
+        with patch.dict(os.environ, env, clear=True), patch.object(d, 'command', return_value=b'{}') as command:
+            d.GitHub(readonly=True).get('')
+            self.assertEqual(command.call_args.args[0][-1], 'repos/' + d.REPOSITORY)
+            self.assertEqual(command.call_args.kwargs['env'], {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟只读身份'})
+            command.reset_mock(); os.environ['PROTECTION_READONLY_CONFIRMED'] = 'false'
+            with self.assertRaises(ValueError): d.GitHub(readonly=True).get('')
+            command.assert_not_called()
 
     def test_registry_branch_permissions_and_auth_fail_closed(self):
         value = audit(pack(package_files()))
@@ -313,6 +393,21 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(mapping["internalCommit"], S)
         self.assertEqual(mapping["sourceRunAttempt"], 1)
         self.assertEqual(mapping["artifactId"], 99)
+
+    def test_security_dispatch_on_fixed_main_and_exact_node_names(self):
+        api = FakeGitHub()
+        api.lists['actions/workflows/security.yml/runs?head_sha=' + Q][0]['event'] = 'workflow_dispatch'
+        api.objects['actions/runs/200']['event'] = 'workflow_dispatch'
+        self.assertEqual(d.github_gate(api, Q, '100')['securityRunId'], 200)
+        for event, branch in [('schedule', 'main'), ('workflow_dispatch', 'feature')]:
+            api.lists['actions/workflows/security.yml/runs?head_sha=' + Q][0].update(event=event, head_branch=branch)
+            with self.assertRaises(ValueError): d.github_gate(api, Q, '100')
+        for version in ('22.12.0', '22.22.2', '24.23.0'):
+            api = FakeGitHub()
+            name = 'Node SDK / Node ' + version + ' compatibility'
+            api.lists['actions/runs/100/attempts/1/jobs'] = [job for job in api.lists['actions/runs/100/attempts/1/jobs'] if job['name'] != name]
+            api.lists['actions/runs/100/attempts/1/jobs'].append({'name': 'Node SDK / Node 22 compatibility', 'conclusion': 'success'})
+            with self.assertRaises(ValueError): d.github_gate(api, Q, '100')
 
     def test_github_bad_run_jobs_tree_review_artifact(self):
         mutations = [
@@ -492,7 +587,8 @@ class DistributionTests(unittest.TestCase):
             env = {'GITHUB_REPOSITORY': d.REPOSITORY, 'NPM_PUBLISH_ENABLED': 'true'}
             with patch.dict(os.environ, env, clear=True), patch.object(d, 'git', side_effect=lambda *items: '' if items[0] == 'status' else Q), \
                     patch.object(d, 'github_gate', return_value=mapping), patch.object(d, 'release_draft', return_value={'id': 7, 'draft': True}), \
-                    patch.object(d, 'command', return_value=b'11.5.2'), patch.object(d, 'Registry', return_value=registry):
+                    patch.object(d, 'command', return_value=b'11.5.2'), patch.object(d, 'GitHub', return_value=FakeGitHub()), \
+                    patch.object(d, 'Registry', return_value=registry):
                 for auth in ['oidc', 'initial-token']:
                     args.auth = auth
                     d.write_json(path, value)
@@ -555,7 +651,7 @@ class DistributionTests(unittest.TestCase):
                     raise TimeoutError('合成敏感响应，不得保存')
                 api = SimpleNamespace(get=lambda path: dict(actual))
                 with patch.dict(os.environ, {'GITHUB_REPOSITORY': d.REPOSITORY, 'NPM_PUBLISH_ENABLED': 'true'}, clear=True), \
-                        patch.object(d, 'git', return_value=Q), patch.object(d, 'GitHub', return_value=api), \
+                        patch.object(d, 'git', return_value=Q), patch.object(d, 'GitHub', return_value=api), patch.object(d, 'production_gate'), \
                         patch.object(d, 'github_gate', return_value=mapping), patch.object(d, 'Registry', return_value=FakeRegistry(data, existing=True)), \
                         patch.object(d, 'release_draft', side_effect=lambda *items, **kwargs: dict(actual)), patch.object(d, 'command', side_effect=write) as command:
                     if applied:

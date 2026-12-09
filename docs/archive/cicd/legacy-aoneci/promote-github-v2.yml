@@ -1,0 +1,80 @@
+# 历史回退文件，不再注册；审批准备能力已并入 promote-github.yml。
+# v2 晋级准备入口：消费 Certification 并生成一次性审批卡；当前不包含写身份。
+# 完成平台一次性批准记录接入前，正式写入仍由现有受保护入口承担。
+name: "wuying-sdk GitHub 晋级准备 v2"
+params:
+  expected_source_sha:
+    name: 已认证的完整 master 来源提交
+    default: ""
+  certification_run_id:
+    name: ci-certify.yml 的固定运行 ID
+    default: ""
+  operation_id:
+    name: 本次不可变 operation ID
+    default: ""
+  github_repository:
+    name: GitHub owner/repository
+    default: "wuying-team/wuying-sdk"
+  runs_on_resources:
+    name: 资源规格
+    default: "4-16Gi"
+    options: ["4-16Gi", "8-32Gi", "16-64Gi"]
+strategy:
+  fast-fail: true
+  concurrency:
+    group: github-promotion-v2
+    parallelism: 1
+    cancel-in-progress: false
+jobs:
+  promotion-plan:
+    name: "核验 Certification 并生成公开晋级审批卡"
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "下载固定 Certification"
+        uses: download-artifact@0.1.7
+        inputs:
+          name: wuying-sdk-certification
+          # Aone Artifact ZIP 保留上传路径；从仓库根解压，避免重复嵌套。
+          path: "."
+          run-id: "${{params.certification_run_id}}"
+      - name: "生成不可变晋级 Operation 与审批卡"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          source_sha="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          test "${{git.branch}}" = master
+          test -n "${{params.operation_id}}"
+          test "$source_sha" = "${{params.expected_source_sha}}"
+          cert=.ci-results/certification/certification.json
+          python3 scripts/ci/cicd_v2.py cert-verify --file "$cert" \
+            --source-commit "$source_sha" --source-tree "$source_tree" \
+            --output .ci-results/promotion-v2/certification-verification.json
+          python3 scripts/ci/cicd_v2.py operation-new \
+            --operation-id "${{params.operation_id}}" --task-id "${{pipeline.inst.id}}" \
+            --operation promote-public --source-commit "$source_sha" --source-tree "$source_tree" \
+            --target-repository "${{params.github_repository}}" --target-branch main \
+            --output .ci-results/promotion-v2/operation-planned.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/promotion-v2/operation-planned.json --status running \
+            --output .ci-results/promotion-v2/operation-running.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/promotion-v2/operation-running.json --status awaiting_approval \
+            --output .ci-results/promotion-v2/operation.json
+          python3 scripts/ci/cicd_v2.py approval-card \
+            --operation .ci-results/promotion-v2/operation.json --certification "$cert" \
+            --output .ci-results/promotion-v2/approval-card.json
+      - name: "上传晋级计划、证据和审批卡"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: github-promotion-v2-plan
+          path: .ci-results/promotion-v2/**
+          retention-days: 90
+          if-no-files-found: error

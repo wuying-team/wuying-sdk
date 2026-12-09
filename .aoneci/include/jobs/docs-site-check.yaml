@@ -1,7 +1,7 @@
 # Mintlify 文档站检查：锁定安装 docs-site 依赖，只校验已提交快照，不生成、部署或访问真实业务服务。
 # 站点 API 页基于 docs-site 记录的声明快照，不能替代当前 packages 的 Go/Node 接口对齐检查。
 name: "文档站构建、链接与生成内容检查"
-image: alios-8u
+image: hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs@sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d
 runs-on: ["${{params.runs_on_resources}}"]
 timeout: 20m
 steps:
@@ -31,11 +31,12 @@ steps:
       set -uo pipefail
       cd "$AONE_CI_SOURCE"
       # 四项相互独立，全部执行后统一判定，便于一次看到所有失败。
+      # docs 镜像已预置并校验固定 Mintlify framework；运行中不回退公网。
       failed=()
       for check in check-api check-examples validate links; do
         echo "== docs:${check}"
         if ! npm run --prefix docs-site "docs:${check}" \
-          2>&1 | tee ".ci-results/docs-site-check/${check}.log"; then
+          2>&1 | tee -a ".ci-results/docs-site-check/${check}.log"; then
           failed+=("docs:${check}")
         fi
       done

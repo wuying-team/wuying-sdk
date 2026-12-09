@@ -28,7 +28,7 @@ REPOSITORY = "wuying-team/wuying-sdk"
 BLOCKED_AUTH = "blocked-pending-official-noninteractive-auth"
 LIMIT = 256 * 1024 * 1024
 AONE_CHECKS = ("node-sdk-check", "go-sdk-check", "node-sdk-compatibility", "go-sdk-compatibility",
-               "java-sdk-check", "cli-check", "android-host-check",
+               "java-sdk-check", "java-sdk-check-11", "cli-check", "android-host-check",
                "local-contract-check", "docs-check", "docs-site-check", "changelog-check", "yy-sensitive-scan", "admission-gate")
 
 
@@ -62,10 +62,10 @@ def preview_parts(version):
     return match
 
 
-def command(args, cwd=ROOT):
+def command(args, cwd=ROOT, env=None):
     # 发布认证可能出现在客户端 stderr 中，错误只记录程序和退出码。
     result = subprocess.run([str(item) for item in args], cwd=cwd, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, timeout=900)
+                            stderr=subprocess.PIPE, timeout=900, env=env)
     require(result.returncode == 0, f"命令失败：{Path(str(args[0])).name}，退出码 {result.returncode}")
     return result.stdout
 
@@ -254,16 +254,21 @@ def validate_derivation(original, candidate, version, tag):
         require(candidate[name] == expected_data, "派生内容超出允许范围：" + name)
 
 
-def aone_gate(branch, trigger, channel, statuses):
+def aone_gate(branch, trigger, channel, statuses, agent_approved="false", expected_source="", source=""):
     require(branch == "master", "仅允许 master 来源")
-    require(trigger in ("MANUAL", "PIPELINE_RUN"), "内网发布触发方式错误")
+    require(agent_approved in ("true", "false"), "Agent 任务授权必须为 true 或 false")
+    require(trigger in ("MANUAL", "AGENT", "PIPELINE_RUN"), "内网发布触发方式错误")
+    if trigger == "AGENT":
+        require(agent_approved == "true" and full_sha(expected_source) == full_sha(source), "Agent 缺少任务授权或固定来源不匹配")
     require(trigger != "PIPELINE_RUN" or channel == "preview", "自动运行只能发布预览版")
     require(set(statuses) == set(AONE_CHECKS) and all(value == "SUCCESS" for value in statuses.values()),
             "内网必需检查缺失、跳过或未成功")
 
 
 def prepare_anpm(args):
-    aone_gate(args.branch, args.trigger, args.mode, json.loads(os.environ.get("AONE_ADMISSION_STATUSES", "{}")))
+    agent_approved = os.environ.get("AGENT_TASK_APPROVED", "false")
+    aone_gate(args.branch, args.trigger, args.mode, json.loads(os.environ.get("AONE_ADMISSION_STATUSES", "{}")),
+              agent_approved, args.expected_source_sha, args.commit)
     require(git("rev-parse", "HEAD") == full_sha(args.commit), "checkout 与准入提交不一致")
     require(not git("status", "--porcelain", "--untracked-files=no"), "工作区有未提交修改")
     command(["git", "fetch", "--no-tags", "origin", "master"])
@@ -304,10 +309,11 @@ def prepare_anpm(args):
              "sourceFilename": row["file"], "sourceSha256": row["sha256"], "sourceFiles": file_index(original),
              "candidateFilename": archive.name, "candidateSha256": artifacts.sha(output / archive.name),
              "candidateFiles": file_index(candidate), "consumer": "passed", "planSha256": artifacts.sha(plan_path),
-                          "planPath": str(Path(plan_path).relative_to(ROOT)),
+             "planPath": str(Path(plan_path).relative_to(ROOT)),
              "batchId": plan["batchId"], "status": "prepared", "authentication": BLOCKED_AUTH,
              "allowedChanges": [name for name in original if original[name] != candidate[name]],
-             "admission": json.loads(os.environ["AONE_ADMISSION_STATUSES"]), "trigger": args.trigger}
+             "admission": json.loads(os.environ["AONE_ADMISSION_STATUSES"]), "trigger": args.trigger,
+             "agentTaskApproved": agent_approved == "true", "expectedSourceSha": args.expected_source_sha}
     write_json(output / "candidate.json", audit)
     write_json(args.audit, audit)
 
@@ -439,8 +445,18 @@ def publish_and_verify(audit, archive, registry, save, internal=False, ancestor=
 
 
 class GitHub:
+    def __init__(self, readonly=False):
+        self.readonly = readonly
+
     def get(self, path):
-        return json.loads(command(["gh", "api", "repos/" + REPOSITORY + "/" + path]))
+        argv = ["gh", "api", "repos/" + REPOSITORY + ("/" + path if path else "")]
+        if not self.readonly:
+            return json.loads(command(argv))
+        require(os.environ.get('PROTECTION_READONLY_CONFIRMED') == 'true'
+                and os.environ.get('PROTECTION_READ_TOKEN'), '保护核验缺少已隔离确认的只读身份')
+        env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'SYSTEMROOT') if key in os.environ}
+        env['GH_TOKEN'] = os.environ['PROTECTION_READ_TOKEN']
+        return json.loads(command(argv, env=env))
 
     def pages(self, path, key=None):
         result = []
@@ -451,6 +467,59 @@ class GitHub:
             if len(values) < 100:
                 return result
         raise ValueError("GitHub 分页超限")
+
+
+def protected_main(api, auto_merge=False):
+    """实时验证经典保护及所有规则集；无法完整读取时拒绝生产操作。"""
+    repository = api.get("")
+    require(repository.get("full_name") == REPOSITORY and repository.get("allow_merge_commit") is True,
+            "公开仓身份或 merge commit 设置不符")
+    if auto_merge:
+        require(repository.get("allow_auto_merge") is True, "仓库自动合并尚未开启")
+    branch = api.get("branches/main")
+    require(branch.get("protected") is True, "公开 main 尚未受保护")
+    protection = api.get("branches/main/protection")
+    reviews = protection.get("required_pull_request_reviews", {})
+    require(type(reviews.get("required_approving_review_count")) is int
+            and reviews["required_approving_review_count"] >= 1
+            and reviews.get("dismiss_stale_reviews") is True
+            and reviews.get("require_last_push_approval") is True,
+            "缺少独立评审、旧批准失效或最后推送独立批准要求")
+    require(all(not values for values in reviews.get("bypass_pull_request_allowances", {}).values()), "存在评审绕过身份")
+    require(protection.get("enforce_admins", {}).get("enabled") is True
+            and protection.get("required_conversation_resolution", {}).get("enabled") is True
+            and protection.get("allow_force_pushes", {}).get("enabled") is False
+            and protection.get("allow_deletions", {}).get("enabled") is False
+            and protection.get("required_linear_history", {}).get("enabled") is False,
+            "主干保护不完整、允许绕过或禁止 merge commit")
+    checks = protection.get("required_status_checks", {})
+    contexts = set(checks.get("contexts", [])) | {item["context"] for item in checks.get("checks", [])}
+    required = {"CI / Required", "Promotion policy", "Dependency review",
+                "CodeQL (javascript-typescript)", "CodeQL (go)", "CodeQL (java-kotlin)"}
+    require(checks.get("strict") is True and required.issubset(contexts), "当前必需检查或最新基线要求不完整")
+    for entry in api.pages("rulesets?includes_parents=true"):
+        ruleset = api.get("rulesets/" + str(entry["id"]))
+        require(ruleset.get("enforcement") in ("active", "disabled") and not ruleset.get("bypass_actors"),
+                "规则集未强制执行或允许绕过")
+        require(ruleset.get("enforcement") != "active"
+                or not any(rule.get("type") == "required_linear_history" for rule in ruleset.get("rules", [])),
+                "规则集禁止保留快照的 merge commit")
+    return branch["commit"]["sha"]
+
+
+def production_gate(api, environment):
+    protected_main(api)
+    require(environment in ("npm-production", "release-production"), "未知生产审批环境")
+    value = api.get("environments/" + environment)
+    reviewers = [rule for rule in value.get("protection_rules", []) if rule.get("type") == "required_reviewers"]
+    require(value.get("name") == environment and value.get("can_admins_bypass") is False
+            and len(reviewers) == 1 and reviewers[0].get("prevent_self_review") is True
+            and reviewers[0].get("reviewers"), "生产环境缺少独立审批或可被绕过")
+    require(value.get("deployment_branch_policy", {}).get("custom_branch_policies") is True,
+            "生产环境未限制到 main")
+    policies = api.pages("environments/" + environment + "/deployment-branch-policies", "branch_policies")
+    require(len(policies) == 1 and policies[0].get("name") == "main"
+            and policies[0].get("type", "branch") == "branch", "生产审批允许非 main 来源")
 
 
 def successful_run(api, run_id, commit, path, event=None):
@@ -477,8 +546,8 @@ def github_gate(api, commit, ci_id):
     ci, jobs = successful_run(api, ci_id, commit, ".github/workflows/ci.yml")
     require(ci["event"] in ("push", "workflow_dispatch") and ci.get("head_branch") == "main", "CI 并非 main 准入")
     require_jobs(jobs, ["CI / Required", "Detect changed areas", "Promotion policy",
-                        "Node SDK / Node 18 compatibility", "Node SDK / Node 22 compatibility",
-                        "Node SDK / Node 24 compatibility", "Node SDK / Build and artifact smoke"])
+                        "Node SDK / Node 22.12.0 compatibility", "Node SDK / Node 22.22.2 compatibility",
+                        "Node SDK / Node 24.23.0 compatibility", "Node SDK / Build and artifact smoke"])
     required_prefixes = ("Go SDK /", "Java SDK /", "CLI /", "Android host /", "iOS host /", "Cross-language contracts /", "Docs and generated files /", "Docs site /")
     for prefix in required_prefixes:
         selected = [job for job in jobs if job.get("name", "").startswith(prefix)]
@@ -513,9 +582,13 @@ def github_gate(api, commit, ci_id):
     require(approved and not any(review["state"] == "CHANGES_REQUESTED" for review in latest_reviews.values()),
             "公开 PR 缺少当前快照人工批准或仍有拒绝记录")
     codeql = ["CodeQL (javascript-typescript)", "CodeQL (go)", "CodeQL (java-kotlin)"]
-    security = api.get("actions/workflows/security.yml/runs?head_sha=" + commit + "&event=push&per_page=1")["workflow_runs"]
+    security = api.pages("actions/workflows/security.yml/runs?head_sha=" + commit, "workflow_runs")
+    security = [run for run in security if run.get("head_sha") == commit
+                and run.get("event") in ("push", "workflow_dispatch") and run.get("head_branch") == "main"]
     require(security, "Q 缺少公开安全检查")
-    security_run, security_jobs = successful_run(api, security[0]["id"], commit, ".github/workflows/security.yml", "push")
+    security_run, security_jobs = successful_run(api, security[0]["id"], commit, ".github/workflows/security.yml")
+    require(security_run.get("event") in ("push", "workflow_dispatch")
+            and security_run.get("head_branch") == "main", "安全运行并非固定 main 来源")
     require_jobs(security_jobs, codeql)
     pr_runs = {}
     for workflow, required in (("security.yml", ["Dependency review"]), ("ci.yml", ["CI / Required", "Promotion policy"])):
@@ -587,6 +660,7 @@ def publish_npm(args):
         audit["status"] = "dry-run-passed"
         write_json(args.audit, audit)
         return
+    production_gate(GitHub(readonly=True), "npm-production")
     # 每次受保护发布任务都重新回读准入，而非相信其他任务上传的任意 JSON。
     require(git("rev-parse", "HEAD") == args.commit and not git("status", "--porcelain", "--untracked-files=no"), "发布 checkout 身份错误")
     mapping = github_gate(GitHub(), args.commit, audit["sourceRunId"])
@@ -643,6 +717,7 @@ def finish_release(args):
     require(args.branch == "main" and audit["publicCommit"] == full_sha(args.commit)
             and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY and git("rev-parse", "HEAD") == args.commit,
             "Release 来源错误")
+    production_gate(GitHub(readonly=True), "release-production")
     publication_request(audit, args.branch, args.execute, args.approved, True)
     verify_candidate(args.source, audit)
     api = GitHub()
@@ -790,7 +865,12 @@ def publish_anpm(args):
     channel = "preview" if audit["tag"] == "next" else "stable"
     trigger = os.environ.get("AONE_TRIGGER_MODE", "")
     statuses = json.loads(os.environ.get("AONE_ADMISSION_STATUSES", "{}"))
-    aone_gate(args.branch, trigger, channel, statuses)
+    agent_approved = os.environ.get("AGENT_TASK_APPROVED", "false")
+    expected_source = os.environ.get("EXPECTED_SOURCE_SHA", "")
+    aone_gate(args.branch, trigger, channel, statuses, agent_approved, expected_source, args.commit)
+    if trigger == "AGENT":
+        require(audit.get("agentTaskApproved") is True and audit.get("expectedSourceSha") == expected_source,
+                "Agent 候选授权审计与当前任务不一致")
     require(audit.get("trigger") == trigger and audit.get("admission") == statuses
             and audit.get("sourceRunId") == os.environ.get("AONE_CURRENT_RUN_ID"), "候选与当前准入不一致")
     command(["git", "fetch", "--no-tags", "origin", "master"])
@@ -817,7 +897,7 @@ def publish_anpm(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare-anpm", "publish-anpm", "verify-remote-anpm", "preflight-github", "publish-npm", "verify-remote-npm", "finish-release"))
+    parser.add_argument("mode", choices=("check-production", "prepare-anpm", "publish-anpm", "verify-remote-anpm", "preflight-github", "publish-npm", "verify-remote-npm", "finish-release"))
     parser.add_argument("--source", default="_output/ci-artifacts/node")
     parser.add_argument("--output", default="_output/node-anpm-candidate")
     parser.add_argument("--original", default="_output/ci-artifacts/node")
@@ -830,6 +910,7 @@ def main():
     parser.add_argument("--version", default="")
     parser.add_argument("--expected-source-sha", default="")
     parser.add_argument("--trigger", default="")
+    parser.add_argument("--environment", choices=("npm-production", "release-production"))
     parser.add_argument("--channel", choices=("preview", "stable"), default="preview")
     parser.add_argument("--auth", choices=("oidc", "initial-token"), default="oidc")
     parser.add_argument("--execute", action="store_true")
@@ -839,7 +920,12 @@ def main():
     if operation in ("prepare-anpm", "preflight-github"):
         write_json(args.audit, {"schemaVersion": 1, "status": "preflight-started", "operation": operation})
     try:
-        if operation == "prepare-anpm":
+        if operation == "check-production":
+            require(args.branch == "main" and os.environ.get("GITHUB_REF") == "refs/heads/main"
+                    and os.environ.get("GITHUB_SHA") == full_sha(args.commit)
+                    and git("rev-parse", "HEAD") == args.commit, "生产运行未绑定固定 main 提交")
+            production_gate(GitHub(readonly=True), args.environment)
+        elif operation == "prepare-anpm":
             args.mode = args.channel
             prepare_anpm(args)
         elif operation == "publish-anpm":
