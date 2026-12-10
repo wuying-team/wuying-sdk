@@ -126,7 +126,7 @@ class FakeGitHub:
                                    "message": f"Internal-Commit: {S}\nAone-Pipeline: https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/2"},
             "actions/workflows/security.yml/runs?head_sha=" + Q + "&event=push&per_page=1": {"workflow_runs": [{"id": 200}]},
         }
-        names = ["CI / Required", "Detect changed areas", "Promotion policy"]
+        names = ["CI / Quality", "Detect changed areas", "Promotion eligibility"]
         names += [f"Node SDK / Node {version} compatibility" for version in ('22.12.0', '22.22.2', '24.23.0')]
         names += ["Node SDK / Build and artifact smoke"]
         names += [prefix + "fixture" for prefix in ("Go SDK /", "Java SDK /", "CLI /", "Android host /", "iOS host /", "Cross-language contracts /", "Docs and generated files /", "Docs site /")]
@@ -140,7 +140,7 @@ class FakeGitHub:
                     'require_last_push_approval': True, 'bypass_pull_request_allowances': {'users': [], 'teams': [], 'apps': []}},
                 **{key: {'enabled': True} for key in ('enforce_admins', 'required_conversation_resolution')},
                 **{key: {'enabled': False} for key in ('allow_force_pushes', 'allow_deletions', 'required_linear_history')},
-                'required_status_checks': {'strict': True, 'contexts': ['CI / Required', 'Promotion policy', 'Dependency review',
+                'required_status_checks': {'strict': True, 'contexts': ['CI / Quality', 'Promotion eligibility', 'Dependency review',
                     'CodeQL (javascript-typescript)', 'CodeQL (go)', 'CodeQL (java-kotlin)']}},
             'rulesets/1': {'enforcement': 'active', 'bypass_actors': [], 'rules': []},
         })
@@ -150,7 +150,7 @@ class FakeGitHub:
             "actions/runs/100/attempts/1/jobs": [{"name": name, "conclusion": "success"} for name in names],
             "actions/runs/200/attempts/1/jobs": [{"name": f"CodeQL ({language})", "conclusion": "success"} for language in ("javascript-typescript", "go", "java-kotlin")],
             "actions/runs/300/attempts/1/jobs": [{"name": "Dependency review", "conclusion": "success"}],
-            "actions/runs/400/attempts/1/jobs": [{"name": name, "conclusion": "success"} for name in ("CI / Required", "Promotion policy")],
+            "actions/runs/400/attempts/1/jobs": [{"name": name, "conclusion": "success"} for name in ("CI / Quality", "Promotion eligibility")],
             "actions/runs/100/artifacts": [{"id": 99, "name": "node-sdk-package", "expired": False, "created_at": "2026-12-02T00:01:00Z"}],
             "commits/" + Q + "/pulls": [{"number": 7, "merged_at": "2026-12-02", "merge_commit_sha": Q,
                                          "base": {"ref": "main"}, "head": {"sha": P, "ref": "promote/fixture", "repo": {"full_name": d.REPOSITORY}},
