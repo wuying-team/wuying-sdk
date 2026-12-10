@@ -8,7 +8,7 @@
 2. `.aoneci/ci-change.yml` 并行运行受影响的 SDK、CLI、移动主机合同、跨语言 parity、文档、文档站、Changelog 与 YY；自动事件缺少可靠 diff 时默认全量，AI 可把影响分析参数原样传入。修改 SDK、CLI、构建或发布内容的业务 MR 必须随代码提交 `.changes/*.md`；格式和本地命令见根目录 `CONTRIBUTING.md` 与 `.changes/README.md`。
 3. 合入 `master` 后，`.aoneci/ci-certify.yml` 执行全量检查、全量 YY、原制品收集并生成不可变 Certification。退役的 `pipeline-ci.yml` 与 `security-scan.yml` 已移入 `docs/archive/cicd/legacy-aoneci/`，不再参与 PaC 注册。
 4. 发布负责人或获本次任务授权的 Agent，在 Aone 对 `master` 的固定 commit 运行 `.aoneci/promote-github.yml`，填写 Certification run ID 和 operation ID。任务先生成审批卡并重做准入预检；默认 `execute_promotion=false`，仅预演。
-5. 晋级任务用 `git archive` 导出 tracked files，并要求导出后重新索引得到的 tree SHA 与内网 commit 完全一致。
+5. 晋级任务读取 `config/github-public-excludes.txt`，从固定内网提交计算公开投影 tree；再用 `git archive` 导出并重新索引，要求结果与投影 tree 完全一致。清单只接受精确文件或以 `/` 结尾的目录，不接受通配符、路径穿越、符号链接或流水线临时追加。
 6. 获授权设置 `execute_promotion=true` 后，最后的正式步骤才取得限仓 App token，把快照推到 `promote/<internal-sha>-<run-id>` 并创建 PR。默认 `enable_auto_merge=false`，只建申请，不代表晋级已合并。若本次授权包含受保护自动合并，可显式开启，但必须先用既有只读身份实时证明保护与 auto-merge 设置；无法证明则保存 PR、停止该阶段，不扩大权限。公开检查和独立评审满足后才可创建 merge commit，快照 commit 作为第二父保留。
 
 同一时间只允许一个打开的 `promote/*` PR。若上一个晋级尚未完成，下一次 Aone 晋级会失败，避免两个基于同一旧 `main` 的完整快照乱序合并。
@@ -16,9 +16,11 @@
 公开 `main` 已存在时，晋级脚本还会读取最近一次晋级 commit 的 `Internal-Commit`，并在创建分支前做两项检查：
 
 - 防回退：待晋级提交必须是该内网 commit 本身或其后代，不能把公开仓库退回旧快照。
-- 防覆盖：公开 `main` 的 tree 必须等于该内网 commit 的 tree。否则说明 GitHub 上出现了未经晋级的改动，整树快照会把它删除；晋级失败，需先把这些改动导入内网 `master`。
+- 防覆盖：公开 `main` 的 tree 必须等于该内网 commit 按当前策略计算的公开投影 tree。否则说明 GitHub 上出现了未经晋级的改动或尚未完成历史清理；晋级失败，需先导入内网或完成受控清理。
 
-公开 commit 的消息包含 `Internal-Commit` 与 Aone 流水线地址；每个写阶段立即保存内外 commit、tree、公开基线、运行编号、PR URL、真实触发方式和任务授权。预检与正式映射分别保留 90 天，失败也归档脱敏阶段记录。推送、建 PR 或请求自动合并超时后先回读精确对象，只复用同一来源、运行、目标和内容，不强推、不覆盖、不盲重试。
+公开 commit 的消息包含唯一的 `Internal-Commit`、`Internal-Tree`、`Public-Tree`、`Projection-Policy` 与 Aone 流水线地址。晋级 mapping 使用 schema v2，记录排除路径数、排除文件数、内外 tree 和策略摘要，不上传被排除内容。每个写阶段立即保存公开基线、运行编号、PR URL、真实触发方式和任务授权。预检与正式映射分别保留 90 天，失败也归档脱敏阶段记录。推送、建 PR 或请求自动合并超时后先回读精确对象，只复用同一来源、运行、目标和内容，不强推、不覆盖、不盲重试。
+
+排除清单是唯一公开范围入口，清单自身也不进入 GitHub。新增尚未公开的文件或目录时，应在首次晋级前随同一内网 MR 加入清单；已公开内容加入清单只能阻止后续晋级，仍须按 GitHub 历史清理流程处理旧 refs、PR 引用、缓存和已有副本。只改变排除内容且公开投影不变时，晋级记录为 `already-current`，不会创建空 PR。
 
 晋级读取公开仓库时只拉取 `main` 的完整历史，不拉取其他分支或标签；保留最近晋级记录的追溯和全部同树/防覆盖检查。Git 对象读取最多尝试三次，间隔 5 秒，并在连续 60 秒几乎无传输时终止单次读取；写入操作不适用此重试。Aone 托管制品仅支持 1、7、30、60、90 天，晋级、导入和 anpm 审计使用最长的 90 天；超过 90 天的留存需要另行授权接入自定义存储，不能用无效的 `365` 参数代替。
 
@@ -73,7 +75,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 - 禁止 direct push、force push、branch deletion 和规则绕过。
 - 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。发布门禁对当前晋级快照接受真人 `APPROVED` Review，或接受由真人直接点击 Merge 形成的 `merged_by` 证据，二者无需重复操作；机器人自合并和仍有 `CHANGES_REQUESTED` 的 PR 均不算人工批准。
-- 严格必需检查包含 `Promotion eligibility`、`CI / Quality`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。发布预检按这些实际作业名核验 main 与晋级 PR，CI 作业重命名时必须同步更新发布契约及测试。
+- 严格必需检查包含 `Promotion eligibility`、`CI / Quality`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。发布预检按这些实际作业名核验 main 与晋级 PR，CI 作业重命名时必须同步更新发布契约及测试。PR 合并后 GitHub Actions API 的 `pull_requests` 关联数组可能为空，因此运行身份使用不可变 head SHA、精确 `promote/*` 分支、`pull_request` 事件、目标仓库及工作流路径共同核验，不依赖该非稳定数组。
 - 允许 merge commit，不启用线性历史限制，不配置 App、团队或管理员绕过。请求 auto-merge 时还须回读仓库已开启 auto-merge；只建 PR 不要求自动合并开启。
 - 公开生产写入前用既有独立只读身份核验 `npm-production`、`release-production` 对应环境：存在审批人、禁止自批及管理员绕过，只允许 main。读取失败或配置缺失即阻塞，保持 OIDC 和最小令牌权限。
 - 启用 private vulnerability reporting、secret scanning、push protection 和 Dependabot alerts。

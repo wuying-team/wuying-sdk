@@ -40,5 +40,3 @@ jobs:
             | tee bridge.log
           grep -Eq '^=== RUN[[:space:]]+TestNodeProxyEndToEnd$' bridge.log
           grep -Eq '^--- PASS: TestNodeProxyEndToEnd ' bridge.log
-      - name: Run preview resource tests
-        run: node --test demos/agentshell-web-demo/scripts/preview-resource-service.test.mjs

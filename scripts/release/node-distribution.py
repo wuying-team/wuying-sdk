@@ -563,8 +563,17 @@ def github_gate(api, commit, ci_id):
     require(len(p.get("parents", [])) == 1 and p["parents"][0]["sha"] == base
             and p["tree"]["sha"] == q["tree"]["sha"], "公开快照父提交或 tree 不匹配")
     match = re.search(r"(?m)^Internal-Commit: ([0-9a-f]{40})$", p["message"])
+    internal_tree = re.search(r"(?m)^Internal-Tree: ([0-9a-f]{40})$", p["message"])
+    public_tree = re.search(r"(?m)^Public-Tree: ([0-9a-f]{40})$", p["message"])
+    projection = re.search(r"(?m)^Projection-Policy: sha256:([0-9a-f]{64})$", p["message"])
     pipeline = re.findall(r"(?m)^Aone-Pipeline: (https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/[1-9][0-9]*/runs/[1-9][0-9]*)$", p["message"])
-    require(match and len(re.findall(r"(?m)^Internal-Commit:", p["message"])) == 1 and len(pipeline) == 1, "缺少唯一快照准入映射")
+    require(match and internal_tree and public_tree and projection
+            and len(re.findall(r"(?m)^Internal-Commit:", p["message"])) == 1
+            and len(re.findall(r"(?m)^Internal-Tree:", p["message"])) == 1
+            and len(re.findall(r"(?m)^Public-Tree:", p["message"])) == 1
+            and len(re.findall(r"(?m)^Projection-Policy:", p["message"])) == 1
+            and public_tree[1] == p["tree"]["sha"] == q["tree"]["sha"] and len(pipeline) == 1,
+            "缺少唯一公开投影准入映射")
     full_sha(match[1])
     prs = api.pages("commits/" + commit + "/pulls")
     prs = [pr for pr in prs if pr.get("merged_at") and pr.get("merge_commit_sha") == commit
@@ -603,14 +612,16 @@ def github_gate(api, commit, ci_id):
     for workflow, required in (("security.yml", ["Dependency review"]), ("ci.yml", ["CI / Quality", "Promotion eligibility"])):
         runs = api.pages("actions/workflows/" + workflow + "/runs?event=pull_request&head_sha=" + public, "workflow_runs")
         matching = [run for run in runs if run.get("head_sha") == public
-                    and any(value.get("number") == pr["number"] and value.get("head", {}).get("sha") == public
-                            for value in run.get("pull_requests", []))]
+                    and run.get("event") == "pull_request" and run.get("head_branch") == pr["head"]["ref"]
+                    and run.get("head_repository", {}).get("full_name") == REPOSITORY]
         require(matching, "晋级 PR 缺少检查运行：" + workflow)
         pr_run, pr_jobs = successful_run(api, matching[0]["id"], public, ".github/workflows/" + workflow, "pull_request")
         require_jobs(pr_jobs, required)
         pr_runs[workflow] = pr_run["id"]
-    return {"publicCommit": commit, "publicSnapshot": public, "internalCommit": match[1],
-            "sourceTree": q["tree"]["sha"], "sourceRunId": str(ci_id), "ciRunUrl": ci["html_url"], "internalRunUrl": pipeline[0],
+    return {"promotionSchemaVersion": 2, "publicCommit": commit, "publicSnapshot": public, "internalCommit": match[1],
+            "internalTree": internal_tree[1], "publicTree": public_tree[1],
+            "projectionPolicySha256": projection[1], "sourceRunId": str(ci_id),
+            "ciRunUrl": ci["html_url"], "internalRunUrl": pipeline[0],
             "securityRunId": security_run["id"], "dependencyRunId": pr_runs["security.yml"],
             "pullRequestCiRunId": pr_runs["ci.yml"], "pullRequestUrl": pr_summary["html_url"],
             "publicApprovalMode": "review" if approved else "manual-merge",
@@ -646,7 +657,7 @@ def preflight_github(args):
     mapping = github_gate(api, args.commit, args.run_id)
     row, files = source_bundle(args.source, "github", args.run_id, args.commit)
     plan = distribution_plan(args.plan, row["version"], args.batch)
-    require(git("rev-parse", "HEAD^{tree}") == mapping["sourceTree"], "本地 Q tree 不符")
+    require(git("rev-parse", "HEAD^{tree}") == mapping["publicTree"], "本地 Q tree 不符")
     require(row["internal_commit"] == mapping["internalCommit"], "制品内外来源映射不符")
     release = release_draft(api, row["version"], args.commit, args.source,
                             [row["file"], "manifest.tsv", "SHA256SUMS"], allow_published=True)
@@ -677,7 +688,9 @@ def publish_npm(args):
     row, files = source_bundle(args.source, "github", audit["sourceRunId"], args.commit)
     distribution_plan(args.plan, audit["version"], audit["batchId"])
     require(artifacts.sha(args.plan) == audit["planSha256"] and row["internal_commit"] == mapping["internalCommit"]
-            and row["sha256"] == audit["candidateSha256"] and mapping["sourceTree"] == audit["sourceTree"]
+            and row["sha256"] == audit["candidateSha256"] and mapping["publicTree"] == audit["publicTree"]
+            and mapping["internalTree"] == audit["internalTree"]
+            and mapping["projectionPolicySha256"] == audit["projectionPolicySha256"]
             and mapping["artifactId"] == audit["artifactId"] and mapping["sourceRunAttempt"] == audit["sourceRunAttempt"],
             "发布审计与实际准入不一致")
     release = release_draft(GitHub(), audit["version"], args.commit, args.source,
@@ -735,7 +748,10 @@ def finish_release(args):
     row, _ = source_bundle(args.source, "github", audit["sourceRunId"], args.commit)
     distribution_plan(args.plan, audit["version"], audit["batchId"])
     require(artifacts.sha(args.plan) == audit["planSha256"] and mapping["artifactId"] == audit["artifactId"]
-            and mapping["sourceRunAttempt"] == audit["sourceRunAttempt"] and mapping["sourceTree"] == audit["sourceTree"] and row["internal_commit"] == mapping["internalCommit"],
+            and mapping["sourceRunAttempt"] == audit["sourceRunAttempt"]
+            and mapping["publicTree"] == audit["publicTree"] and mapping["internalTree"] == audit["internalTree"]
+            and mapping["projectionPolicySha256"] == audit["projectionPolicySha256"]
+            and row["internal_commit"] == mapping["internalCommit"],
             "Release 收尾来源或计划改变")
     release = release_draft(api, audit["version"], args.commit, args.source,
                             [audit["candidateFilename"], "manifest.tsv", "SHA256SUMS"], allow_published=True)

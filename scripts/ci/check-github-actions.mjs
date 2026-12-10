@@ -349,7 +349,9 @@ for (const expression of ["github.event_name == 'workflow_dispatch'", "github.ev
 if (!job(ci, 'docs').includes("whitespace_base_sha: ${{ inputs.whitespace_base_sha || '' }}")) violations.push('GitHub CI: manual whitespace input must reach docs');
 const promotionPolicy = job(ci, 'promotion-policy');
 if (!promotionPolicy.includes("name: Promotion eligibility")
-    || !promotionPolicy.includes("if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')")) {
+    || !promotionPolicy.includes("if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')")
+    || !promotionPolicy.includes('for marker in Internal-Commit Internal-Tree Public-Tree Projection-Policy Aone-Pipeline; do')
+    || !promotionPolicy.includes("test \"$(git rev-parse 'HEAD^{tree}')\" = \"$public_tree\"")) {
   violations.push('GitHub CI: promotion eligibility must be independent from ordinary PR quality');
 }
 const aggregate = job(ci, 'required');

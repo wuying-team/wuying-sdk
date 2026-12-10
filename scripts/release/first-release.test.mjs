@@ -34,7 +34,7 @@ async function fixture(t) {
     dependencies: { [scope]: 'file:../js-sdk' }, bundleDependencies: [scope] };
   const integration = { name: 'fixture-integration', version: '0.3.1',
     dependencies: { react: '^19.0.0', [scope]: 'file:./vendor/wuying-sdk' } };
-  for (const [directory, metadata] of [['packages/js-sdk', sdk], ['packages/cli', cli], ['integrations/deepseek-harness', integration]]) {
+  for (const [directory, metadata] of [['packages/js-sdk', sdk], ['packages/cli', cli]]) {
     await put(directory + '/package.json', metadata);
     const dependencies = Object.fromEntries(Object.entries(metadata.dependencies ?? {}).reverse());
     await put(directory + '/package-lock.json', { name: metadata.name, version: metadata.version,

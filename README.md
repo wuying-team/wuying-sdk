@@ -28,10 +28,6 @@ API（Application Programming Interface，供应用调用的接口）的安装�
 
 底层消息传输、群目录与会话同步仅供 SDK 内部使用；客户通过 Client 与业务 Manager 接入。公开面和 Gateway 固定依赖边界见[对外接口边界](docs/design/对外接口边界.md)。
 
-## DeepSeek Harness 插件
-
-独立插件源码与构建、安装说明位于 [integrations/deepseek-harness](integrations/deepseek-harness/README.md)，支持会话中的云电脑工具调用、插件内组织账号登录及 ASP 流化面板。
-
 ## 项目结构
 
 ```text
@@ -43,8 +39,6 @@ wuying-sdk/
 │   ├── android-sdk/
 │   ├── ios-sdk/
 │   └── cli/
-├── demos/agentshell-web-demo/ # 使用锁定旧提交的独立 Demo
-├── integrations/             # 第三方宿主插件与 SDK 集成
 ├── docs-site/                # Mintlify 文档工程，发布目录为 docs-site/docs
 ├── docs/
 │   ├── architecture.md       # 当前跨语言关系

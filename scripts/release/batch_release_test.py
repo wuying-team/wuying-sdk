@@ -32,7 +32,8 @@ def plan_fixture(units=('js-sdk', 'cli', 'java-sdk', 'go-mobile')):
 
 
 def mapping_fixture():
-    return {'publicCommit': Q, 'publicSnapshot': P, 'internalCommit': S, 'sourceTree': 'd' * 40,
+    return {'promotionSchemaVersion': 2, 'publicCommit': Q, 'publicSnapshot': P, 'internalCommit': S,
+            'internalTree': 'd' * 40, 'publicTree': 'e' * 40, 'projectionPolicySha256': 'f' * 64,
             'sourceRunId': '100', 'sourceRunAttempt': 1}
 
 

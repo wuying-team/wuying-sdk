@@ -30,7 +30,7 @@ Code 平台的生产视图固定为八个入口：`ci-change.yml`、`ci-certify.
 - Aone 的 Java 8/11 检查使用两个独立 Job 和不同 Pod，并分别上传制品；不要恢复为矩阵。平台会在首个矩阵格结束后提前放行下游 `needs`，造成汇总门禁读取到 `MATRIX[RUNNING,SUCCESS]` 的竞态。也不要串行塞回同一 Job，避免前一运行时遗留进程干扰后一运行时。
 - `ci-certify.yml` 只在 `master` 上运行完整检查、YY 与原制品构建。`certification` Job 下载本次运行的七个制品格，核对 commit、run ID、消费者状态和 SHA-256，生成 `wuying-sdk-certification`。
 - `publish-node-anpm.yml` 下载同次运行制品、`promote-github.yml` 下载固定 Certification 时都必须从仓库根目录解压。Aone Artifact ZIP 会保留上传路径的 `_output/...` 或 `.ci-results/...` 前缀，不能再次把下载目标设为同名子目录，否则会形成双重嵌套并让消费脚本找不到清单或 `certification.json`。
-- `promote-github.yml` 已吸收 v2 晋级准备：固定来源 SHA、Certification run ID 和 operation ID，先回验 commit/tree/任务/制品/有效期并生成一次性审批卡；只有 `execute_promotion=true` 的最终 Job 才接触公开写身份。
+- `promote-github.yml` 已吸收 v2 晋级准备：固定来源 SHA、Certification run ID 和 operation ID，先回验 commit/tree/任务/制品/有效期，并按 `config/github-public-excludes.txt` 生成确定性公开投影和一次性审批卡；只有 `execute_promotion=true` 的最终 Job 才接触公开写身份。mapping 分别记录 `internalTree`、`publicTree` 与投影策略摘要，排除清单之外的文件不得遗漏或改写。
 - `release-prepare.yml` 作为 Release Control，通过 `operation=prepare|archive|plan|result` 统一准备、版本计划审批卡和结果归档；独立只读复核仍由 `release-evidence-check.yml` 承担。
 - GitHub `CI / Quality` 只汇总公开构建质量；`Promotion eligibility` 独立验证 `promote/*` Bot 快照。普通外部 PR 不需要伪装成晋级 PR 才能获得绿色质量结果。
 - GitHub `.changes/**`、`releases/**` 和 `scripts/release/**` 进入独立 `Release contracts`，不会仅因每个业务 MR 都带变更片段就运行全部语言；真正的包目录和跨包依赖仍决定相应 SDK 检查。
@@ -63,7 +63,7 @@ Code 平台的生产视图固定为八个入口：`ci-change.yml`、`ci-certify.
 3. 人工选择 `master` 的固定 `S`，显式填写 `expected_source_sha` 与刚回读的 `expected_public_sha`。`execute_bootstrap=false` 默认只预演；缺参数、公开 main 前进、已有晋级记录或开放 promote PR 时停止。
 4. 获得远端写入授权且许可、文档切换已确认后，设置 `execute_bootstrap=true`、`publication_approved=true`、`docs_site_ready=true`。同次流水线重新执行所有准入检查及 YY 全量扫描，只创建待评审 PR（Pull Request，公开合并请求）。预演不取 App token；正式执行使用已有 App secrets，私钥仅在内存与匿名管道使用。
 5. 为公开 `main` 配置 PR 审批与实际必需检查、禁止强推/删除及绕过保护，授权维护者合并迁移 PR。仓库设置与合并不是本地实现的自动操作。`.ci-results/bootstrap/mapping.json` 记录每个写入阶段，归档 `github-bootstrap-mapping` 保留 90 天；超时或部分成功先回读，不盲目重试。
-6. 用 merge commit 合并，固定公开提交 `Q`，验证它包含单快照 `P` 且 `tree(S)=tree(P)=tree(Q)`；squash/rebase 合并不符合本次来源契约。制品收集器在 Q 默认合并消息没有来源 trailer 时，只从同树、单父的第二父快照 P 恢复内网标记。从 `Q` 的 GitHub CI 取 `node-sdk-package` 内 `_output/ci-artifacts/node/` 的三份文件：实际 `.tgz`、`manifest.tsv`、`SHA256SUMS`。核验包名、版本、清单 commit 与摘要，另存 `S → P → Q`、计划摘要和附件摘要的审计映射。
+6. 用 merge commit 合并，固定公开提交 `Q`，验证它包含单快照 `P` 且 `project(S)=tree(P)=tree(Q)`；squash/rebase 合并不符合本次来源契约。制品收集器在 Q 默认合并消息没有来源 trailer 时，只从同树、单父的第二父快照 P 恢复内网标记。从 `Q` 的 GitHub CI 取 `node-sdk-package` 内 `_output/ci-artifacts/node/` 的三份文件：实际 `.tgz`、`manifest.tsv`、`SHA256SUMS`。核验包名、版本、清单 commit 与摘要，另存 S/P/Q、内外 tree、投影策略、计划摘要和附件摘要的审计映射。
 7. 经授权创建指向 `Q` 的 `js/v1.0.0` 标签及草稿，标题为 `Wuying Node.js SDK 1.0.0`；附件恰好为公共 `.tgz`、`manifest.tsv`、`SHA256SUMS`。人工运行 GitHub `publish-node.yml`：固定 Q、同提交 CI run ID 和批次，默认仅预检。先公共 npm 发布并回读、无写凭据消费者安装验收，再将草稿转正式 Release；同版本冲突停止，标签及附件不移动、不覆盖。
 8. anpm 正式版可先人工发布，但不能替代 Q 的公开准入。双渠道批次须确认内网 latest、公共 latest 与正式 Release，单渠道成功只记部分完成。
 
@@ -92,7 +92,7 @@ Code 平台的生产视图固定为八个入口：`ci-change.yml`、`ci-certify.
 - `execute=false` 默认仅报告。获批执行模式以 `execute=true`、`approved=true` 在同次运行再生成并验证允许文件，随后选择隔离的团队写身份，创建 `release/<batch>` 和内网 MR。相同来源和内容复用；冲突、master 前进、权限缺失或写入超时先回读并停止，不覆盖、不自动合并。结果 `release-request-result` 保留 90 天。
 - 只读验收与写入身份分别使用经维护者配置的独立 Runner HOME；只读步骤的 GitHub token 必须只允许读取。`WUYING_RELEASE_REPO_WRITE_ENABLED`、`WUYING_RELEASE_REPO_WRITER_CONFIRMED`、`WUYING_RELEASE_REPO_WRITER_HOME` 和 `WUYING_ARCHIVE_READONLY_*` 当前只是拒绝缺配置的门禁，不代表团队身份可用。普通 MR 的证据回读仍需接入受控可信任务，禁止向业务分支注入这些身份。
 - 归档使用同入口 `operation=archive`，从正式成功运行回读来源/计划/制品摘要和逐单元渠道，生成 `release/archive/<batch>` 申请。原文与 manifest/evidence 独立审核合入，不改发布时的 S/P/Q。旧首发必须同样核验 anpm、npm 和正式三附件，不推定历史手工发布已完成全部渠道。
-- 审核准备 MR 合入 master 后，固定 S 重新检查，Node 正式 anpm latest 仍须人工批准；首次 bootstrap、后续 promote 创建公开快照 PR，人工 merge commit 后固定同树 Q。
+- 审核准备 MR 合入 master 后，固定 S 重新检查，Node 正式 anpm latest 仍须人工批准；首次 bootstrap、后续 promote 创建公开投影 PR，人工 merge commit 后固定与 P 同树的 Q。
 - 人工运行 GitHub `.github/workflows/release.yml`，本次 main 运行 SHA 必须等于输入 Q，绑定同提交成功 CI run ID，默认预检。经 `release-production` 审批、`WUYING_BATCH_RELEASE_ENABLED` 启用才创建草稿与附件；含 Node 还需公共 npm 门禁和 `npm-production`，先公共发布及无写身份安装验收，再正式 Release。新旧公共入口共用非取消式串行组，避免回退或竞态。
 - 新批次标签 `release/<batch>` 不是 Go module 发布标签。下载包括选中包实际安装包、Java 8/11 验证的 JAR 归档、Go 带版本源码、Android/iOS 明确标注的源码；不承诺 AAR/XCFramework。公开 CI 在 Go 检查成功后增加移动源码制品；内网主 CI 原五份下载契约保持不变。
 - 仅用同一 Q/CI attempt 的原制品，不重建。每包 manifest 与 `release-manifest.json`、总 `SHA256SUMS` 一起作为 Release 附件；完成记录 `batch-public-acceptance` 保留 90 天。错误版本/来源、过期或篡改制品、同版本冲突均停止。

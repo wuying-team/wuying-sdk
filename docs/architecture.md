@@ -12,7 +12,6 @@ Node SDK <---- 公共能力对齐检查 ----> Go SDK
    CLI                                  +----> iOS Methods.swift + Swift 包装
 
 锁定的 Node / Go 提交 ----> Java 模型、协议与公开面基线
-锁定的 Shell / SDK 提交 --> AgentShell Demo 导出缓存与兼容扩展
 ```
 
 - Node 入口：[src/index.ts](../packages/js-sdk/src/index.ts)、根 Client、Manager、配置和模型；浏览器与 Node 分发方式由现有配置决定。
@@ -26,7 +25,6 @@ Node SDK <---- 公共能力对齐检查 ----> Go SDK
 | 目录 | 职责 |
 | --- | --- |
 | `packages/{js-sdk,go-sdk,java-sdk,android-sdk,ios-sdk,cli}` | 各包源码、测试、示例、构建脚本与随包发布的接入指南 |
-| `demos/agentshell-web-demo` | 完整 Demo；从固定提交导出，不跟随本工作区变化自动升级 |
 | `docs/` | 仓库导航、架构与历史资料 |
 | `scripts/` | 仓库级文档检查和 LLM（Large Language Model，大语言模型）文档生成 |
 | `.aoneci/` | CI（Continuous Integration，自动构建验证）入口、包级任务与独立安全门禁 |

@@ -14,6 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 REAL_GIT = shutil.which('git')
 REAL_OPENSSL = shutil.which('openssl')
+REAL_PYTHON = sys.executable
 spec = importlib.util.spec_from_file_location('distribution_fixtures', ROOT / 'scripts/release/node_distribution_test.py')
 f = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(f)
@@ -101,6 +102,8 @@ else:
 
 PYTHON_MOCK = r'''
 import io, json, os, sys, urllib.request
+if sys.argv[1:] and sys.argv[1].endswith('public_projection.py'):
+    os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *sys.argv[1:]])
 source = sys.stdin.read()
 if sys.argv[1:] != ['-'] or 'd.protected_main' not in source:
     raise SystemExit('不执行候选 Python')
@@ -139,6 +142,11 @@ class PromotionTests(unittest.TestCase):
             (work / '.gitignore').write_text('/scripts/\n/.ci-results/\n')
             (work / 'sample.txt').write_text('base\n')
             self.git('-C', str(work), 'add', '--all')
+        (self.work / 'config').mkdir()
+        (self.work / 'config/github-public-excludes.txt').write_text('private/\n')
+        (self.work / 'private').mkdir()
+        (self.work / 'private/internal.txt').write_text('internal only\n')
+        self.git('-C', str(self.work), 'add', '--all')
         self.git('-C', str(self.work), 'commit', '-qm', 'Internal base')
         self.old = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
         self.git('-C', str(self.public), 'commit', '-qm', 'Public base\n\nInternal-Commit: ' + self.old)
@@ -149,7 +157,8 @@ class PromotionTests(unittest.TestCase):
         self.git('-C', str(self.work), 'commit', '-qm', 'Admitted update')
         self.source = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
         self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
-        for filename in ('scripts/ci/promote-github.sh', 'scripts/release/node-distribution.py', 'scripts/ci/package_artifacts.py'):
+        for filename in ('scripts/ci/promote-github.sh', 'scripts/ci/public_projection.py',
+                         'scripts/release/node-distribution.py', 'scripts/ci/package_artifacts.py'):
             target = self.work / filename; target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / filename, target)
         self.bin = self.root / 'bin'; self.bin.mkdir()
@@ -169,6 +178,7 @@ class PromotionTests(unittest.TestCase):
         protection.objects['branches/main']['commit']['sha'] = self.base
         self.protection = {**protection.objects, 'rulesets?includes_parents=true': [{'id': 1}]}
         self.env.update(PATH=str(self.bin) + ':' + self.env['PATH'], REAL_GIT=REAL_GIT, REAL_OPENSSL=REAL_OPENSSL,
+                        REAL_PYTHON=REAL_PYTHON,
                         PUBLIC_BARE=str(self.public_bare), PUBLIC_BASE=self.base, PRS=str(self.prs), WRITES=str(self.writes),
                         FETCH_TRACE=str(self.fetch_trace),
                         SOURCE_SHA=self.source, SOURCE_BRANCH='master', EXPECTED_SOURCE_SHA=self.source,
@@ -196,6 +206,9 @@ class PromotionTests(unittest.TestCase):
         result = self.run_promotion()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertEqual(self.mapping['schemaVersion'], 2)
+        self.assertEqual(self.mapping['excludedPathCount'], 1)
+        self.assertEqual(self.mapping['excludedFileCount'], 1)
         self.assertTrue(self.mapping['dryRun'])
         self.assertEqual(self.writes.read_text(), '')
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
@@ -208,6 +221,8 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual([call['target'] for call in calls], ['internal', 'internal', 'public', 'public'])
         self.assertEqual(self.mapping['status'], 'preflight-passed')
         self.assertEqual(self.mapping['internalTree'], self.git('-C', str(self.work), 'rev-parse', self.source + '^{tree}'))
+        self.assertNotEqual(self.mapping['publicTree'], self.mapping['internalTree'])
+        self.assertEqual(len(self.mapping['projectionPolicySha256']), 64)
         self.assertEqual(self.writes.read_text(), '')
 
     def test_permanent_fetch_failures_stop_after_three_attempts_and_save_stage(self):
@@ -262,7 +277,11 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-review')
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', self.mapping['publicCommit'] + '^{tree}'),
-                         self.git('-C', str(self.work), 'rev-parse', self.source + '^{tree}'))
+                         self.mapping['publicTree'])
+        message = self.git('-C', str(self.public_bare), 'log', '-1', '--format=%B', self.mapping['publicCommit'])
+        self.assertIn('Internal-Tree: ' + self.mapping['internalTree'], message)
+        self.assertIn('Public-Tree: ' + self.mapping['publicTree'], message)
+        self.assertIn('Projection-Policy: sha256:' + self.mapping['projectionPolicySha256'], message)
         self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
         self.assertEqual(self.run_promotion(execute=True).returncode, 0)
         self.assertEqual(self.writes.read_text().splitlines().count('branch'), 1)
