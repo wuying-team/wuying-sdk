@@ -327,7 +327,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 代码不会自动修改仓库设置。上线任务须回读实际保护；当前核验器要求经典分支保护并枚举含父级的全部 rulesets，不能仅以 YAML 环境名、默认分支或确认变量证明保护：
 
 - 禁止 direct push、force push、branch deletion 和规则绕过。
-- 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。
+- 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。发布门禁对当前晋级快照接受真人 `APPROVED` Review，或接受由真人直接点击 Merge 形成的 `merged_by` 证据，二者无需重复操作；机器人自合并和仍有 `CHANGES_REQUESTED` 的 PR 均不算人工批准。
 - 严格必需检查包含 `Promotion eligibility`、`CI / Quality`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。发布预检按这些实际作业名核验 main 与晋级 PR，CI 作业重命名时必须同步更新发布契约及测试。
 - 允许 merge commit，不启用线性历史限制，不配置 App、团队或管理员绕过。请求 auto-merge 时还须回读仓库已开启 auto-merge；只建 PR 不要求自动合并开启。
 - 公开生产写入前用既有独立只读身份核验 `npm-production`、`release-production` 对应环境：存在审批人、禁止自批及管理员绕过，只允许 main。读取失败或配置缺失即阻塞，保持 OIDC 和最小令牌权限。
