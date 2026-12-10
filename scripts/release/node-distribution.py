@@ -494,7 +494,7 @@ def protected_main(api, auto_merge=False):
             "主干保护不完整、允许绕过或禁止 merge commit")
     checks = protection.get("required_status_checks", {})
     contexts = set(checks.get("contexts", [])) | {item["context"] for item in checks.get("checks", [])}
-    required = {"CI / Required", "Promotion policy", "Dependency review",
+    required = {"CI / Quality", "Promotion eligibility", "Dependency review",
                 "CodeQL (javascript-typescript)", "CodeQL (go)", "CodeQL (java-kotlin)"}
     require(checks.get("strict") is True and required.issubset(contexts), "当前必需检查或最新基线要求不完整")
     for entry in api.pages("rulesets?includes_parents=true"):
@@ -545,7 +545,7 @@ def github_gate(api, commit, ci_id):
     require(compare.get("status") in ("ahead", "identical"), "Q 不属于公开 main 历史")
     ci, jobs = successful_run(api, ci_id, commit, ".github/workflows/ci.yml")
     require(ci["event"] in ("push", "workflow_dispatch") and ci.get("head_branch") == "main", "CI 并非 main 准入")
-    require_jobs(jobs, ["CI / Required", "Detect changed areas", "Promotion policy",
+    require_jobs(jobs, ["CI / Quality", "Detect changed areas", "Promotion eligibility",
                         "Node SDK / Node 22.12.0 compatibility", "Node SDK / Node 22.22.2 compatibility",
                         "Node SDK / Node 24.23.0 compatibility", "Node SDK / Build and artifact smoke"])
     required_prefixes = ("Go SDK /", "Java SDK /", "CLI /", "Android host /", "iOS host /", "Cross-language contracts /", "Docs and generated files /", "Docs site /")
@@ -591,7 +591,7 @@ def github_gate(api, commit, ci_id):
             and security_run.get("head_branch") == "main", "安全运行并非固定 main 来源")
     require_jobs(security_jobs, codeql)
     pr_runs = {}
-    for workflow, required in (("security.yml", ["Dependency review"]), ("ci.yml", ["CI / Required", "Promotion policy"])):
+    for workflow, required in (("security.yml", ["Dependency review"]), ("ci.yml", ["CI / Quality", "Promotion eligibility"])):
         runs = api.pages("actions/workflows/" + workflow + "/runs?event=pull_request&head_sha=" + public, "workflow_runs")
         matching = [run for run in runs if run.get("head_sha") == public
                     and any(value.get("number") == pr["number"] and value.get("head", {}).get("sha") == public

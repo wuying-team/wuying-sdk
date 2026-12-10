@@ -73,7 +73,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 - 禁止 direct push、force push、branch deletion 和规则绕过。
 - 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。
-- 严格必需检查包含 `Promotion policy`、`CI / Required`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。
+- 严格必需检查包含 `Promotion eligibility`、`CI / Quality`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。发布预检按这些实际作业名核验 main 与晋级 PR，CI 作业重命名时必须同步更新发布契约及测试。
 - 允许 merge commit，不启用线性历史限制，不配置 App、团队或管理员绕过。请求 auto-merge 时还须回读仓库已开启 auto-merge；只建 PR 不要求自动合并开启。
 - 公开生产写入前用既有独立只读身份核验 `npm-production`、`release-production` 对应环境：存在审批人、禁止自批及管理员绕过，只允许 main。读取失败或配置缺失即阻塞，保持 OIDC 和最小令牌权限。
 - 启用 private vulnerability reporting、secret scanning、push protection 和 Dependabot alerts。
@@ -82,7 +82,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 ## 外部贡献
 
-外部 PR 只运行无密钥 GitHub CI，不能直接合并到公开 `main`。`Promotion policy` required check 只接受同仓 `promote/*`、Bot 创建、包含单一 commit 和内网审计 trailer 的 PR，因此外部 PR 的该项检查会按设计失败。这里所说的“外部 PR 通过”是指除 `Promotion policy` 外的 SDK、文档和安全检查全部通过，并已获得 SDK 所有者对方案的认可。
+外部 PR 只运行无密钥 GitHub CI，不能直接合并到公开 `main`。`Promotion eligibility` 只在同仓 `promote/*` 晋级 PR 上运行并校验 Bot、单一 commit 和内网审计 trailer；普通外部 PR 不产生这一晋级结论。这里所说的“外部 PR 通过”是指 `CI / Quality`、SDK、文档和安全检查全部通过，并已获得 SDK 所有者对方案的认可；代码仍须先导入内网并由正式晋级 PR 发布。
 
 ### 从 GitHub 导入 GitLab
 
