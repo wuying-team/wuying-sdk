@@ -629,11 +629,14 @@ def github_gate(api, commit, ci_id):
 
 
 def release_draft(api, version, commit, directory, files, allow_published=False):
-    release = api.get("releases/tags/js/v" + version)
+    tag = "js/v" + version
+    releases = [item for item in api.pages("releases") if item.get("tag_name") == tag]
+    require(len(releases) == 1, "发布草稿缺失或标签重复")
+    release = releases[0]
     require((release.get("draft") is True or (allow_published and release.get("draft") is False))
             and release.get("prerelease") is False
             and release.get("name") == "Wuying Node.js SDK " + version, "发布草稿身份不匹配")
-    ref = api.get("git/ref/tags/js/v" + version)["object"]
+    ref = api.get("git/ref/tags/" + tag)["object"]
     for _ in range(5):
         if ref["type"] == "commit":
             break

@@ -699,8 +699,9 @@ class DistributionTests(unittest.TestCase):
             files = ['actual.tgz', 'manifest.tsv', 'SHA256SUMS']
             api = FakeGitHub()
             release = {'id': 7, 'draft': True, 'prerelease': False, 'name': 'Wuying Node.js SDK 1.0.0',
+                       'tag_name': 'js/v1.0.0',
                        'assets': [{'id': index, 'name': name} for index, name in enumerate(files)]}
-            api.objects['releases/tags/js/v1.0.0'] = release
+            api.lists['releases'] = [release]
             api.objects['git/ref/tags/js/v1.0.0'] = {'object': {'type': 'tag', 'sha': P}}
             api.objects['git/tags/' + P] = {'object': {'type': 'commit', 'sha': Q}}
             def download(items):
@@ -712,6 +713,10 @@ class DistributionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     d.release_draft(api, '1.0.0', Q, root, files)
                 api.objects['git/tags/' + P]['object']['sha'] = Q
+                api.lists['releases'].append(copy.deepcopy(release))
+                with self.assertRaises(ValueError):
+                    d.release_draft(api, '1.0.0', Q, root, files)
+                api.lists['releases'].pop()
                 release['assets'].append({'id': 4, 'name': 'extra.tgz'})
                 with self.assertRaises(ValueError):
                     d.release_draft(api, '1.0.0', Q, root, files)
