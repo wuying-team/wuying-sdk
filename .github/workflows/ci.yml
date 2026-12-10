@@ -33,6 +33,7 @@ jobs:
       android: ${{ steps.filter.outputs.android }}
       ios: ${{ steps.filter.outputs.ios }}
       contracts: ${{ steps.filter.outputs.contracts }}
+      release: ${{ steps.filter.outputs.release }}
       docs: ${{ steps.filter.outputs.docs }}
       docs_site: ${{ steps.filter.outputs.docs_site }}
     steps:
@@ -48,10 +49,8 @@ jobs:
               - 'Makefile'
               - 'package.json'
               - 'AGENTS.md'
+              - 'ci/**'
               - 'scripts/ci/**'
-              - 'scripts/release/**'
-              - 'releases/**'
-              - '.changes/**'
             node:
               - 'packages/js-sdk/**'
             go:
@@ -71,6 +70,15 @@ jobs:
               - 'packages/js-sdk/**'
               - 'packages/go-sdk/**'
               - 'demos/agentshell-web-demo/**'
+            release:
+              - '.changes/**'
+              - 'releases/**'
+              - 'scripts/release/**'
+              - 'packages/*/CHANGELOG.md'
+              - 'packages/*/package.json'
+              - 'packages/*/package-lock.json'
+              - 'packages/*/pom.xml'
+              - 'packages/go-sdk/VERSION'
             docs:
               - '**/*.md'
               - 'llms.txt'
@@ -82,7 +90,8 @@ jobs:
               - 'docs-site/**'
 
   promotion-policy:
-    name: Promotion policy
+    name: Promotion eligibility
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')
     runs-on: ubuntu-latest
     steps:
       - name: Allow non-PR validation
@@ -158,6 +167,12 @@ jobs:
     if: needs.changes.outputs.contracts == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/reusable-contracts.yml
 
+  release-contracts:
+    name: Release contracts
+    needs: changes
+    if: needs.changes.outputs.release == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reusable-release-contracts.yml
+
   docs:
     name: Docs and generated files
     needs: changes
@@ -173,15 +188,14 @@ jobs:
     uses: ./.github/workflows/reusable-docs-site.yml
 
   required:
-    name: CI / Required
+    name: CI / Quality
     if: always()
-    needs: [changes, promotion-policy, node, go, java, cli, android, ios, contracts, docs, docs-site]
+    needs: [changes, node, go, java, cli, android, ios, contracts, release-contracts, docs, docs-site]
     runs-on: ubuntu-latest
     steps:
       - name: Require every selected workflow
         env:
           CHANGES: ${{ needs.changes.result }}
-          PROMOTION_POLICY: ${{ needs.promotion-policy.result }}
           NODE: ${{ needs.node.result }}
           GO: ${{ needs.go.result }}
           JAVA: ${{ needs.java.result }}
@@ -189,6 +203,7 @@ jobs:
           ANDROID: ${{ needs.android.result }}
           IOS: ${{ needs.ios.result }}
           CONTRACTS: ${{ needs.contracts.result }}
+          RELEASE: ${{ needs.release-contracts.result }}
           DOCS: ${{ needs.docs.result }}
           DOCS_SITE: ${{ needs.docs-site.result }}
           NODE_SELECTED: ${{ needs.changes.outputs.node == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
@@ -198,14 +213,14 @@ jobs:
           ANDROID_SELECTED: ${{ needs.changes.outputs.android == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
           IOS_SELECTED: ${{ needs.changes.outputs.ios == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
           CONTRACTS_SELECTED: ${{ needs.changes.outputs.contracts == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
+          RELEASE_SELECTED: ${{ needs.changes.outputs.release == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
           DOCS_SELECTED: ${{ needs.changes.outputs.docs == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
           DOCS_SITE_SELECTED: ${{ needs.changes.outputs.docs_site == 'true' || needs.changes.outputs.common == 'true' || github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           test "$CHANGES" = success
-          test "$PROMOTION_POLICY" = success
           # 所有被选中作业必须成功；只有明确未选中时允许跳过。
-          for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS DOCS DOCS_SITE; do
+          for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS RELEASE DOCS DOCS_SITE; do
             selected="${name}_SELECTED"
             case "${!selected}:${!name}" in
               true:success|false:success|false:skipped) ;;

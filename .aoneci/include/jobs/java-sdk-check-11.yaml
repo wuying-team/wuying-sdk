@@ -1,0 +1,53 @@
+# Java 11 独立 Job；与 Java 8 使用不同 Pod，避免跨运行时残留进程互相干扰。
+name: "Java SDK 构建与测试 (JDK 11)"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 45m
+envs:
+  JAVA_SDK_RUNTIME: "11"
+steps:
+  - name: "检出本次提交"
+    uses: checkout@1.0.43
+  - name: "安装 JDK 8"
+    uses: setup-env@2.0.8
+    inputs:
+      java-version: "8"
+  - name: "保存 JDK 8 路径"
+    shell: bash
+    run: |
+      set -euo pipefail
+      test -x "$JAVA_HOME/bin/java"
+      test -x "$JAVA_HOME/bin/javac"
+      echo "WY_JDK8_HOME=$JAVA_HOME" >> "$AONE_CI_ENV"
+  - name: "安装 JDK 11、Python 与 Maven 缓存"
+    uses: setup-env@2.0.8
+    inputs:
+      java-version: "11"
+      python-version: "3.11"
+      maven-version: "3.9"
+      maven-cache: true
+  - name: "保存 JDK 11 路径"
+    shell: bash
+    run: |
+      set -euo pipefail
+      test -x "$JAVA_HOME/bin/java"
+      test -x "$JAVA_HOME/bin/javac"
+      echo "WY_JDK11_HOME=$JAVA_HOME" >> "$AONE_CI_ENV"
+  - name: "运行 Java 11 检查并收集制品"
+    shell: bash
+    run: bash scripts/ci/run-java-sdk-check.sh "$JAVA_SDK_RUNTIME" "${{pipeline.inst.id}}"
+  - name: "上传 Java 11 JAR"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: java-sdk-jar-runtime-11
+      path: _output/ci-artifacts/java-runtime-11/**
+      retention-days: 30
+      if-no-files-found: error
+  - name: "上传 Java 11 失败日志"
+    uses: upload-artifact@1.1.4
+    when: ${{failure() && !cancelled()}}
+    inputs:
+      name: java-sdk-check-runtime-11
+      path: .ci-results/java-sdk-check-11/**
+      retention-days: 7
+      if-no-files-found: error

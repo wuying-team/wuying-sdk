@@ -1,7 +1,11 @@
-# 独立人工入口：平台须锁定已审核 master 的配置来源及只读身份，不能挂入业务 MR 流水线。
+# 独立只读任务入口：人工或获授权 Agent；平台须锁定已审核 master 的配置及隔离身份。
 # 文件存在、默认分支或运行时检查都不能代替平台侧的配置来源限制；未确认时拒绝运行。
 name: "wuying-sdk 发布申请证据复核"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 只读复核任务授权
+    type: boolean
+    default: false
   runs_on_resources:
     name: 资源规格
     default: "4-16Gi"
@@ -42,6 +46,7 @@ jobs:
           SOURCE_SHA: "${{git.commitId}}"
           SOURCE_BRANCH: "${{git.branch}}"
           TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
           EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           PREPARATION_RUN_ID: "${{params.preparation_run_id}}"
           REQUEST_ID: "${{params.request_id}}"
@@ -52,7 +57,12 @@ jobs:
           cd "$AONE_CI_SOURCE"
           test "$TRUSTED_ENTRY_CONFIRMED" = true
           test "$SOURCE_BRANCH" = master
-          test "$TRIGGER_MODE" = MANUAL
+          case "$AGENT_TASK_APPROVED" in true|false) ;; *) exit 1 ;; esac
+          case "$TRIGGER_MODE" in
+            MANUAL) ;;
+            AGENT) test "$AGENT_TASK_APPROVED" = true ;;
+            *) exit 1 ;;
+          esac
           [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$PREPARATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
@@ -82,6 +92,9 @@ jobs:
       - name: "重新生成报告并复核申请，不执行候选源码"
         shell: bash
         envs:
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           PREPARATION_RUN_ID: "${{params.preparation_run_id}}"
           REQUEST_ID: "${{params.request_id}}"
           EXPECTED_HEAD_SHA: "${{params.expected_head_sha}}"

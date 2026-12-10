@@ -1,0 +1,97 @@
+# 只在所有必需任务成功后生成不可变 Certification；不持有晋级或发布写身份。
+name: "生成可晋级 Certification"
+image: alios-8u
+runs-on: ["${{params.runs_on_resources}}"]
+timeout: 15m
+steps:
+  - name: "检出已通过全量检查的 master 提交"
+    uses: checkout@1.0.43
+  - name: "安装证书生成器运行时"
+    uses: setup-env@2.0.8
+    inputs:
+      python-version: "3.11"
+  - name: "下载 Node 原制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: node-sdk-package
+      path: _output/certification-artifacts/node
+  - name: "下载 CLI 原制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: cli-package
+      path: _output/certification-artifacts/cli
+  - name: "下载 Go 原制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: go-sdk-source
+      path: _output/certification-artifacts/go
+  - name: "下载 Android 源码制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: android-sdk-source
+      path: _output/certification-artifacts/android
+  - name: "下载 iOS 源码制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: ios-sdk-source
+      path: _output/certification-artifacts/ios
+  - name: "下载 Java 8 原制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: java-sdk-jar-runtime-8
+      path: _output/certification-artifacts/java-runtime-8
+  - name: "下载 Java 11 原制品"
+    uses: download-artifact@0.1.7
+    inputs:
+      name: java-sdk-jar-runtime-11
+      path: _output/certification-artifacts/java-runtime-11
+  - name: "生成并回验 Certification"
+    shell: bash
+    run: |
+      set -euo pipefail
+      cd "$AONE_CI_SOURCE"
+      mkdir -p .ci-results/certification
+      cat > .ci-results/certification/task-statuses.json <<'JSON'
+      {
+        "node-sdk-check": "passed",
+        "go-sdk-check": "passed",
+        "node-sdk-compatibility": "passed",
+        "go-sdk-compatibility": "passed",
+        "java-sdk-check": "passed",
+        "cli-check": "passed",
+        "android-host-check": "passed",
+        "local-contract-check": "passed",
+        "docs-check": "passed",
+        "docs-site-check": "passed",
+        "changelog-check": "passed",
+        "yy-sensitive-scan": "passed"
+      }
+      JSON
+      source_sha="$(git rev-parse HEAD)"
+      source_tree="$(git rev-parse 'HEAD^{tree}')"
+      test "${{git.branch}}" = master
+      test "$source_sha" = "${{git.commitId}}"
+      python3 scripts/ci/toolchain.py check
+      python3 scripts/ci/cicd_v2.py cert-create \
+        --source-commit "$source_sha" \
+        --source-tree "$source_tree" \
+        --repository "${{git.repo}}" \
+        --run-id "${{pipeline.inst.id}}" \
+        --attempt 1 \
+        --statuses .ci-results/certification/task-statuses.json \
+        --artifacts _output/certification-artifacts \
+        --toolchain-lock .ci/toolchains/toolchain-lock.json \
+        --output .ci-results/certification/certification.json
+      python3 scripts/ci/cicd_v2.py cert-verify \
+        --file .ci-results/certification/certification.json \
+        --source-commit "$source_sha" \
+        --source-tree "$source_tree" \
+        --output .ci-results/certification/verification.json
+      sha256sum .ci-results/certification/certification.json > .ci-results/certification/SHA256SUMS
+  - name: "上传 Certification 与摘要"
+    uses: upload-artifact@1.1.4
+    inputs:
+      name: wuying-sdk-certification
+      path: .ci-results/certification/**
+      retention-days: 30
+      if-no-files-found: error

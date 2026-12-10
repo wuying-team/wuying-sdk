@@ -1,19 +1,32 @@
-# 无 triggers：人工在 master 的固定提交上触发；默认仅预演，不写远端。
-name: "wuying-sdk 发布准备"
+# 无 triggers：AI 通过 operation 选择版本准备、计划审批或结果归档；写入仍需独立批准。
+name: "wuying-sdk Release Control"
 params:
+  agent_task_approved:
+    name: 已获本次 Agent 任务授权（不代替独立审批）
+    type: boolean
+    default: false
   runs_on_resources:
     name: 资源规格
     default: "4-16Gi"
     options: ["4-16Gi", "8-32Gi", "16-64Gi"]
   operation:
-    name: 版本准备或完成片段归档
+    name: 发布控制操作
     default: prepare
-    options: [prepare, archive]
+    options: [prepare, archive, plan, result]
   expected_source_sha:
     name: 已确认的完整 master 提交
     default: ""
   batch:
     name: 新发布或归档批次 YYYYMMDD.N
+    default: ""
+  operation_id:
+    name: Plan 审批使用的不可变 operation ID
+    default: ""
+  base_sha:
+    name: Result MR 的完整 master 基线 SHA
+    default: ""
+  head_sha:
+    name: Result MR 的完整候选 SHA
     default: ""
   units:
     name: 发布单元（逗号分隔）
@@ -41,6 +54,7 @@ strategy:
 jobs:
   generate:
     name: "无写身份的发布预演"
+    when: ${{params.operation == 'prepare' || params.operation == 'archive'}}
     image: alios-8u
     runs-on: ["${{params.runs_on_resources}}"]
     timeout: 30m
@@ -56,12 +70,18 @@ jobs:
           SOURCE_SHA: "${{git.commitId}}"
           SOURCE_BRANCH: "${{git.branch}}"
           TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
           EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
         run: |
           set -euo pipefail
           cd "$AONE_CI_SOURCE"
           test "$SOURCE_BRANCH" = master
-          test "$TRIGGER_MODE" = MANUAL
+          case "$AGENT_TASK_APPROVED" in true|false) ;; *) exit 1 ;; esac
+          case "$TRIGGER_MODE" in
+            MANUAL) ;;
+            AGENT) test "$AGENT_TASK_APPROVED" = true ;;
+            *) exit 1 ;;
+          esac
           [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -129,6 +149,23 @@ jobs:
               args += ['--units', os.environ['UNITS'], '--initial', os.environ['INITIAL_VERSIONS']]
           subprocess.run(args, check=True, env=env)
           PY
+      - name: "记录真实触发与固定任务授权"
+        shell: bash
+        envs:
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+          EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          auth = {'triggerMode': os.environ['TRIGGER_MODE'],
+                  'agentTaskApproved': os.environ['AGENT_TASK_APPROVED'] == 'true',
+                  'expectedSourceSha': os.environ['EXPECTED_SOURCE_SHA']}
+          Path('_output/release-preparation/task-authorization.json').write_text(json.dumps(auth) + '\n')
+          PY
       - uses: upload-artifact@1.1.4
         inputs:
           name: release-preparation-report
@@ -138,6 +175,7 @@ jobs:
   request:
     name: "隔离验证与合并申请回读"
     needs: [generate]
+    when: ${{params.operation == 'prepare' || params.operation == 'archive'}}
     image: alios-8u
     runs-on: ["${{params.runs_on_resources}}"]
     timeout: 30m
@@ -157,6 +195,8 @@ jobs:
         envs:
           SOURCE_SHA: "${{git.commitId}}"
           SOURCE_BRANCH: "${{git.branch}}"
+          TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"
+          AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
           EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
           EXECUTE: "${{params.execute}}"
           APPROVED: "${{params.approved}}"
@@ -185,5 +225,80 @@ jobs:
         inputs:
           name: release-request-result
           path: .ci-results/release-request/result.json
+          retention-days: 90
+          if-no-files-found: error
+  release-plan:
+    name: "验证版本计划并生成审批卡"
+    when: ${{params.operation == 'plan'}}
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "验证固定 Release MR 内容"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          mkdir -p .ci-results/release-plan-v2
+          source_sha="$(git rev-parse HEAD)"
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          test "$source_sha" = "${{params.expected_source_sha}}"
+          test -n "${{params.operation_id}}"
+          python3 scripts/release/release-v2.py verify --batch "${{params.batch}}" --require-unpublished --json \
+            > .ci-results/release-plan-v2/verification.json
+          python3 scripts/ci/cicd_v2.py operation-new \
+            --operation-id "${{params.operation_id}}" --task-id "${{pipeline.inst.id}}" \
+            --operation approve-release-plan --source-commit "$source_sha" --source-tree "$source_tree" \
+            --target-repository "${{git.repo}}" --target-branch master \
+            --output .ci-results/release-plan-v2/operation-planned.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/release-plan-v2/operation-planned.json --status running \
+            --output .ci-results/release-plan-v2/operation-running.json
+          python3 scripts/ci/cicd_v2.py operation-transition \
+            --file .ci-results/release-plan-v2/operation-running.json --status awaiting_approval \
+            --output .ci-results/release-plan-v2/operation.json
+          python3 scripts/ci/cicd_v2.py approval-card \
+            --operation .ci-results/release-plan-v2/operation.json \
+            --plan "releases/${{params.batch}}/plan.json" \
+            --output .ci-results/release-plan-v2/approval-card.json
+      - name: "上传版本计划核验和审批卡"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: release-plan-approval
+          path: .ci-results/release-plan-v2/**
+          retention-days: 90
+          if-no-files-found: error
+  result-archive:
+    name: "核验 Result 唯一改动及发布证据"
+    when: ${{params.operation == 'result'}}
+    image: alios-8u
+    runs-on: ["${{params.runs_on_resources}}"]
+    timeout: 15m
+    steps:
+      - uses: checkout@1.0.43
+      - uses: setup-env@2.0.8
+        inputs:
+          python-version: "3.11"
+      - name: "固定 base/head 并验证 Result 白名单"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AONE_CI_SOURCE"
+          test "$(git rev-parse HEAD)" = "${{params.head_sha}}"
+          git fetch --no-tags origin "${{params.base_sha}}"
+          mkdir -p .ci-results/result-archive-v2
+          python3 scripts/release/release-v2.py validate-result-change \
+            --base "${{params.base_sha}}" --head "${{params.head_sha}}" \
+            --batch "${{params.batch}}" \
+            > .ci-results/result-archive-v2/verification.json
+      - name: "上传确定性归档证据"
+        uses: upload-artifact@1.1.4
+        inputs:
+          name: release-result-verification
+          path: .ci-results/result-archive-v2/**
           retention-days: 90
           if-no-files-found: error

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "state": "active",
+  "artifactStorageMode": "registry-only",
+  "images": {
+    "base": {
+      "repository": "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-base",
+      "tag": "2026.12.1",
+      "digest": "sha256:479b4e28b51bf96aed1715785120cc37bf8c42bf095285cfd2b3cc8d8f2e8703"
+    },
+    "docs": {
+      "repository": "hub.docker.alibaba-inc.com/aone-base-global/wuying-ci-docs",
+      "tag": "node-22.22.2-mint-4.3.8-framework-0.0.4475-r1",
+      "digest": "sha256:12290ab023a9826325772b154825dca479637137791520063e0e028f3b2e484d"
+    }
+  },
+  "externalArtifacts": {
+    "mintlifyFramework": {
+      "source": "https://releases.mintlify.com/mint-0.0.4475.tar.gz",
+      "internalObject": null,
+      "size": 67410070,
+      "sha256": "cedc981bf3f95a6e78dc363f7a4d32e5056cc2bc690744c5cdf549413dbecaae"
+    }
+  },
+  "profiles": {
+    "docs": {
+      "image": "docs",
+      "tools": {
+        "node": "22.22.2",
+        "mint": "4.3.8",
+        "mintlifyFramework": "0.0.4475"
+      },
+      "externalRuntimeDownloads": []
+    }
+  }
+}
