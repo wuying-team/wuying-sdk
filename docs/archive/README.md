@@ -4,6 +4,8 @@
 
 当前接入请读 [文档导航](../README.md)；旧跨语言伪代码见 [design](../design/README.md)。此目录不拼入 `llms-full.txt`。
 
+退役的 Aone PaC 入口保存在 [cicd/legacy-aoneci](cicd/legacy-aoneci/README.md)。它们仅供审计、回归测试和受控回退，不是当前 Code 平台入口。
+
 ## 原根目录报告
 
 | 文件 | 主题 |

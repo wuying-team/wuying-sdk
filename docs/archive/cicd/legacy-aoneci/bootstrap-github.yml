@@ -1,3 +1,4 @@
+# 历史回退文件，不再注册到 Code 平台；一次性 GitHub 首迁已经完成。
 # 无 triggers：人工选择已准入 master；AGENT 运行还须另行显式授权。
 name: "wuying-sdk 首次迁移 GitHub 文档仓"
 params:
@@ -54,6 +55,8 @@ jobs:
     <<: !include jobs/go-sdk-compatibility.yaml
   java-sdk-check:
     <<: !include jobs/java-sdk-check.yaml
+  java-sdk-check-11:
+    <<: !include jobs/java-sdk-check-11.yaml
   cli-check:
     <<: !include jobs/cli-check.yaml
   android-host-check:
@@ -75,6 +78,7 @@ jobs:
       - node-sdk-compatibility
       - go-sdk-compatibility
       - java-sdk-check
+      - java-sdk-check-11
       - cli-check
       - android-host-check
       - local-contract-check

@@ -13,15 +13,23 @@ jobs:
     container: quay.io/almalinuxorg/almalinux@sha256:18fb4641b9cb006781070b26180ea00e9d33c30ed0de7a1e3d6a30bc1eb09a2f # AlmaLinux 8, amd64
     env:
       PYTHON_BIN: python3.9
+      # 后续独立消费者也可能编译原生依赖，必须跨步骤保留绑定。
+      NODE_GYP_FORCE_PYTHON: python3.9
     steps:
       - name: Install native build prerequisites
         run: |
           set -eu
           dnf -y install dnf-plugins-core
           dnf config-manager --set-enabled powertools
-          dnf -y install gcc-c++ make python3 python39 git tar gzip curl xz pkgconf-pkg-config \
+          dnf -y install gcc-toolset-13-gcc-c++ gcc-c++ make python3 python39 git tar gzip curl xz pkgconf-pkg-config \
             pixman-devel cairo-devel pango-devel libjpeg-turbo-devel giflib-devel
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # checkout action 的临时 HOME 配置不会跨 container steps 保留。
+      - name: Trust checked-out workspace for container steps
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --get-all safe.directory | grep -Fx "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.22.2
@@ -32,10 +40,22 @@ jobs:
       - name: Install from lock files and source-build native modules
         run: |
           set -eu
+          test -f /opt/rh/gcc-toolset-13/enable
+          . /opt/rh/gcc-toolset-13/enable
+          test "$(g++ -dumpfullversion -dumpversion | cut -d. -f1)" -ge 13
           node_prefix="$(dirname "$(dirname "$(command -v node)")")"
           test -f "$node_prefix/include/node/common.gypi"
           export npm_config_nodedir="$node_prefix"
           export npm_config_build_from_source=true
+          # PYTHON_BIN 只供包收集脚本使用；原生编译必须显式指定解释器。
+          NODE_GYP_FORCE_PYTHON="$(command -v python3.9)"
+          export NODE_GYP_FORCE_PYTHON
+          test -x "$NODE_GYP_FORCE_PYTHON"
+          "$NODE_GYP_FORCE_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 9), sys.version'
+          "$NODE_GYP_FORCE_PYTHON" --version
+          node --version
+          npm --version
+          g++ --version
           npm ci --include=dev --prefix packages/js-sdk
           npm ci --include=dev --install-links --prefix packages/cli
           npm run ci:build-native-sqlite --prefix packages/cli

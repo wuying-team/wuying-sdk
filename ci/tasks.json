@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "commonPaths": [
+    ".aoneci/**",
+    ".ci/**",
+    ".github/**",
+    ".tool-versions",
+    "AGENTS.md",
+    "Makefile",
+    "package.json",
+    "ci/**",
+    "scripts/ci/**",
+    "scripts/release/**"
+  ],
+  "tasks": {
+    "node-sdk-check": {
+      "owner": "sdk/node",
+      "responsibility": "package",
+      "paths": ["packages/js-sdk/**"],
+      "commands": ["make test-node"],
+      "dependencies": [],
+      "aoneParam": "run_node",
+      "change": true,
+      "certification": true,
+      "artifactSlots": ["node"]
+    },
+    "go-sdk-check": {
+      "owner": "sdk/go",
+      "responsibility": "package",
+      "paths": ["packages/go-sdk/**"],
+      "commands": ["make test-go"],
+      "dependencies": [],
+      "aoneParam": "run_go",
+      "change": true,
+      "certification": true,
+      "artifactSlots": ["go", "android", "ios"]
+    },
+    "node-sdk-compatibility": {
+      "owner": "sdk/node",
+      "responsibility": "package",
+      "paths": ["packages/js-sdk/**"],
+      "commands": ["npm run typecheck --prefix packages/js-sdk", "npm test --prefix packages/js-sdk", "npm run build --prefix packages/js-sdk"],
+      "dependencies": ["node-sdk-check"],
+      "aoneParam": "run_node",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "go-sdk-compatibility": {
+      "owner": "sdk/go",
+      "responsibility": "package",
+      "paths": ["packages/go-sdk/**"],
+      "commands": ["cd packages/go-sdk && go test -count=1 ./..."],
+      "dependencies": ["go-sdk-check"],
+      "aoneParam": "run_go",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "java-sdk-check": {
+      "owner": "sdk/java",
+      "responsibility": "package",
+      "paths": ["packages/java-sdk/**"],
+      "commands": ["make test-java JAVA_SDK_RUNTIME=8", "make test-java JAVA_SDK_RUNTIME=11"],
+      "dependencies": [],
+      "aoneParam": "run_java",
+      "change": true,
+      "certification": true,
+      "artifactSlots": ["java-runtime-8", "java-runtime-11"]
+    },
+    "cli-check": {
+      "owner": "sdk/cli",
+      "responsibility": "package",
+      "paths": ["packages/cli/**", "packages/js-sdk/**"],
+      "commands": ["make test-cli"],
+      "dependencies": ["node-sdk-check"],
+      "aoneParam": "run_cli",
+      "change": true,
+      "certification": true,
+      "artifactSlots": ["cli"]
+    },
+    "android-host-check": {
+      "owner": "sdk/mobile",
+      "responsibility": "package",
+      "paths": ["packages/android-sdk/**", "packages/go-sdk/**"],
+      "commands": ["make test-android-host"],
+      "dependencies": ["go-sdk-check"],
+      "aoneParam": "run_android",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "local-contract-check": {
+      "owner": "sdk/cross-language",
+      "responsibility": "package",
+      "paths": ["packages/js-sdk/**", "packages/go-sdk/**", "demos/agentshell-web-demo/**"],
+      "commands": ["make check-parity"],
+      "dependencies": ["node-sdk-check", "go-sdk-check"],
+      "aoneParam": "run_contracts",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "docs-check": {
+      "owner": "cicd/docs",
+      "responsibility": "infrastructure",
+      "paths": ["**/*.md", "llms.txt", "llms-full.txt", "scripts/build-llms-txt.mjs", "scripts/check-docs.mjs", "scripts/docs.test.mjs"],
+      "commands": ["make check-docs"],
+      "dependencies": [],
+      "aoneParam": "run_docs",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "docs-site-check": {
+      "owner": "cicd/docs",
+      "responsibility": "infrastructure",
+      "paths": ["docs-site/**", "docs/**", "packages/*/README.md"],
+      "commands": ["npm run docs:check-api --prefix docs-site", "npm run docs:check-examples --prefix docs-site", "npm run docs:validate --prefix docs-site", "npm run docs:links --prefix docs-site"],
+      "dependencies": ["docs-check"],
+      "aoneParam": "run_docs_site",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "changelog-check": {
+      "owner": "cicd/release",
+      "responsibility": "infrastructure",
+      "paths": [".changes/**", "releases/**", "scripts/release/**", "packages/*/CHANGELOG.md", "packages/*/package.json", "packages/*/pom.xml", "packages/go-sdk/VERSION"],
+      "commands": ["make check-changes", "make check-release"],
+      "dependencies": [],
+      "aoneParam": "run_changelog",
+      "change": true,
+      "certification": true,
+      "artifactSlots": []
+    },
+    "yy-sensitive-scan": {
+      "owner": "cicd/security",
+      "responsibility": "infrastructure",
+      "paths": [],
+      "commands": [],
+      "dependencies": [],
+      "aoneParam": null,
+      "change": false,
+      "certification": true,
+      "artifactSlots": []
+    }
+  }
+}

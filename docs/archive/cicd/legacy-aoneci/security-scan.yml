@@ -1,3 +1,4 @@
+# 迁移期回退文件；YY 已并入 ci-change/ci-certify，八入口切换后不再注册。
 # 独立敏感信息检查：指定分支 push 增量，人工运行全量；结果需对应待同步 GitHub 的最终提交。
 # 新分支缺少推送基准时回退全量；全量扫描所选提交的文件快照，不包含全部 Git 历史。
 # 规则集 103=YY 默认精确密钥（AK/Base64 AK/百炼Key/StarAgent Key/GitLab Token）。

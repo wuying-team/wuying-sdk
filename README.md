@@ -71,7 +71,7 @@ make check-parity
 make check-docs
 ```
 
-所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。CI（Continuous Integration，自动构建与验证）配置在 [.aoneci/pipeline-ci.yml](.aoneci/pipeline-ci.yml)，默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
+所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。变更 CI 配置在 [.aoneci/ci-change.yml](.aoneci/ci-change.yml)，`master` 全量认证配置在 [.aoneci/ci-certify.yml](.aoneci/ci-certify.yml)，默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
 
 ## 获取构建产物
 

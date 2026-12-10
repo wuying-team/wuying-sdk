@@ -11,6 +11,10 @@
 - [当前架构](docs/architecture.md): 跨语言关系、移动生成、锁定提交路径例外。
 - [仓库迁移说明](docs/repository-migration.md): 目录映射、开发影响、收益与准入阻塞项。
 - [CI/CD 与公开晋级](docs/ci-cd.md): Aone 准入、审计快照、GitHub 保护与正式发布规划。
+- [CI/CD v2 重构方案](docs/cicd-v2-refactor-plan.md): AI-first 开发发布、审批协议、目标任务图、版本与 Release 状态模型及分阶段迁移。
+- [Aone CI 八入口收敛方案](docs/aoneci-entry-consolidation.md): 平台保留/退出任务 ID、入口合并、切换顺序与回退边界。
+- [内网 CI Toolchain 与 Certification 稳定性改造方案](docs/ci-toolchain-hardening-plan.md): 外网依赖分流、分层工具链镜像、内网 OSS、工具链证据及 AI-first 升级审批。
+- [Release v2 记录约定](releases/README.md): 版本计划、Release Notes、渠道回读结果及 S/P/Q 的记录规则。
 - [文档站检查接入方案](docs/docs-site-ci.md): Mintlify 站点四项检查、流水线门禁与覆盖边界。
 - [贡献指南](CONTRIBUTING.md): 工具链、安装、验证与文档维护。
 - [AI 仓库约定](AGENTS.md): 代码工作边界与跨包注意事项。
