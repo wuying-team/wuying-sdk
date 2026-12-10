@@ -572,15 +572,24 @@ def github_gate(api, commit, ci_id):
            and pr["head"]["repo"]["full_name"] == REPOSITORY and pr["head"]["ref"].startswith("promote/")
            and pr["user"]["type"] == "Bot"]
     require(len(prs) == 1, "找不到唯一已评审晋级 PR")
-    pr = prs[0]
+    pr_summary = prs[0]
+    pr = api.get(f"pulls/{pr_summary['number']}")
+    require(pr.get("merged") is True and pr.get("merged_at") == pr_summary["merged_at"]
+            and pr.get("merge_commit_sha") == commit and pr.get("base", {}).get("ref") == "main"
+            and pr.get("head", {}).get("sha") == public
+            and pr.get("head", {}).get("repo", {}).get("full_name") == REPOSITORY,
+            "晋级 PR 完整记录与合并快照不匹配")
     latest_reviews = {}
     for review in api.pages(f"pulls/{pr['number']}/reviews"):
         if review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest_reviews[review["user"]["id"]] = review
     approved = [review for review in latest_reviews.values() if review["state"] == "APPROVED"
                 and review.get("commit_id") == public and review["user"].get("type") == "User"]
-    require(approved and not any(review["state"] == "CHANGES_REQUESTED" for review in latest_reviews.values()),
-            "公开 PR 缺少当前快照人工批准或仍有拒绝记录")
+    merged_by = pr.get("merged_by") or {}
+    manually_merged = merged_by.get("type") == "User" and type(merged_by.get("id")) is int
+    require((approved or manually_merged)
+            and not any(review["state"] == "CHANGES_REQUESTED" for review in latest_reviews.values()),
+            "公开 PR 缺少当前快照人工批准/真人合并证据，或仍有拒绝记录")
     codeql = ["CodeQL (javascript-typescript)", "CodeQL (go)", "CodeQL (java-kotlin)"]
     security = api.pages("actions/workflows/security.yml/runs?head_sha=" + commit, "workflow_runs")
     security = [run for run in security if run.get("head_sha") == commit
@@ -603,7 +612,8 @@ def github_gate(api, commit, ci_id):
     return {"publicCommit": commit, "publicSnapshot": public, "internalCommit": match[1],
             "sourceTree": q["tree"]["sha"], "sourceRunId": str(ci_id), "ciRunUrl": ci["html_url"], "internalRunUrl": pipeline[0],
             "securityRunId": security_run["id"], "dependencyRunId": pr_runs["security.yml"],
-            "pullRequestCiRunId": pr_runs["ci.yml"], "pullRequestUrl": pr["html_url"],
+            "pullRequestCiRunId": pr_runs["ci.yml"], "pullRequestUrl": pr_summary["html_url"],
+            "publicApprovalMode": "review" if approved else "manual-merge",
             "artifactId": node_artifacts[0]["id"], "sourceRunAttempt": ci["run_attempt"]}
 
 

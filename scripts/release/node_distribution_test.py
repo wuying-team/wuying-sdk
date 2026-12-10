@@ -124,6 +124,10 @@ class FakeGitHub:
             "git/commits/" + Q: {"parents": [{"sha": B}, {"sha": P}], "tree": {"sha": TREE}},
             "git/commits/" + P: {"parents": [{"sha": B}], "tree": {"sha": TREE},
                                    "message": f"Internal-Commit: {S}\nAone-Pipeline: https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/2"},
+            "pulls/7": {"number": 7, "merged": True, "merged_at": "2026-12-02", "merge_commit_sha": Q,
+                        "base": {"ref": "main"},
+                        "head": {"sha": P, "ref": "promote/fixture", "repo": {"full_name": d.REPOSITORY}},
+                        "merged_by": {"id": 2, "type": "User"}},
             "actions/workflows/security.yml/runs?head_sha=" + Q + "&event=push&per_page=1": {"workflow_runs": [{"id": 200}]},
         }
         names = ["CI / Quality", "Detect changed areas", "Promotion eligibility"]
@@ -393,6 +397,12 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(mapping["internalCommit"], S)
         self.assertEqual(mapping["sourceRunAttempt"], 1)
         self.assertEqual(mapping["artifactId"], 99)
+        self.assertEqual(mapping["publicApprovalMode"], "review")
+
+    def test_github_accepts_human_merge_of_current_snapshot_without_duplicate_review(self):
+        api = FakeGitHub()
+        api.lists["pulls/7/reviews"].clear()
+        self.assertEqual(d.github_gate(api, Q, "100")["publicApprovalMode"], "manual-merge")
 
     def test_security_dispatch_on_fixed_main_and_exact_node_names(self):
         api = FakeGitHub()
@@ -419,9 +429,10 @@ class DistributionTests(unittest.TestCase):
             lambda api: api.lists["actions/runs/100/attempts/1/jobs"].pop(),
             lambda api: api.objects["git/commits/" + P].update(parents=[]),
             lambda api: api.objects["git/commits/" + P]["tree"].update(sha=B),
-            lambda api: api.lists["pulls/7/reviews"].clear(),
-            lambda api: api.lists["pulls/7/reviews"][0].update(commit_id=B),
+            lambda api: (api.lists["pulls/7/reviews"].clear(), api.objects["pulls/7"]["merged_by"].update(type="Bot")),
+            lambda api: (api.lists["pulls/7/reviews"][0].update(commit_id=B), api.objects["pulls/7"]["merged_by"].update(type="Bot")),
             lambda api: api.lists["pulls/7/reviews"].append({"state": "CHANGES_REQUESTED", "user": {"id": 1}}),
+            lambda api: api.objects["pulls/7"].update(merged=False),
             lambda api: api.lists["actions/runs/100/artifacts"][0].update(expired=True),
             lambda api: api.lists["actions/runs/100/artifacts"][0].update(created_at="2025"),
             lambda api: api.lists["actions/runs/100/artifacts"].clear(),
