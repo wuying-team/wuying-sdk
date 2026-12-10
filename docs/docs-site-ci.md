@@ -31,10 +31,10 @@
 | --- | --- | --- | --- |
 | Aone | `.aoneci/ci-change.yml`（push/MR）与 `.aoneci/ci-certify.yml`（master） | `docs-site-check`，片段为 `.aoneci/include/jobs/docs-site-check.yaml` | 分别加入 `change-gate.needs` 与 `admission-gate.needs` |
 | Aone | `.aoneci/promote-github.yml`（人工晋级） | 同一片段 | 加入 `admission-gate.needs`，晋级前必须通过 |
-| GitHub | `.github/workflows/ci.yml` | `docs-site`，调用 `.github/workflows/reusable-docs-site.yml` | 加入 `CI / Required` |
+| GitHub | `.github/workflows/ci.yml` | `docs-site`，调用 `.github/workflows/reusable-docs-site.yml` | 加入 `CI / Quality` |
 
 - Aone 不做路径筛选，每次运行都执行；作业使用 Node `22.22.2`、Python `3.11`，安装日志及各项检查日志上传为 `docs-site-check-logs` 产物。
-- GitHub 新增 `docs_site` 路径输出，匹配 `docs-site/**`；站点、公共 CI 配置（`common`）变化或手动触发时运行。`CI / Required` 对其单独判定：被选中却不是 `success`（包括 `skipped`、`failure`、`cancelled`）都会失败，只有未被选中时允许 `skipped`。
+- GitHub 新增 `docs_site` 路径输出，匹配 `docs-site/**`；站点、公共 CI 配置（`common`）变化或手动触发时运行。`CI / Quality` 对其单独判定：被选中却不是 `success`（包括 `skipped`、`failure`、`cancelled`）都会失败，只有未被选中时允许 `skipped`。
 - GitHub 外部 Actions 沿用仓库已有的完整提交 SHA 固定引用，满足 `make check-ci` 的 workflow 策略。
 - 两侧都在安装成功后执行全部四项检查，一次暴露所有失败，再统一判定作业结果。
 
