@@ -158,7 +158,11 @@ for (const file of files) {
     }
     if (!commands(compatibility).includes('npm test')) violations.push(`${file}: compatibility must retain the full test suite`);
     requireCommands(file, compatibility, ['test "$(node --version)" = "v${{ matrix.node }}"']);
-    requireCommands(file, job(contents, 'build'), ['test "$(node --version)" = v22.22.2']);
+    const build = job(contents, 'build');
+    requireCommands(file, build, ['test "$(node --version)" = v22.22.2']);
+    if (!build.includes('fetch-depth: 3')) {
+      violations.push(`${file}: artifact build must fetch the merge snapshot parent for Internal-Commit provenance`);
+    }
   }
   if (file === 'ci.yml') {
     // 发布工具、计划及片段进入独立契约检查，不能把每个业务片段升级成全语言 CI。
