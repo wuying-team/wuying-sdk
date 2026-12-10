@@ -78,6 +78,7 @@ check-docs:
 	node scripts/build-llms-txt.mjs --check
 
 check-ci: check-changes check-release check-toolchain check-cicd-v2
+	python3 scripts/ci/public_projection_test.py
 	node --test scripts/ci/check-github-actions.test.mjs
 	node scripts/ci/check-github-actions.mjs
 	bash -n scripts/ci/promote-github.sh

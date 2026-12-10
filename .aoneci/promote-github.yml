@@ -156,7 +156,7 @@ jobs:
           python-version: "3.11"
       - name: "安装工具（无发布写凭据）"
         shell: bash
-        run: yum -y install curl git jq openssl tar
+        run: yum -y install curl git jq openssl python3 tar
       - name: "创建 Bot PR，按任务授权选择受保护自动合并"
         shell: bash
         envs:

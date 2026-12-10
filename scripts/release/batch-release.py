@@ -187,7 +187,7 @@ def preflight(args):
     plan, digest = load_plan(args.batch)
     api = d.GitHub()
     mapping = d.github_gate(api, args.commit, args.run_id)
-    require(d.git('rev-parse', 'HEAD^{tree}') == mapping['sourceTree'], '公开 tree 不一致')
+    require(d.git('rev-parse', 'HEAD^{tree}') == mapping['publicTree'], '公开 tree 不一致')
     with tempfile.TemporaryDirectory(prefix='wuying-batch-inputs-') as temporary:
         sources = download_sources(api, mapping, plan, Path(temporary))
         manifest = assemble(plan, mapping, sources, Path(args.output))

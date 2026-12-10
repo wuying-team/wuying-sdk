@@ -19,7 +19,11 @@ public_commit=""
 promotion_branch=""
 pr_url=""
 public_base=""
-source_tree=""
+internal_tree=""
+public_tree=""
+projection_policy_sha256=""
+excluded_path_count="0"
+excluded_file_count="0"
 work_dir=""
 allow_initial_import="${ALLOW_INITIAL_IMPORT:-false}"
 github_repository="${GITHUB_REPOSITORY:-}"
@@ -32,13 +36,15 @@ fail() {
 }
 
 write_mapping() {
-  jq -n --arg internalCommit "$source_sha" --arg internalTree "$source_tree" \
+  jq -n --arg internalCommit "$source_sha" --arg internalTree "$internal_tree" \
+    --arg publicTree "$public_tree" --arg projectionPolicySha256 "$projection_policy_sha256" \
+    --argjson excludedPathCount "$excluded_path_count" --argjson excludedFileCount "$excluded_file_count" \
     --arg publicCommit "$public_commit" --arg publicBranch "$promotion_branch" \
     --arg pullRequestUrl "$pr_url" --arg pipelineUrl "$pipeline_url" --arg dryRun "$dry_run" \
     --arg triggerMode "$trigger_mode" --arg agentApproved "$agent_approved" \
     --arg expectedSourceSha "$expected_source_sha" --arg status "$phase" \
     --arg publicBase "$public_base" --arg runId "$pipeline_run_id" \
-    '{internalCommit:$internalCommit,internalTree:$internalTree,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true"),triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,status:$status,publicBase:$publicBase,runId:$runId}' \
+    '{schemaVersion:2,internalCommit:$internalCommit,internalTree:$internalTree,publicTree:$publicTree,projectionPolicySha256:$projectionPolicySha256,excludedPathCount:$excludedPathCount,excludedFileCount:$excludedFileCount,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true"),triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,status:$status,publicBase:$publicBase,runId:$runId}' \
     > "$results_dir/mapping.json"
 }
 cleanup() {
@@ -101,24 +107,19 @@ readonly_fetch "内网 master" "$repo_root" "${fetch_args[@]}" origin "refs/head
 git merge-base --is-ancestor "$source_sha" refs/remotes/origin/master \
   || fail "SOURCE_SHA is not in internal origin/master history"
 
-source_tree="$(git rev-parse "$source_sha^{tree}")"
-
 work_dir="$(mktemp -d)"
-
 snapshot_dir="$work_dir/snapshot"
-verify_dir="$work_dir/verify"
-mkdir -p "$snapshot_dir" "$verify_dir"
-git archive "$source_sha" | tar -x -C "$snapshot_dir"
-
-# Re-index the exported snapshot and require the exact same tree object. This detects
-# omitted files, mode changes, line-ending conversion and accidental generated files.
-git -C "$verify_dir" init -q
-cp -a "$snapshot_dir/." "$verify_dir/"
-# The source intentionally tracks lock files that package-level .gitignore rules also
-# match. Force-add the exported tracked set so a first public root commit cannot omit it.
-git -C "$verify_dir" add --force --all
-verified_tree="$(git -C "$verify_dir" write-tree)"
-[[ "$verified_tree" == "$source_tree" ]] || fail "exported snapshot tree differs from the internal commit"
+snapshot_dir="$work_dir/snapshot"
+projection_json="$work_dir/projection.json"
+python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$source_sha" \
+  --policy "$source_sha" --output "$snapshot_dir" > "$projection_json" \
+  || fail "公开投影生成失败"
+internal_tree="$(jq -er '.internalTree' "$projection_json")"
+public_tree="$(jq -er '.publicTree' "$projection_json")"
+projection_policy_sha256="$(jq -er '.projectionPolicySha256' "$projection_json")"
+excluded_path_count="$(jq -er '.excludedPathCount' "$projection_json")"
+excluded_file_count="$(jq -er '.excludedFileCount' "$projection_json")"
+[[ "$internal_tree" == "$(git rev-parse "$source_sha^{tree}")" ]] || fail "投影审计的内网 tree 不匹配"
 
 write_mapping
 if [[ "$dry_run" == false ]]; then
@@ -206,15 +207,18 @@ promotion_branch="promote/$short_sha-$safe_run_id"
 if [[ "$has_public_main" == "true" ]]; then
   [[ "$allow_initial_import" == "false" ]] || fail "常规晋级禁止首次导入旁路"
   public_base="$(git -C "$public_dir" rev-parse origin/main)"
-  # main 禁止直推且只经晋级 PR 合并，其 tree 应恒等于上次晋级的内网快照；否则说明有未导入内网的改动，整树快照会把它覆盖。
+  # main 禁止直推且只经晋级 PR 合并，其 tree 应恒等于上次晋级内网提交在当前策略下的公开投影。
   # 提交信息由多个 -m 段落组成，Internal-Commit 不是最后一段的 trailer，因此按行匹配而不是用 %(trailers) 解析。
   last_internal="$(git -C "$public_dir" log -1 -E --grep='^Internal-Commit: [0-9a-f]{40}$' --format=%B "origin/$default_branch" \
     | sed -n 's/^Internal-Commit: \([0-9a-f]\{40\}\)$/\1/p')"
   [[ -n "$last_internal" ]] || fail "public main has no promotion record; refusing to overwrite"
   git merge-base --is-ancestor "$last_internal" "$source_sha" \
     || fail "SOURCE_SHA is older than or diverged from the last promoted internal commit"
-  [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(git rev-parse "$last_internal^{tree}")" ]] \
-    || fail "public main contains changes not present in the last promoted internal snapshot; import them into internal master first"
+  previous_projection="$work_dir/previous-projection.json"
+  python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$last_internal" \
+    --policy "$source_sha" > "$previous_projection" || fail "无法重建上一公开投影"
+  [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
+    || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
   open_prs="$work_dir/open-promotion-prs.json"
   curl --fail --silent --show-error "${api_headers[@]}" \
     "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" > "$open_prs"
@@ -230,15 +234,15 @@ fi
 
 cp -a "$snapshot_dir/." "$public_dir/"
 git -C "$public_dir" add --force --all
-public_tree="$(git -C "$public_dir" write-tree)"
-[[ "$public_tree" == "$source_tree" ]] || fail "public candidate tree differs from the admitted internal tree"
+candidate_tree="$(git -C "$public_dir" write-tree)"
+[[ "$candidate_tree" == "$public_tree" ]] || fail "public candidate tree differs from the admitted public projection"
 
 if git -C "$public_dir" diff --cached --quiet; then
   public_commit="$(git -C "$public_dir" rev-parse HEAD)"
   phase=already-current
   promotion_branch="$default_branch"
   write_mapping
-  printf 'public main already contains tree %s; nothing to promote\n' "$source_tree"
+  printf 'public main already contains projected tree %s; nothing to promote\n' "$public_tree"
   exit 0
 fi
 
@@ -246,6 +250,9 @@ commit_time="$(git show -s --format=%ct "$source_sha")"
 GIT_AUTHOR_DATE="@$commit_time +0000" GIT_COMMITTER_DATE="@$commit_time +0000" git -C "$public_dir" -c core.hooksPath=/dev/null commit --quiet \
   -m "Promote internal snapshot $short_sha" \
   -m "Internal-Commit: $source_sha" \
+  -m "Internal-Tree: $internal_tree" \
+  -m "Public-Tree: $public_tree" \
+  -m "Projection-Policy: sha256:$projection_policy_sha256" \
   -m "Aone-Pipeline: $pipeline_url"
 public_commit="$(git -C "$public_dir" rev-parse HEAD)"
 
@@ -253,7 +260,7 @@ phase=candidate-verified
 write_mapping
 if [[ "$dry_run" == true ]]; then
   phase=preflight-passed
-  printf '来源、同树快照及公开基线预检通过；没有取得写令牌或写入远端。\n'
+  printf '来源、公开投影及公开基线预检通过；没有取得写令牌或写入远端。\n'
   exit 0
 fi
 
@@ -275,8 +282,8 @@ phase=branch-confirmed
 write_mapping
 
 pr_payload="$work_dir/pr.json"
-printf -v pr_body 'Automated promotion of admitted internal commit `%s`.\n\nAone pipeline: %s\n\nThe tree object must remain `%s`. Approve only after all required GitHub checks pass.' \
-  "$source_sha" "$pipeline_url" "$source_tree"
+printf -v pr_body 'Automated promotion of admitted internal commit `%s`.\n\nAone pipeline: %s\n\nInternal tree: `%s`\n\nProjected public tree: `%s`\n\nProjection policy: `sha256:%s`. Approve only after all required GitHub checks pass.' \
+  "$source_sha" "$pipeline_url" "$internal_tree" "$public_tree" "$projection_policy_sha256"
 jq -n \
   --arg title "Promote internal snapshot $short_sha" \
   --arg head "$promotion_branch" \
@@ -381,9 +388,9 @@ if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-pr
   merged_sha="$(jq -er '.[0].merge_commit_sha' "$work_dir/exact-prs.json")"
   curl --fail --silent --show-error "${api_headers[@]}" \
     "$api_base/repos/$github_repository/git/commits/$merged_sha" > "$work_dir/merged.json"
-  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$source_tree" \
+  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$public_tree" \
     '.parents | length == 2' "$work_dir/merged.json" >/dev/null || fail "合并父提交数量不符"
-  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$source_tree" \
+  jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$public_tree" \
     '.parents[0].sha == $base and .parents[1].sha == $public and .tree.sha == $tree' \
     "$work_dir/merged.json" >/dev/null || fail "合并来源或内容不符"
   [[ "$(git -C "$public_dir" ls-remote origin refs/heads/main | cut -f1)" == "$merged_sha" ]] || fail "合并后 main 已变化，需重新验收"

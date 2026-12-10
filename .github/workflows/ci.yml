@@ -69,7 +69,6 @@ jobs:
             contracts:
               - 'packages/js-sdk/**'
               - 'packages/go-sdk/**'
-              - 'demos/agentshell-web-demo/**'
             release:
               - '.changes/**'
               - 'releases/**'
@@ -122,8 +121,16 @@ jobs:
           set -euo pipefail
           test "$(git rev-list --count "$BASE_SHA"..HEAD)" = "1"
           git log -1 --format=%B > "$RUNNER_TEMP/promotion-message.txt"
+          for marker in Internal-Commit Internal-Tree Public-Tree Projection-Policy Aone-Pipeline; do
+            test "$(grep -Ec "^${marker}:" "$RUNNER_TEMP/promotion-message.txt")" = 1
+          done
           grep -Eq '^Internal-Commit: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Internal-Tree: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Public-Tree: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Projection-Policy: sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/promotion-message.txt"
           grep -Eq '^Aone-Pipeline: https://code\.alibaba-inc\.com/.+/ci/pipelines/[0-9]+/runs/[0-9]+$' "$RUNNER_TEMP/promotion-message.txt"
+          public_tree="$(sed -n 's/^Public-Tree: //p' "$RUNNER_TEMP/promotion-message.txt")"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$public_tree"
 
   node:
     name: Node SDK

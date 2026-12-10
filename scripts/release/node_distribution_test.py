@@ -19,6 +19,8 @@ spec = importlib.util.spec_from_file_location("distribution", Path(__file__).wit
 d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
 S, P, Q, B, TREE = [value * 40 for value in "abcde"]
+INTERNAL_TREE = "f" * 40
+PROJECTION_POLICY = "1" * 64
 
 
 def package_files():
@@ -123,7 +125,7 @@ class FakeGitHub:
             "actions/runs/400": run(P, ".github/workflows/ci.yml", "pull_request", "promote/fixture"),
             "git/commits/" + Q: {"parents": [{"sha": B}, {"sha": P}], "tree": {"sha": TREE}},
             "git/commits/" + P: {"parents": [{"sha": B}], "tree": {"sha": TREE},
-                                   "message": f"Internal-Commit: {S}\nAone-Pipeline: https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/2"},
+                                   "message": f"Internal-Commit: {S}\nInternal-Tree: {INTERNAL_TREE}\nPublic-Tree: {TREE}\nProjection-Policy: sha256:{PROJECTION_POLICY}\nAone-Pipeline: https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/2"},
             "pulls/7": {"number": 7, "merged": True, "merged_at": "2026-12-02", "merge_commit_sha": Q,
                         "base": {"ref": "main"},
                         "head": {"sha": P, "ref": "promote/fixture", "repo": {"full_name": d.REPOSITORY}},
@@ -160,8 +162,12 @@ class FakeGitHub:
                                          "base": {"ref": "main"}, "head": {"sha": P, "ref": "promote/fixture", "repo": {"full_name": d.REPOSITORY}},
                                          "user": {"type": "Bot"}, "html_url": "https://github.com/fixture/pr"}],
             "pulls/7/reviews": [{"state": "APPROVED", "commit_id": P, "user": {"id": 1, "type": "User"}}],
-            "actions/workflows/security.yml/runs?event=pull_request&head_sha=" + P: [{"id": 300, "head_sha": P, "pull_requests": [{"number": 7, "head": {"sha": P}}]}],
-            "actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + P: [{"id": 400, "head_sha": P, "pull_requests": [{"number": 7, "head": {"sha": P}}]}],
+            "actions/workflows/security.yml/runs?event=pull_request&head_sha=" + P: [{"id": 300, "head_sha": P,
+                "event": "pull_request", "head_branch": "promote/fixture", "head_repository": {"full_name": d.REPOSITORY},
+                "pull_requests": []}],
+            "actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + P: [{"id": 400, "head_sha": P,
+                "event": "pull_request", "head_branch": "promote/fixture", "head_repository": {"full_name": d.REPOSITORY},
+                "pull_requests": []}],
         }
 
         for environment in ('npm-production', 'release-production'):
@@ -404,6 +410,13 @@ class DistributionTests(unittest.TestCase):
         api.lists["pulls/7/reviews"].clear()
         self.assertEqual(d.github_gate(api, Q, "100")["publicApprovalMode"], "manual-merge")
 
+    def test_github_pr_runs_survive_empty_post_merge_pull_request_links(self):
+        api = FakeGitHub()
+        for workflow in ("security.yml", "ci.yml"):
+            run = api.lists[f"actions/workflows/{workflow}/runs?event=pull_request&head_sha=" + P][0]
+            self.assertEqual(run["pull_requests"], [])
+        self.assertEqual(d.github_gate(api, Q, "100")["publicSnapshot"], P)
+
     def test_security_dispatch_on_fixed_main_and_exact_node_names(self):
         api = FakeGitHub()
         api.lists['actions/workflows/security.yml/runs?head_sha=' + Q][0]['event'] = 'workflow_dispatch'
@@ -439,6 +452,8 @@ class DistributionTests(unittest.TestCase):
             lambda api: api.lists["actions/runs/300/attempts/1/jobs"][0].update(conclusion="skipped"),
             lambda api: api.lists["actions/runs/400/attempts/1/jobs"][0].update(conclusion="failure"),
             lambda api: api.lists["actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + P].clear(),
+            lambda api: api.lists["actions/workflows/security.yml/runs?event=pull_request&head_sha=" + P][0].update(head_branch="feature/wrong"),
+            lambda api: api.lists["actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + P][0]["head_repository"].update(full_name="other/repo"),
         ]
         for index, mutate in enumerate(mutations):
             api = FakeGitHub()

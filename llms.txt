@@ -54,4 +54,3 @@
 
 - [旧版跨语言设计](docs/design/README.md): 历史伪代码与已退役 V1/OpenIM/全局单例，不用于当前接入。
 - [历史报告索引](docs/archive/README.md): 原根目录调研、比较与旧 Go 文档。
-- [AgentShell Demo](demos/agentshell-web-demo/README.md): 从锁定旧提交导出，不随当前工作区 SDK 自动升级。

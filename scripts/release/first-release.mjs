@@ -24,17 +24,15 @@ const require = (condition, message) => { if (!condition) throw new Error(messag
 export async function validateMetadata(root = ROOT) {
   const sdk = await json(root, 'packages/js-sdk/package.json');
   const cli = await json(root, 'packages/cli/package.json');
-  const integration = await json(root, 'integrations/deepseek-harness/package.json');
   require(sdk.name === '@wuying-team/wuying-sdk' && sdk.version === '1.0.0', 'SDK 首发包名或版本不匹配');
   require(cli.name === '@wuying-team/wuying-cli' && cli.version === '0.1.0', 'CLI 包名或版本不匹配');
   require(cli.bin.wuying === 'bin/wuying.mjs', 'CLI 命令发生变化');
   require(cli.dependencies[sdk.name] === 'file:../js-sdk', 'CLI 本地 SDK 引用不匹配');
   require(JSON.stringify(cli.bundleDependencies) === JSON.stringify([sdk.name]), 'CLI 内嵌 SDK 不匹配');
-  require(integration.dependencies[sdk.name] === 'file:./vendor/wuying-sdk', '集成 SDK 引用不匹配');
   require(sdk.repository.url === 'https://github.com/wuying-team/wuying-sdk'
     && sdk.repository.directory === 'packages/js-sdk', 'SDK repository 不匹配');
   require(Object.keys(sdk.exports).join() === '.', '首发不允许新增或恢复子入口');
-  for (const directory of ['packages/js-sdk', 'packages/cli', 'integrations/deepseek-harness']) {
+  for (const directory of ['packages/js-sdk', 'packages/cli']) {
     const metadata = await json(root, directory + '/package.json');
     const lock = await json(root, directory + '/package-lock.json');
     require(lock.name === metadata.name && lock.version === metadata.version

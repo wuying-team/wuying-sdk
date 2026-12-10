@@ -32,7 +32,6 @@
 - [文档站检查接入方案](docs-site-ci.md)：Mintlify 站点的生成页、示例语言、构建与链接检查及覆盖边界。
 - [贡献指南](../CONTRIBUTING.md) · [AI 工作约定](../AGENTS.md)。
 - [Node 示例目录](../packages/js-sdk/examples/) · [Go 示例目录](../packages/go-sdk/examples/) · [Java 独立示例](../packages/java-sdk/examples/basic/pom.xml)。
-- [AgentShell Demo](../demos/agentshell-web-demo/README.md)：固定旧提交，不能当作当前 SDK 自动回归测试。
 - [llms.txt](../llms.txt) · [llms-full.txt](../llms-full.txt)：LLM（Large Language Model，大语言模型）友好的当前文档索引与自动生成合集。
 
 ## 历史资料（非现行接口合同）

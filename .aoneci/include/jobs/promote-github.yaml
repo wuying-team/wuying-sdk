@@ -18,11 +18,15 @@ envs:
 steps:
   - name: "检出已通过准入的提交"
     uses: checkout@1.0.43
+  - name: "安装固定 Python"
+    uses: setup-env@2.0.8
+    inputs:
+      python-version: "3.11"
   - name: "安装晋级脚本依赖"
     shell: bash
     run: |
       set -euo pipefail
-      yum -y install curl git jq openssl tar
+      yum -y install curl git jq openssl python3 tar
   - name: "快照 tree 等值预检"
     shell: bash
     run: |
