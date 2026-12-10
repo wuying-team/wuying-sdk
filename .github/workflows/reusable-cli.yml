@@ -23,14 +23,14 @@ jobs:
           dnf config-manager --set-enabled powertools
           dnf -y install gcc-toolset-13-gcc-c++ gcc-c++ make python3 python39 git tar gzip curl xz pkgconf-pkg-config \
             pixman-devel cairo-devel pango-devel libjpeg-turbo-devel giflib-devel
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # checkout action 的临时 HOME 配置不会跨 container steps 保留。
       - name: Trust checked-out workspace for container steps
         run: |
           set -eu
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config --global --get-all safe.directory | grep -Fx "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
           cache: npm
@@ -67,7 +67,7 @@ jobs:
           npm test --prefix packages/cli
       - name: 收集 CLI 包并验证独立消费者
         run: bash scripts/ci/package-artifacts.sh collect cli --platform github --run-id "$GITHUB_RUN_ID"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-package
           path: _output/ci-artifacts/cli/**

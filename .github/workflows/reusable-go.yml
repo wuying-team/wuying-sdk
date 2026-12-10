@@ -17,8 +17,8 @@ jobs:
       matrix:
         go: ['1.22.12', '1.24.3']
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: packages/go-sdk/go.sum
@@ -43,7 +43,7 @@ jobs:
       - name: 导出源码并验证独立 Go module 消费者
         if: matrix.go == '1.24.3'
         run: bash scripts/ci/package-artifacts.sh collect go --platform github --run-id "$GITHUB_RUN_ID"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.go == '1.24.3'
         with:
           name: go-sdk-source
@@ -58,14 +58,14 @@ jobs:
             bash scripts/ci/package-artifacts.sh begin "$unit" --platform github --run-id "$GITHUB_RUN_ID"
             bash scripts/ci/package-artifacts.sh collect "$unit" --platform github --run-id "$GITHUB_RUN_ID"
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.go == '1.24.3'
         with:
           name: android-sdk-source
           path: _output/ci-artifacts/android/**
           retention-days: 7
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.go == '1.24.3'
         with:
           name: ios-sdk-source
