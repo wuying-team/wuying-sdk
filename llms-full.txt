@@ -328,7 +328,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 - 禁止 direct push、force push、branch deletion 和规则绕过。
 - 至少一名独立评审人 Approve，dismiss stale approvals，要求最后推送的独立批准、所有讨论解决，管理员也受保护。
-- 严格必需检查包含 `Promotion policy`、`CI / Required`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。
+- 严格必需检查包含 `Promotion eligibility`、`CI / Quality`、`Dependency review` 和三个 CodeQL；公开发布另要求 Node 22.12.0、22.22.2、24.23.0 的每项兼容检查真实成功。发布预检按这些实际作业名核验 main 与晋级 PR，CI 作业重命名时必须同步更新发布契约及测试。
 - 允许 merge commit，不启用线性历史限制，不配置 App、团队或管理员绕过。请求 auto-merge 时还须回读仓库已开启 auto-merge；只建 PR 不要求自动合并开启。
 - 公开生产写入前用既有独立只读身份核验 `npm-production`、`release-production` 对应环境：存在审批人、禁止自批及管理员绕过，只允许 main。读取失败或配置缺失即阻塞，保持 OIDC 和最小令牌权限。
 - 启用 private vulnerability reporting、secret scanning、push protection 和 Dependabot alerts。
@@ -337,7 +337,7 @@ Aone 后台把两个 Secret 和运行权限都只授予该导入流水线及 SDK
 
 ## 外部贡献
 
-外部 PR 只运行无密钥 GitHub CI，不能直接合并到公开 `main`。`Promotion policy` required check 只接受同仓 `promote/*`、Bot 创建、包含单一 commit 和内网审计 trailer 的 PR，因此外部 PR 的该项检查会按设计失败。这里所说的“外部 PR 通过”是指除 `Promotion policy` 外的 SDK、文档和安全检查全部通过，并已获得 SDK 所有者对方案的认可。
+外部 PR 只运行无密钥 GitHub CI，不能直接合并到公开 `main`。`Promotion eligibility` 只在同仓 `promote/*` 晋级 PR 上运行并校验 Bot、单一 commit 和内网审计 trailer；普通外部 PR 不产生这一晋级结论。这里所说的“外部 PR 通过”是指 `CI / Quality`、SDK、文档和安全检查全部通过，并已获得 SDK 所有者对方案的认可；代码仍须先导入内网并由正式晋级 PR 发布。
 
 ### 从 GitHub 导入 GitLab
 
@@ -1716,10 +1716,10 @@ FILE: docs/docs-site-ci.md
 | --- | --- | --- | --- |
 | Aone | `.aoneci/ci-change.yml`（push/MR）与 `.aoneci/ci-certify.yml`（master） | `docs-site-check`，片段为 `.aoneci/include/jobs/docs-site-check.yaml` | 分别加入 `change-gate.needs` 与 `admission-gate.needs` |
 | Aone | `.aoneci/promote-github.yml`（人工晋级） | 同一片段 | 加入 `admission-gate.needs`，晋级前必须通过 |
-| GitHub | `.github/workflows/ci.yml` | `docs-site`，调用 `.github/workflows/reusable-docs-site.yml` | 加入 `CI / Required` |
+| GitHub | `.github/workflows/ci.yml` | `docs-site`，调用 `.github/workflows/reusable-docs-site.yml` | 加入 `CI / Quality` |
 
 - Aone 不做路径筛选，每次运行都执行；作业使用 Node `22.22.2`、Python `3.11`，安装日志及各项检查日志上传为 `docs-site-check-logs` 产物。
-- GitHub 新增 `docs_site` 路径输出，匹配 `docs-site/**`；站点、公共 CI 配置（`common`）变化或手动触发时运行。`CI / Required` 对其单独判定：被选中却不是 `success`（包括 `skipped`、`failure`、`cancelled`）都会失败，只有未被选中时允许 `skipped`。
+- GitHub 新增 `docs_site` 路径输出，匹配 `docs-site/**`；站点、公共 CI 配置（`common`）变化或手动触发时运行。`CI / Quality` 对其单独判定：被选中却不是 `success`（包括 `skipped`、`failure`、`cancelled`）都会失败，只有未被选中时允许 `skipped`。
 - GitHub 外部 Actions 沿用仓库已有的完整提交 SHA 固定引用，满足 `make check-ci` 的 workflow 策略。
 - 两侧都在安装成功后执行全部四项检查，一次暴露所有失败，再统一判定作业结果。
 
@@ -1949,7 +1949,7 @@ GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附
 公开 GitHub 仓库是内部仓库 `master` 的快照副本，不直接合并外部 PR（Pull Request，代码合并申请）。外部贡献的流程如下：
 
 1. 照常 fork 仓库并提交 PR。GitHub CI 会运行各 SDK、文档和安全检查，结果可作为评审依据。
-2. `Promotion policy` 检查只接受机器人创建的晋级 PR，外部 PR 上该项失败属于预期，不需要处理。
+2. `Promotion eligibility` 只在机器人创建的 `promote/*` 晋级 PR 上运行；普通外部 PR 不产生这一晋级结论，也不能直接合并到公开 `main`。
 3. PR 请保持线性历史（不含 merge commit），并写明动机和已运行的测试。维护者会在 PR 中评审并提出修改意见。
 4. 方案认可后，维护者或获授权 Agent 运行受控 `.aoneci/import-github-pr.yml`，固定最新内网 master、PR 编号与完整 head SHA；默认预演，明确 `execute_import=true` 才使用隔离写身份创建导入分支和 MR，不自动合并；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
 5. 原 PR 会以“已导入并完成晋级”关闭，并附上公开晋级 PR 和 commit 链接；导入提交保留原作者署名。若内部评审决定不接收，也会在原 PR 说明可公开的原因后关闭。

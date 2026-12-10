@@ -169,7 +169,7 @@ GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附
 公开 GitHub 仓库是内部仓库 `master` 的快照副本，不直接合并外部 PR（Pull Request，代码合并申请）。外部贡献的流程如下：
 
 1. 照常 fork 仓库并提交 PR。GitHub CI 会运行各 SDK、文档和安全检查，结果可作为评审依据。
-2. `Promotion policy` 检查只接受机器人创建的晋级 PR，外部 PR 上该项失败属于预期，不需要处理。
+2. `Promotion eligibility` 只在机器人创建的 `promote/*` 晋级 PR 上运行；普通外部 PR 不产生这一晋级结论，也不能直接合并到公开 `main`。
 3. PR 请保持线性历史（不含 merge commit），并写明动机和已运行的测试。维护者会在 PR 中评审并提出修改意见。
 4. 方案认可后，维护者或获授权 Agent 运行受控 `.aoneci/import-github-pr.yml`，固定最新内网 master、PR 编号与完整 head SHA；默认预演，明确 `execute_import=true` 才使用隔离写身份创建导入分支和 MR，不自动合并；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
 5. 原 PR 会以“已导入并完成晋级”关闭，并附上公开晋级 PR 和 commit 链接；导入提交保留原作者署名。若内部评审决定不接收，也会在原 PR 说明可公开的原因后关闭。
