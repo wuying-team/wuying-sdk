@@ -306,7 +306,8 @@ class BatchTests(unittest.TestCase):
                  'candidateSha256': b.d.digest(data), 'remoteSha256': b.d.digest(data), 'registry': b.d.PUBLIC_REGISTRY,
                  'package': b.d.PUBLIC_NAME, 'tag': 'latest'}
         if tamper: tamper(audit)
-        release = {'id': 12, 'draft': False, 'prerelease': False, 'name': 'Wuying Node.js SDK 1.0.0', 'html_url': 'https://fixture.invalid/release',
+        release = {'id': 12, 'draft': False, 'prerelease': False, 'tag_name': 'js/v1.0.0',
+                   'name': 'Wuying Node.js SDK 1.0.0', 'html_url': 'https://fixture.invalid/release',
                    'assets': [{'id': index, 'name': name} for index, name in enumerate(assets)]}
         run = {'head_sha': Q, 'head_branch': 'main', 'run_started_at': '2026-12-03T00:00:00Z'}
         class API:
@@ -314,7 +315,8 @@ class BatchTests(unittest.TestCase):
                 if path.startswith('actions/'): return run
                 if path.startswith('releases/'): return release
                 return {'object': {'type': 'commit', 'sha': Q}}
-            def pages(self, path, key):
+            def pages(self, path, key=None):
+                if path == 'releases': return [release]
                 return [{'id': 500, 'name': 'node-npm-release-audit', 'expired': expired, 'created_at': '2026-12-03T01:00:00Z'}]
         def command(argv):
             route = argv[2]
