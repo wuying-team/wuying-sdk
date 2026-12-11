@@ -94,6 +94,20 @@ readonly_fetch() {
   return 1
 }
 
+readonly_remote_sha() {
+  local label="$1" directory="$2" ref="$3" attempt output
+  for attempt in 1 2 3; do
+    printf '%s：只读远端回读（%s/3）\n' "$label" "$attempt" >&2
+    if output="$(git -C "$directory" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+      -c "http.https://github.com/.extraheader=${auth_header:-}" ls-remote origin "$ref")"; then
+      printf '%s\n' "$output" | awk 'NR == 1 {print $1}'
+      return 0
+    fi
+    [[ "$attempt" == 3 ]] || sleep 5
+  done
+  return 1
+}
+
 # 分支名校验不能代替提交来源校验；显式更新内网 master，避免使用过期引用。
 # 浅克隆需补齐历史，否则已合入 master 的旧提交也可能被误判为非祖先。
 phase=internal-fetch
@@ -265,10 +279,14 @@ if [[ "$dry_run" == true ]]; then
 fi
 
 check_base() {
-  [[ "$(git -C "$public_dir" ls-remote origin refs/heads/main | cut -f1)" == "$public_base" ]] || fail "公开 main 已变化，停止写入"
+  local actual
+  actual="$(readonly_remote_sha "公开 main" "$public_dir" refs/heads/main)" \
+    || fail "公开 main 回读失败，停止写入"
+  [[ "$actual" == "$public_base" ]] || fail "公开 main 已变化，停止写入"
 }
 check_base
-remote_tip="$(git -C "$public_dir" ls-remote origin "refs/heads/$promotion_branch" | cut -f1)"
+remote_tip="$(readonly_remote_sha "候选分支" "$public_dir" "refs/heads/$promotion_branch")" \
+  || fail "候选分支回读失败，停止写入"
 if [[ -n "$remote_tip" ]]; then
   [[ "$remote_tip" == "$public_commit" ]] || fail "同名分支的来源、运行或内容不一致"
 else
@@ -276,7 +294,9 @@ else
   write_mapping
   git -C "$public_dir" -c "http.https://github.com/.extraheader=$auth_header" \
     push --quiet --no-force origin "HEAD:refs/heads/$promotion_branch" || true
-  [[ "$(git -C "$public_dir" ls-remote origin "refs/heads/$promotion_branch" | cut -f1)" == "$public_commit" ]] || fail "分支写入未确认；禁止重试"
+  confirmed_tip="$(readonly_remote_sha "候选分支写入确认" "$public_dir" "refs/heads/$promotion_branch")" \
+    || fail "分支写入状态无法回读；禁止重试"
+  [[ "$confirmed_tip" == "$public_commit" ]] || fail "分支写入未确认；禁止重试"
 fi
 phase=branch-confirmed
 write_mapping
@@ -393,7 +413,9 @@ if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-pr
   jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$public_tree" \
     '.parents[0].sha == $base and .parents[1].sha == $public and .tree.sha == $tree' \
     "$work_dir/merged.json" >/dev/null || fail "合并来源或内容不符"
-  [[ "$(git -C "$public_dir" ls-remote origin refs/heads/main | cut -f1)" == "$merged_sha" ]] || fail "合并后 main 已变化，需重新验收"
+  merged_tip="$(readonly_remote_sha "合并后 main" "$public_dir" refs/heads/main)" \
+    || fail "合并后 main 无法回读，需人工验收"
+  [[ "$merged_tip" == "$merged_sha" ]] || fail "合并后 main 已变化，需重新验收"
   phase=merged-confirmed
 else
   check_base

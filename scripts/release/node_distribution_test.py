@@ -405,6 +405,20 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(mapping["artifactId"], 99)
         self.assertEqual(mapping["publicApprovalMode"], "review")
 
+    def test_github_preflight_uses_independent_readonly_identity(self):
+        args = SimpleNamespace(branch='main', commit=Q, run_id='100')
+        env = {'GITHUB_REPOSITORY': d.REPOSITORY}
+        api = FakeGitHub()
+        def git(*items):
+            return {('rev-parse', 'HEAD'): Q,
+                    ('status', '--porcelain', '--untracked-files=no'): ''}[items]
+        with patch.dict(os.environ, env, clear=True), patch.object(d, 'git', side_effect=git), \
+                patch.object(d, 'GitHub', return_value=api) as github, \
+                patch.object(d, 'github_gate', side_effect=RuntimeError('stop after identity selection')):
+            with self.assertRaisesRegex(RuntimeError, 'identity selection'):
+                d.preflight_github(args)
+        github.assert_called_once_with(readonly=True)
+
     def test_github_accepts_human_merge_of_current_snapshot_without_duplicate_review(self):
         api = FakeGitHub()
         api.lists["pulls/7/reviews"].clear()

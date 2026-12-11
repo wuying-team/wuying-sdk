@@ -656,7 +656,10 @@ def preflight_github(args):
     require(args.branch == "main" and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY, "公开仓或分支错误")
     require(git("rev-parse", "HEAD") == full_sha(args.commit)
             and not git("status", "--porcelain", "--untracked-files=no"), "公开 checkout 身份错误")
-    api = GitHub()
+    # Draft Releases are visible only to an authenticated repository member.
+    # Keep preflight read-only by using the separately reviewed archive identity
+    # instead of widening the workflow GITHUB_TOKEN to contents:write.
+    api = GitHub(readonly=True)
     mapping = github_gate(api, args.commit, args.run_id)
     row, files = source_bundle(args.source, "github", args.run_id, args.commit)
     plan = distribution_plan(args.plan, row["version"], args.batch)
