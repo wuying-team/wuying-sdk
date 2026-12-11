@@ -40,6 +40,18 @@ if 'push' in args:
         raise SystemExit('禁止强推或直推 main')
     with open(os.environ['WRITES'], 'a') as stream: stream.write('branch\n')
     if os.environ.get('NO_APPLY_PUSH') == 'true': raise SystemExit(1)
+if 'ls-remote' in args:
+    ref = next(arg for arg in reversed(args) if arg.startswith('refs/'))
+    target = 'main' if ref == 'refs/heads/main' else 'branch'
+    trace = Path(os.environ['REMOTE_TRACE'])
+    calls = json.loads(trace.read_text())
+    calls.append({'target': target, 'ref': ref,
+                  'args': [arg for arg in args if 'extraheader=' not in arg]})
+    trace.write_text(json.dumps(calls))
+    attempt = sum(call['target'] == target for call in calls)
+    if attempt <= int(os.environ.get(target.upper() + '_REMOTE_FAILURES', '0')):
+        print('模拟 ls-remote 连接超时', file=sys.stderr)
+        raise SystemExit(128)
 if 'ls-remote' in args and 'refs/heads/main' in args and os.environ.get('RACE_MAIN') == 'true':
     print('0' * 40 + '\trefs/heads/main'); raise SystemExit(0)
 result = subprocess.run([os.environ['REAL_GIT'], *args])
@@ -168,8 +180,9 @@ class PromotionTests(unittest.TestCase):
         openssl.write_text('#!/bin/bash\nif [[ "$1" == dgst ]]; then printf offline-signature; else exec "$REAL_OPENSSL" "$@"; fi\n')
         openssl.chmod(0o755)
         self.prs, self.writes = self.root / 'prs.json', self.root / 'writes.txt'
-        self.fetch_trace = self.root / 'fetch.json'
+        self.fetch_trace, self.remote_trace = self.root / 'fetch.json', self.root / 'remote.json'
         self.fetch_trace.write_text('[]')
+        self.remote_trace.write_text('[]')
         sleep = self.bin / 'sleep'
         sleep.write_text('#!/bin/bash\n[[ "$*" == 5 ]]\n')
         sleep.chmod(0o755)
@@ -180,7 +193,7 @@ class PromotionTests(unittest.TestCase):
         self.env.update(PATH=str(self.bin) + ':' + self.env['PATH'], REAL_GIT=REAL_GIT, REAL_OPENSSL=REAL_OPENSSL,
                         REAL_PYTHON=REAL_PYTHON,
                         PUBLIC_BARE=str(self.public_bare), PUBLIC_BASE=self.base, PRS=str(self.prs), WRITES=str(self.writes),
-                        FETCH_TRACE=str(self.fetch_trace),
+                        FETCH_TRACE=str(self.fetch_trace), REMOTE_TRACE=str(self.remote_trace),
                         SOURCE_SHA=self.source, SOURCE_BRANCH='master', EXPECTED_SOURCE_SHA=self.source,
                         AONE_TRIGGER_MODE='AGENT', AGENT_TASK_APPROVED='true', GITHUB_REPOSITORY='wuying-team/wuying-sdk',
                         AONE_PIPELINE_RUN_ID='123', AONE_PIPELINE_URL='https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/123',
@@ -287,6 +300,30 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.writes.read_text().splitlines().count('branch'), 1)
         self.assertEqual(self.writes.read_text().splitlines().count('pr'), 1)
         self.assertNotIn('auto-merge', self.writes.read_text())
+
+    def test_transient_remote_reads_retry_without_replaying_writes(self):
+        result = self.run_promotion(execute=True, MAIN_REMOTE_FAILURES='2', BRANCH_REMOTE_FAILURES='2')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = json.loads(self.remote_trace.read_text())
+        self.assertEqual([call['target'] for call in calls],
+                         ['main', 'main', 'main', 'branch', 'branch', 'branch', 'branch', 'main'])
+        self.assertTrue(all('http.lowSpeedLimit=1' in call['args'] for call in calls))
+        self.assertTrue(all('http.lowSpeedTime=60' in call['args'] for call in calls))
+        self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-review')
+
+    def test_permanent_remote_read_failure_stops_after_three_without_mutation(self):
+        for target in ('main', 'branch'):
+            with self.subTest(target=target):
+                self.remote_trace.write_text('[]')
+                self.writes.write_text('')
+                result = self.run_promotion(execute=True, **{target.upper() + '_REMOTE_FAILURES': '3'})
+                self.assertNotEqual(result.returncode, 0)
+                calls = json.loads(self.remote_trace.read_text())
+                self.assertEqual(sum(call['target'] == target for call in calls), 3)
+                self.assertEqual(self.writes.read_text().splitlines(), ['token'])
+                self.assertFalse(self.mapping['pullRequestUrl'])
+                self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
 
     def test_partial_success_saves_mapping_and_never_retries(self):
         for mode, stage in [('NO_APPLY_PUSH', 'branch-requested'), ('NO_APPLY_PR', 'pr-requested')]:
