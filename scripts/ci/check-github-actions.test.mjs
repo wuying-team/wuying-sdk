@@ -72,7 +72,7 @@ for (const [dependency, version] of [['vite', '6.4.4'], ['vitest', '4.1.11']]) {
   });
 }
 
-for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'promote-github.yml', 'publish-node-anpm.yml']) {
+for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'publish-node-anpm.yml']) {
   const entryPath = ['pipeline-ci.yml', 'bootstrap-github.yml'].includes(entry)
     ? `docs/archive/cicd/legacy-aoneci/${entry}` : `.aoneci/${entry}`;
   for (const name of ['node-sdk-compatibility', 'go-sdk-compatibility']) {
@@ -291,17 +291,14 @@ for (const [file, python, minor, indent] of [
 }
 
 for (const [name, mutate, expected] of [
-  ['Agent 授权默认打开', root => editText(root, '.aoneci/release-prepare.yml',
-    '    type: boolean\n    default: false', '    type: boolean\n    default: true'), /explicit Agent authorization/],
   ['导入伪造人工触发', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
     'AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"', 'AONE_TRIGGER_MODE: "MANUAL"'), /import: preview|real trigger/],
-  ['晋级默认执行', root => editText(root, '.aoneci/promote-github.yml',
-    'name: 创建公开分支和 PR（默认仅预演）\n    type: boolean\n    default: false',
-    'name: 创建公开分支和 PR（默认仅预演）\n    type: boolean\n    default: true'), /execution and auto-merge/],
+  ['晋级失去 Certification 主动调用', root => editText(root, '.aoneci/ci-certify.yml',
+    '    uses: use-pipeline\n', ''), /automatically drive/],
   ['晋级预检泄漏私钥', root => editText(root, '.aoneci/include/jobs/promote-github.yaml',
-    'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /must not inherit write credentials/],
-  ['晋级写入失去执行条件', root => editText(root, '.aoneci/promote-github.yml',
-    '    when: ${{params.execute_promotion}}\n', ''), /must not inherit write credentials/],
+    'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /automatically drive/],
+  ['晋级写入退回预演', root => editText(root, '.aoneci/promote-github.yml',
+    '          EXECUTE_PROMOTION: "true"\n', '          EXECUTE_PROMOTION: "false"\n'), /automatically drive/],
   ['导入预演泄漏身份', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
     'envs:\n', 'envs:\n  WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"\n'), /preview must be credential-free/],
   ['anpm 上传失去执行条件', root => editText(root, '.aoneci/publish-node-anpm.yml',
@@ -310,10 +307,8 @@ for (const [name, mutate, expected] of [
     '          test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"\n', ''), /security dispatch: missing executable command/],
   ['依赖复核扩大到显式事件', root => editText(root, '.github/workflows/security.yml',
     "    if: github.event_name == 'pull_request'", "    if: github.event_name != 'schedule'"), /dependency review stays PR-only/],
-  ['公开发布遗漏环境回读', root => editText(root, '.github/workflows/publish-node.yml',
-    '          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production\n', ''), /publish-node.yml: missing executable command/],
-  ['批次发布复用写身份核验保护', root => editText(root, '.github/workflows/release.yml',
-    'PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}', 'PROTECTION_READ_TOKEN: ${{ github.token }}'), /independent read identity/],
+  ['批次发布重新引入草稿', root => editText(root, '.github/workflows/release.yml',
+    'batch-release.py finish', 'batch-release.py draft --draft'), /without draft/],
   ['包声明与锁文件不一致', root => editJson(root, 'packages/js-sdk/package.json', data => {
     data.engines.node = '>=18';
   }), /minimum supported Node/],
@@ -403,8 +398,8 @@ for (const [name, mutate, expected] of [
   ['质量汇总重新依赖晋级资格', root => editText(root, '.github/workflows/ci.yml',
     'needs: [changes, node, go, java, cli, android, ios, contracts, release-contracts, docs, docs-site]',
     'needs: [changes, promotion-policy, node, go, java, cli, android, ios, contracts, release-contracts, docs, docs-site]'), /quality aggregate must not depend/],
-  ['普通 PR 被要求满足晋级资格', root => editText(root, '.github/workflows/ci.yml',
-    "if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')", "if: github.event_name == 'pull_request'"), /promotion eligibility must be independent/],
+  ['普通 PR 跳过晋级资格失败', root => editText(root, '.github/workflows/ci.yml',
+    '    name: Promotion eligibility\n    runs-on:', "    name: Promotion eligibility\n    if: startsWith(github.head_ref, 'promote/')\n    runs-on:"), /promotion eligibility must be independent/],
   ['移动源码归档遗漏', root => editText(root, '.aoneci/include/jobs/go-sdk-check.yaml',
     '      name: android-sdk-source', '      name: disabled-android'), /missing android source-only archive/],
 ]) {

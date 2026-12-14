@@ -293,15 +293,23 @@ class DistributionTests(unittest.TestCase):
         with patch.object(api, 'get', side_effect=PermissionError('模拟只读权限不足')):
             with self.assertRaises(PermissionError): d.production_gate(api, 'npm-production')
 
-    def test_protection_reader_never_inherits_writer_credentials(self):
-        env = {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟写身份', 'NODE_AUTH_TOKEN': '模拟包仓身份',
-               'PROTECTION_READ_TOKEN': '模拟只读身份', 'PROTECTION_READONLY_CONFIRMED': 'true'}
+    def test_legacy_reader_isolates_protection_and_draft_asset_identity(self):
+        env = {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟工作流身份', 'NODE_AUTH_TOKEN': '模拟包仓身份',
+               'PROTECTION_READ_TOKEN': '模拟一次性身份', 'PROTECTION_READONLY_CONFIRMED': 'true'}
         with patch.dict(os.environ, env, clear=True), patch.object(d, 'command', return_value=b'{}') as command:
-            d.GitHub(readonly=True).get('')
+            api = d.GitHub(readonly=True)
+            api.get('')
             self.assertEqual(command.call_args.args[0][-1], 'repos/' + d.REPOSITORY)
-            self.assertEqual(command.call_args.kwargs['env'], {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟只读身份'})
+            self.assertEqual(command.call_args.kwargs['env'],
+                             {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟一次性身份'})
+            command.reset_mock()
+            api.download_release_asset(7)
+            self.assertTrue(any('releases/assets/7' in item for item in command.call_args.args[0]))
+            self.assertEqual(command.call_args.kwargs['env']['GH_TOKEN'], '模拟一次性身份')
+            self.assertNotIn('NODE_AUTH_TOKEN', command.call_args.kwargs['env'])
             command.reset_mock(); os.environ['PROTECTION_READONLY_CONFIRMED'] = 'false'
-            with self.assertRaises(ValueError): d.GitHub(readonly=True).get('')
+            with self.assertRaises(ValueError):
+                api.get('')
             command.assert_not_called()
 
     def test_registry_branch_permissions_and_auth_fail_closed(self):
@@ -403,7 +411,7 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(mapping["internalCommit"], S)
         self.assertEqual(mapping["sourceRunAttempt"], 1)
         self.assertEqual(mapping["artifactId"], 99)
-        self.assertEqual(mapping["publicApprovalMode"], "review")
+        self.assertEqual(mapping["publicApprovalMode"], "native-rules-auto-merge")
 
     def test_github_preflight_uses_independent_readonly_identity(self):
         args = SimpleNamespace(branch='main', commit=Q, run_id='100')
@@ -419,10 +427,11 @@ class DistributionTests(unittest.TestCase):
                 d.preflight_github(args)
         github.assert_called_once_with(readonly=True)
 
-    def test_github_accepts_human_merge_of_current_snapshot_without_duplicate_review(self):
+    def test_github_does_not_duplicate_internal_release_approval(self):
         api = FakeGitHub()
         api.lists["pulls/7/reviews"].clear()
-        self.assertEqual(d.github_gate(api, Q, "100")["publicApprovalMode"], "manual-merge")
+        api.objects["pulls/7"]["merged_by"].update(type="Bot")
+        self.assertEqual(d.github_gate(api, Q, "100")["publicApprovalMode"], "native-rules-auto-merge")
 
     def test_github_pr_runs_survive_empty_post_merge_pull_request_links(self):
         api = FakeGitHub()
@@ -456,9 +465,6 @@ class DistributionTests(unittest.TestCase):
             lambda api: api.lists["actions/runs/100/attempts/1/jobs"].pop(),
             lambda api: api.objects["git/commits/" + P].update(parents=[]),
             lambda api: api.objects["git/commits/" + P]["tree"].update(sha=B),
-            lambda api: (api.lists["pulls/7/reviews"].clear(), api.objects["pulls/7"]["merged_by"].update(type="Bot")),
-            lambda api: (api.lists["pulls/7/reviews"][0].update(commit_id=B), api.objects["pulls/7"]["merged_by"].update(type="Bot")),
-            lambda api: api.lists["pulls/7/reviews"].append({"state": "CHANGES_REQUESTED", "user": {"id": 1}}),
             lambda api: api.objects["pulls/7"].update(merged=False),
             lambda api: api.lists["actions/runs/100/artifacts"][0].update(expired=True),
             lambda api: api.lists["actions/runs/100/artifacts"][0].update(created_at="2025"),
@@ -718,22 +724,19 @@ class DistributionTests(unittest.TestCase):
             api.lists['releases'] = [release]
             api.objects['git/ref/tags/js/v1.0.0'] = {'object': {'type': 'tag', 'sha': P}}
             api.objects['git/tags/' + P] = {'object': {'type': 'commit', 'sha': Q}}
-            def download(items):
-                index = int(items[2].rsplit('/', 1)[1])
-                return (root / files[index]).read_bytes()
-            with patch.object(d, 'command', side_effect=download):
+            api.download_release_asset = lambda asset_id: (root / files[asset_id]).read_bytes()
+            d.release_draft(api, '1.0.0', Q, root, files)
+            api.objects['git/tags/' + P]['object']['sha'] = B
+            with self.assertRaises(ValueError):
                 d.release_draft(api, '1.0.0', Q, root, files)
-                api.objects['git/tags/' + P]['object']['sha'] = B
-                with self.assertRaises(ValueError):
-                    d.release_draft(api, '1.0.0', Q, root, files)
-                api.objects['git/tags/' + P]['object']['sha'] = Q
-                api.lists['releases'].append(copy.deepcopy(release))
-                with self.assertRaises(ValueError):
-                    d.release_draft(api, '1.0.0', Q, root, files)
-                api.lists['releases'].pop()
-                release['assets'].append({'id': 4, 'name': 'extra.tgz'})
-                with self.assertRaises(ValueError):
-                    d.release_draft(api, '1.0.0', Q, root, files)
+            api.objects['git/tags/' + P]['object']['sha'] = Q
+            api.lists['releases'].append(copy.deepcopy(release))
+            with self.assertRaises(ValueError):
+                d.release_draft(api, '1.0.0', Q, root, files)
+            api.lists['releases'].pop()
+            release['assets'].append({'id': 4, 'name': 'extra.tgz'})
+            with self.assertRaises(ValueError):
+                d.release_draft(api, '1.0.0', Q, root, files)
 
     def test_publish_command_exact_archive_no_rebuild(self):
         with patch.object(d, "command") as command:

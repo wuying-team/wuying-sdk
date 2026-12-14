@@ -72,6 +72,14 @@ steps:
       test "${{git.branch}}" = master
       test "$source_sha" = "${{git.commitId}}"
       python3 scripts/ci/toolchain.py check
+      authorization_args=()
+      mapfile -t release_plans < <(git diff --name-only --diff-filter=AM "$source_sha^1" "$source_sha" -- 'releases/*.json')
+      test "${#release_plans[@]}" -le 1
+      if [ "${#release_plans[@]}" -eq 1 ]; then
+        python3 scripts/release/release-authorization.py create-from-merge \
+          --output .ci-results/certification/release-authorization.json
+        authorization_args+=(--release-authorization .ci-results/certification/release-authorization.json)
+      fi
       python3 scripts/ci/cicd_v2.py cert-create \
         --source-commit "$source_sha" \
         --source-tree "$source_tree" \
@@ -81,6 +89,7 @@ steps:
         --statuses .ci-results/certification/task-statuses.json \
         --artifacts _output/certification-artifacts \
         --toolchain-lock .ci/toolchains/toolchain-lock.json \
+        "${authorization_args[@]}" \
         --output .ci-results/certification/certification.json
       python3 scripts/ci/cicd_v2.py cert-verify \
         --file .ci-results/certification/certification.json \

@@ -24,8 +24,9 @@
 
 - [当前架构](architecture.md)：跨语言依赖与生成关系。
 - [仓库迁移说明](repository-migration.md)：目录映射、开发影响、收益和当前阻塞项。
-- [CI/CD 与公开晋级](ci-cd.md)：Aone 准入、审计快照、GitHub 规则和正式发布规划。
-- [CI/CD v2 重构方案](cicd-v2-refactor-plan.md)：AI-first 开发发布、审批协议、目标任务图、版本与 Release 模型及分阶段迁移。
+- [CI/CD 与发布](ci-cd.md)：当前两个人工节点、Aone Agentic、Certification、GitHub 晋级和正式发布操作手册。
+- [AI-first CI/CD 与人工 Release CR](cicd-ai-first-release-plan.md)：目标架构、信任边界、迁移和验收清单。
+- [CI/CD v2 重构方案](cicd-v2-refactor-plan.md)：已被新方案取代的历史设计与迁移记录。
 - [Aone CI 八入口收敛方案](aoneci-entry-consolidation.md)：平台保留/退出任务 ID、合并职责、切换顺序与回退边界。
 - [内网 CI Toolchain 与 Certification 稳定性改造方案](ci-toolchain-hardening-plan.md)：外网依赖分流、分层工具链镜像、内网 OSS、工具链证据及 AI-first 升级审批。
 - [Release v2 记录约定](../releases/README.md)：版本计划、Release Notes、渠道回读结果及 S/P/Q 的记录规则。

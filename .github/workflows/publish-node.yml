@@ -43,8 +43,6 @@ env:
   SOURCE_SHA: ${{ inputs.source_sha }}
   CI_RUN_ID: ${{ inputs.ci_run_id }}
   BATCH: ${{ inputs.batch }}
-  PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
-  PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
 
 jobs:
   preflight:
@@ -52,6 +50,9 @@ jobs:
     if: github.repository == 'wuying-team/wuying-sdk' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
+      PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -75,7 +76,7 @@ jobs:
           set -euo pipefail
           [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
-          python3 scripts/release/node-distribution.py preflight-github \
+          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py preflight-github \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
             --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --branch main --batch "$BATCH"
       - name: 运行本地发布门禁测试（无 npm 写身份）
@@ -106,7 +107,6 @@ jobs:
           include-hidden-files: true
           retention-days: 90
           if-no-files-found: error
-
   publish:
     name: 受保护 npm 正式发布
     needs: preflight
@@ -122,6 +122,8 @@ jobs:
     env:
       NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
       GH_TOKEN: ${{ github.token }}
+      PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
+      PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -149,7 +151,7 @@ jobs:
         if: inputs.authentication == 'oidc'
         run: |
           set -euo pipefail
-          python3 scripts/release/node-distribution.py publish-npm \
+          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
             --commit "$SOURCE_SHA" --branch main --auth oidc --execute --approved
       - name: 首包初始化发布（仅本步骤临时注入团队 token）
@@ -160,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
-          python3 scripts/release/node-distribution.py publish-npm \
+          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
             --commit "$SOURCE_SHA" --branch main --auth initial-token --execute --approved
       - name: 始终上传 npm 回读审计（不上传认证配置）
@@ -226,6 +228,8 @@ jobs:
     env:
       NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
       GH_TOKEN: ${{ github.token }}
+      PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
+      PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

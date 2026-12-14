@@ -33,6 +33,53 @@ export function bumpVersion(value, bump) {
   return value;
 }
 
+function sourceDate(root, source) {
+  const timestamp = Number(execFileSync('git', ['show', '-s', '--format=%ct', source], { cwd: root, encoding: 'utf8' }).trim());
+  requireValue(Number.isSafeInteger(timestamp) && timestamp > 0, '来源提交时间非法');
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(timestamp * 1000));
+  const field = (type) => parts.find((item) => item.type === type)?.value;
+  return `${field('year')}${field('month')}${field('day')}`;
+}
+
+export async function discover({ root, source, historyRef = source }) {
+  requireValue(COMMIT.test(source), '必须指定完整来源提交');
+  const index = await historyIndex(root, { ref: historyRef });
+  const pending = [];
+  for (const file of await listFragmentFiles(root)) {
+    const relative = path.relative(root, file).split(path.sep).join('/');
+    const bytes = await readSafe(root, relative);
+    const checked = validateFragmentText(bytes.toString(), relative);
+    requireValue(!checked.errors.length, `${relative}：${checked.errors.join('；')}`);
+    const id = path.basename(file, '.md'), sha256 = hash(bytes);
+    requireValue(!index.archives.has(id), `旧分支带回已归档片段：${id}`);
+    requireValue(!index.identities.has(id) || index.identities.get(id) === sha256, `旧片段摘要改变：${id}`);
+    const packages = Object.fromEntries(Object.entries(checked.fragment.packages)
+      .filter(([unit]) => !index.consumed.has(key(id, unit))));
+    if (Object.keys(packages).length) pending.push({ id, path: relative, sha256, packages });
+  }
+  const selected = new Set();
+  for (const fragment of pending) {
+    for (const [unit, bump] of Object.entries(fragment.packages)) if (bump !== 'none') selected.add(unit);
+  }
+  const previousCli = [...index.plans.values()].some(({ plan }) => plan.packages.some((item) => item.unit === 'cli'));
+  if (selected.has('js-sdk') && previousCli) selected.add('cli');
+  const units = UNITS.filter((unit) => selected.has(unit));
+  const date = sourceDate(root, source);
+  const sequence = Math.max(0, ...[...index.plans.keys()]
+    .filter((batch) => batch.startsWith(date + '.')).map((batch) => Number(batch.split('.')[1]))) + 1;
+  return {
+    schemaVersion: 1,
+    status: units.length ? 'release-required' : 'no-release',
+    sourceCommit: source,
+    batchId: units.length ? `${date}.${sequence}` : null,
+    selectedUnits: units,
+    fragmentCount: pending.length,
+    fragments: pending,
+  };
+}
+
 export async function packageMetadata(root, unit, config = CONFIG) {
   const definition = config.units[unit];
   requireValue(definition && UNITS.includes(unit), '发布单元非法');
@@ -110,7 +157,7 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
           || (previousUnit.linkedFrom && item.includedUnits.includes(previousUnit.linkedFrom)));
         const archived = relevant.length > 0 && relevant.every((item) => index.archives.has(item.id));
         const proof = completions.get(plan.batchId)?.units?.find((item) => item.unit === unit);
-        const channels = previousUnit.requiredChannels ?? (unit === 'js-sdk' ? ['anpm', 'npm', 'githubRelease'] : ['githubRelease']);
+        const channels = previousUnit.requiredChannels ?? CONFIG.units[unit].channels;
         requireValue(archived || (proof?.version === previousUnit.version
           && channels.every((channel) => proof.channels?.[channel]?.status === 'verified')), `${unit} 旧批次 ${plan.batchId} 尚未正式完成，应恢复原批次`);
       }
@@ -134,7 +181,7 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
     packages.push({ unit, name: metadata.definition.name, previousVersion: baseline, version, bump, firstRelease,
       ...(unit === 'cli' && linkedCli ? { linkedFrom: 'js-sdk' } : {}),
       publishRequired, tag: `release/${batch}`, changelog: `${metadata.definition.directory}/CHANGELOG.md`,
-      requiredChannels: publishRequired ? [...(unit === 'js-sdk' ? ['anpm'] : []), ...metadata.definition.channels] : [], distribution });
+      requiredChannels: publishRequired ? [...metadata.definition.channels] : [], distribution });
     if (metadata.definition.kind === 'npm') {
       await addChange(metadata.definition.versionFile, encode({ ...metadata.value, version }));
       const lockPath = `${metadata.definition.directory}/package-lock.json`;
@@ -233,7 +280,7 @@ export async function archive({ root, source, batch, evidence, verifyEvidence, h
     requireValue(entry?.sha256 === receipt.planSha256, '验收记录不对应当前历史计划');
     for (const unit of entry.plan.packages) {
       const found = receipt.units?.find((item) => item.unit === unit.unit);
-      const channels = unit.requiredChannels ?? (unit.unit === 'js-sdk' ? ['anpm', 'npm', 'githubRelease'] : ['githubRelease']);
+      const channels = unit.requiredChannels ?? CONFIG.units[unit.unit].channels;
       requireValue(found?.version === unit.version && channels.every((channel) => found.channels?.[channel]?.status === 'verified'), '正式渠道验收不完整');
       requireValue(!completion.has(`${receipt.batchId}\0${unit.unit}`), '验收批次重复');
       completion.set(`${receipt.batchId}\0${unit.unit}`, receipt);
@@ -245,7 +292,8 @@ export async function archive({ root, source, batch, evidence, verifyEvidence, h
     const bytes = await readSafe(root, relative), id = path.basename(file, '.md');
     const checked = validateFragmentText(bytes.toString(), relative);
     requireValue(!checked.errors.length && !index.archives.has(id), '活跃片段非法或重复归档');
-    if (!Object.keys(checked.fragment.packages).every((unit) => {
+    const consumedUnits = Object.keys(checked.fragment.packages).filter((unit) => index.consumed.has(key(id, unit)));
+    if (!consumedUnits.length || !consumedUnits.every((unit) => {
       const entry = index.consumed.get(key(id, unit));
       return entry && entry.sha256 === hash(bytes) && completion.has(`${entry.batchId}\0${unit}`);
     })) continue;
@@ -253,8 +301,8 @@ export async function archive({ root, source, batch, evidence, verifyEvidence, h
     requireValue(!(await readSafe(root, archivePath, { optional: true })), '归档目的已存在，请核查重跑');
     files.push({ path: relative, beforeSha256: hash(bytes), afterSha256: null, contentBase64: null });
     files.push({ path: archivePath, beforeSha256: null, afterSha256: hash(bytes), contentBase64: bytes.toString('base64') });
-    entries.push({ id, path: relative, archivePath, sha256: hash(bytes), units: Object.keys(checked.fragment.packages),
-      batches: Object.keys(checked.fragment.packages).map((unit) => ({ unit, batchId: index.consumed.get(key(id, unit)).batchId })) });
+    entries.push({ id, path: relative, archivePath, sha256: hash(bytes), units: consumedUnits,
+      batches: consumedUnits.map((unit) => ({ unit, batchId: index.consumed.get(key(id, unit)).batchId })) });
   }
   requireValue(entries.length, '没有全部完成且可以归档的片段');
   const manifestPath = `releases/archive/${batch}/manifest.json`;
@@ -377,8 +425,15 @@ async function main() {
     evidence: { type: 'string', multiple: true }, completed: { type: 'string', multiple: true }, base: { type: 'string' }, report: { type: 'string' },
   } });
   const mode = positionals[0];
-  requireValue(positionals.length === 1 && ['prepare', 'validate', 'archive', 'verify-report'].includes(mode), '用法：release-plan.mjs prepare|validate|archive --source <完整 master SHA> --batch <批次>');
+  requireValue(positionals.length === 1 && ['discover', 'prepare', 'validate', 'archive', 'verify-report'].includes(mode), '用法：release-plan.mjs discover|prepare|validate|archive --source <完整 master SHA> --batch <批次>');
   const root = process.cwd();
+  if (mode === 'discover') {
+    requireValue(COMMIT.test(values.source), '必须指定完整来源提交');
+    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+    requireValue(git('rev-parse', 'HEAD') === values.source, '发现任务必须检出固定来源提交');
+    console.log(JSON.stringify(await discover({ root, source: values.source }), null, 2));
+    return;
+  }
   if (mode === 'validate') { await validatePlan({ root, batch: values.batch, historyRef: values.base }); return; }
   if (mode === 'verify-report') {
     const report = JSON.parse(await readSafe(root, values.report));

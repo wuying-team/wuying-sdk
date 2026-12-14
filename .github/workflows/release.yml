@@ -1,6 +1,9 @@
 name: Release SDK Batch
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
     inputs:
       source_sha:
@@ -12,22 +15,9 @@ on:
         required: true
         type: string
       batch:
-        description: 已审核的新批次 YYYYMMDD.N（旧首发继续 publish-node.yml）
+        description: 已审核的新批次 YYYYMMDD.N
         required: true
         type: string
-      execute:
-        description: 执行正式发布，默认只预检
-        default: false
-        type: boolean
-      approved:
-        description: 已获得本批正式发布批准
-        default: false
-        type: boolean
-      authentication:
-        description: Node 公共 npm 认证方式
-        type: choice
-        default: oidc
-        options: [oidc, initial-token]
 
 permissions:
   contents: read
@@ -38,25 +28,86 @@ concurrency:
   group: node-npm-publication
   cancel-in-progress: false
 
-env:
-  SOURCE_SHA: ${{ inputs.source_sha }}
-  CI_RUN_ID: ${{ inputs.ci_run_id }}
-  BATCH: ${{ inputs.batch }}
-  BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
-  PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}
-  PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}
-
 jobs:
+  resolve:
+    name: 解析审核批次
+    if: >-
+      github.repository == 'wuying-team/wuying-sdk' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_release: ${{ steps.resolve.outputs.has_release }}
+      source_sha: ${{ steps.resolve.outputs.source_sha }}
+      ci_run_id: ${{ steps.resolve.outputs.ci_run_id }}
+      batch: ${{ steps.resolve.outputs.batch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.source_sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - id: resolve
+        name: 只从本次公开投影读取 Release Plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AUTO_SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          AUTO_CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          MANUAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          MANUAL_CI_RUN_ID: ${{ inputs.ci_run_id }}
+          MANUAL_BATCH: ${{ inputs.batch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = workflow_run ]; then
+            source_sha="$AUTO_SOURCE_SHA"
+            ci_run_id="$AUTO_CI_RUN_ID"
+            mapfile -t plans < <(git diff --name-only --diff-filter=AM "$source_sha^1" "$source_sha" -- 'releases/*.json')
+            if [ "${#plans[@]}" -eq 0 ]; then
+              printf 'has_release=false\nsource_sha=%s\nci_run_id=%s\nbatch=\n' "$source_sha" "$ci_run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            test "${#plans[@]}" -eq 1
+            batch="$(basename "${plans[0]}" .json)"
+          else
+            source_sha="$MANUAL_SOURCE_SHA"
+            ci_run_id="$MANUAL_CI_RUN_ID"
+            batch="$MANUAL_BATCH"
+          fi
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$ci_run_id" =~ ^[1-9][0-9]*$ ]]
+          [[ "$batch" =~ ^[0-9]{8}\.[1-9][0-9]*$ ]]
+          test "$(git rev-parse HEAD)" = "$source_sha"
+          python3 - "$batch" <<'PY'
+          import json, pathlib, re, sys
+          batch = sys.argv[1]
+          path = pathlib.Path('releases') / f'{batch}.json'
+          plan = json.loads(path.read_text())
+          assert plan.get('schemaVersion') == 1 and plan.get('status') == 'planned'
+          assert plan.get('batchId') == batch and re.fullmatch(r'\d{8}\.[1-9]\d*', batch)
+          assert any(item.get('publishRequired') is True for item in plan.get('packages', []))
+          PY
+          printf 'has_release=true\nsource_sha=%s\nci_run_id=%s\nbatch=%s\n' "$source_sha" "$ci_run_id" "$batch" >> "$GITHUB_OUTPUT"
+
   preflight:
     name: 批次制品预检
-    if: github.repository == 'wuying-team/wuying-sdk' && github.ref == 'refs/heads/main'
+    needs: resolve
+    if: needs.resolve.outputs.has_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
+      BATCH: ${{ needs.resolve.outputs.batch }}
+      BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
     outputs:
       has_node: ${{ steps.plan.outputs.has_node }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: 在执行仓库脚本前绑定本次 Q
@@ -64,7 +115,6 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          test "$GITHUB_SHA" = "$SOURCE_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -83,29 +133,14 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('has_node=' + str(selected).lower() + '\n')
           PY
-      - name: 执行模式必须获批且对应渠道启用
+      - name: 已审核批次必须启用对应渠道
         env:
-          EXECUTE: ${{ inputs.execute }}
-          APPROVED: ${{ inputs.approved }}
           HAS_NODE: ${{ steps.plan.outputs.has_node }}
           NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
         run: |
           set -euo pipefail
-          if [ "$EXECUTE" = true ]; then
-            test "$APPROVED" = true
-            test "$BATCH_RELEASE_ENABLED" = true
-            if [ "$HAS_NODE" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
-          fi
-      - name: 写入前只读核验实际主干及对应生产审批环境
-        if: inputs.execute
-        env:
-          HAS_NODE: ${{ steps.plan.outputs.has_node }}
-        run: |
-          set -euo pipefail
-          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production
-          if [ "$HAS_NODE" = true ]; then
-            python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production
-          fi
+          test "$BATCH_RELEASE_ENABLED" = true
+          if [ "$HAS_NODE" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-release-inputs
@@ -116,36 +151,9 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  draft:
-    name: 批次草稿与附件
-    needs: preflight
-    if: inputs.execute && inputs.approved && vars.WUYING_BATCH_RELEASE_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: release-production
-    permissions:
-      contents: write
-      actions: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22.22.2
-      - name: 回读原包并创建或复用草稿（不覆盖附件）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
-          python3 scripts/release/batch-release.py draft --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --execute --approved
-
   publish-node:
     name: 公共 npm 发布
-    needs: [preflight, draft]
+    needs: [resolve, preflight]
     if: needs.preflight.outputs.has_node == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -156,10 +164,14 @@ jobs:
       pull-requests: read
       id-token: write
     env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
+      BATCH: ${{ needs.resolve.outputs.batch }}
       NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -171,23 +183,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
-      - name: OIDC 发布（无 token 回退）
-        if: inputs.authentication == 'oidc'
+      - name: OIDC 发布（无长期 token 回退）
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/batch-release.py publish-node --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --auth oidc --execute --approved
-      - name: 首包初始化 token（只在此步骤使用）
-        if: inputs.authentication == 'initial-token'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NODE_AUTH_TOKEN: ${{ secrets.WUYING_NPM_INITIAL_TOKEN }}
-          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/batch-npm-initial.npmrc
-        run: |
-          set -euo pipefail
-          umask 077
-          trap 'unlink "$NPM_CONFIG_USERCONFIG"' EXIT
-          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
-          python3 scripts/release/batch-release.py publish-node --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --auth initial-token --execute --approved
+        run: python3 scripts/release/batch-release.py publish-node --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --auth oidc
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -199,12 +198,17 @@ jobs:
 
   consumer:
     name: 无写凭据的 npm 安装验收
-    needs: publish-node
+    needs: [resolve, publish-node]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
+      BATCH: ${{ needs.resolve.outputs.batch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -230,14 +234,19 @@ jobs:
           if-no-files-found: error
 
   finish:
-    name: 正式批次 Release
-    needs: [preflight, draft, publish-node, consumer]
+    name: 正式批次 Release 与附件
+    needs: [resolve, preflight, publish-node, consumer]
     if: >-
-      always() && !cancelled() && needs.draft.result == 'success' &&
-      (needs.preflight.outputs.has_node != 'true' || needs.consumer.result == 'success')
+      always() && !cancelled() && needs.preflight.result == 'success' &&
+      (needs.preflight.outputs.has_node != 'true' ||
+       (needs.publish-node.result == 'success' && needs.consumer.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release-production
+    env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
+      BATCH: ${{ needs.resolve.outputs.batch }}
     permissions:
       contents: write
       actions: read
@@ -245,6 +254,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -259,10 +269,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-consumer-audit --dir .ci-results/batch-release
-      - name: 回读所有渠道后将草稿转正式
+      - name: 回读所有渠道后一次性创建正式 Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/batch-release.py finish --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --execute --approved
+        run: python3 scripts/release/batch-release.py finish --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-public-acceptance

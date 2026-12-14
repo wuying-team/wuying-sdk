@@ -5,7 +5,7 @@ JAVA_SDK := packages/java-sdk
 CLI := packages/cli
 JAVA_SDK_RUNTIME ?= 11
 
-.PHONY: test-node test-go test-java test-cli test-android-host check-parity check-changes check-first-release check-node-distribution check-release check-toolchain check-cicd-v2 ci-change ci-doctor release-verify llms check-docs check-ci
+.PHONY: test-node test-go test-java test-cli test-android-host check-parity check-changes check-first-release check-node-distribution check-release check-toolchain check-cicd-v2 ci-change ci-doctor release-verify llms check-docs check-ci-public check-ci-internal check-ci
 
 test-node:
 	npm test --prefix $(NODE_SDK)
@@ -40,8 +40,8 @@ check-node-distribution:
 
 check-release:
 	node --test scripts/release/release-plan.test.mjs
+	python3 scripts/release/release_authorization_test.py
 	python3 scripts/release/batch_release_test.py
-	python3 scripts/release/release_request_test.py
 	python3 scripts/release/release_v2_test.py
 
 check-cicd-v2:
@@ -77,7 +77,7 @@ check-docs:
 	node scripts/check-docs.mjs
 	node scripts/build-llms-txt.mjs --check
 
-check-ci: check-changes check-release check-toolchain check-cicd-v2
+check-ci-public: check-changes check-release check-toolchain check-cicd-v2
 	python3 scripts/ci/public_projection_test.py
 	node --test scripts/ci/check-github-actions.test.mjs
 	node scripts/ci/check-github-actions.mjs
@@ -90,3 +90,9 @@ check-ci: check-changes check-release check-toolchain check-cicd-v2
 	bash -n scripts/ci/package-artifacts.sh
 	python3 scripts/ci/artifacts_test.py
 	python3 scripts/release/node_distribution_test.py
+
+check-ci-internal:
+	python3 scripts/ci/internal_release_cr_contract_test.py
+	bash scripts/ci/check-public-snapshot.sh
+
+check-ci: check-ci-public check-ci-internal

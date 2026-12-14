@@ -18,7 +18,7 @@ def legacy():
     return {"schemaVersion": 1, "batchId": "20261208.1", "status": "planned", "initialRelease": False,
             "packages": [{"unit": "js-sdk", "name": "@wuying-team/wuying-sdk", "version": "1.1.0",
                           "previousVersion": "1.0.0", "bump": "minor", "publishRequired": True,
-                          "requiredChannels": ["anpm", "npm", "githubRelease"],
+                          "requiredChannels": ["npm", "githubRelease"],
                           "releaseNotes": "### Added\n\n新增稳定能力。"}],
             "fragments": [{"id": "feature", "path": ".changes/feature.md", "sha256": "b" * 64,
                            "includedUnits": ["js-sdk"]}], "deferredUnits": ["cli"]}
@@ -53,9 +53,9 @@ class ReleaseV2Tests(unittest.TestCase):
     def test_result_distinguishes_completed_partial_and_failed(self):
         plan = v2.migrate_legacy(legacy(), COMMIT); plan_bytes = v2.canonical(plan)
         cases = [
-            ("completed", {"anpm": "verified", "npm": "verified", "githubRelease": "verified"}),
-            ("partial", {"anpm": "failed", "npm": "verified", "githubRelease": "verified"}),
-            ("failed", {"anpm": "failed", "npm": "failed", "githubRelease": "failed"}),
+            ("completed", {"npm": "verified", "githubRelease": "verified"}),
+            ("partial", {"npm": "failed", "githubRelease": "verified"}),
+            ("failed", {"npm": "failed", "githubRelease": "failed"}),
         ]
         for overall, channels in cases:
             with self.subTest(overall=overall):
@@ -64,7 +64,7 @@ class ReleaseV2Tests(unittest.TestCase):
 
     def test_result_rejects_wrong_plan_digest_and_false_completed(self):
         plan = v2.migrate_legacy(legacy(), COMMIT); plan_bytes = v2.canonical(plan)
-        result = self.result(plan, plan_bytes, {"overall": "completed", "anpm": "failed", "npm": "verified", "githubRelease": "verified"})
+        result = self.result(plan, plan_bytes, {"overall": "completed", "npm": "failed", "githubRelease": "verified"})
         with self.assertRaisesRegex(v2.ReleaseError, "汇总状态"):
             v2.validate_result(result, plan, plan_bytes)
         result["status"] = "partial"; result["planSha256"] = "0" * 64

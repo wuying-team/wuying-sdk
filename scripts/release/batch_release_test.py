@@ -28,7 +28,7 @@ def plan_fixture(units=('js-sdk', 'cli', 'java-sdk', 'go-mobile')):
             'packages': [{'unit': unit, 'name': b.CONFIG['units'][unit]['name'], 'tag': 'release/' + BATCH,
                           'previousVersion': '0.1.0', 'version': '1.0.0', 'publishRequired': True,
                           'releaseNotes': '更新已审核的交付内容，现有调用方式保持兼容。',
-                          'requiredChannels': ['anpm', 'npm', 'githubRelease'] if unit == 'js-sdk' else ['githubRelease']} for unit in units]}
+                          'requiredChannels': list(b.CONFIG['units'][unit]['channels'])} for unit in units]}
 
 
 def mapping_fixture():
@@ -102,28 +102,25 @@ class BatchTests(unittest.TestCase):
         for field, value in [('initialRelease', True), ('releaseTag', 'js/v1.0.0')]:
             changed = copy.deepcopy(plan); changed[field] = value
             with self.assertRaises(ValueError): b.validate_schema(changed, BATCH)
-        plan['packages'][0]['requiredChannels'].remove('anpm')
+        plan['packages'][0]['requiredChannels'].remove('npm')
         with self.assertRaises(ValueError): b.validate_schema(plan, BATCH)
 
-    def test_write_gate_rejects_old_q_and_unapproved_requests(self):
-        args = SimpleNamespace(commit=Q, execute=True, approved=True, branch='main')
+    def test_write_gate_binds_reviewed_public_commit_without_runtime_reapproval(self):
+        args = SimpleNamespace(commit=Q, branch='main')
         env = {'GITHUB_REPOSITORY': b.d.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': Q, 'BATCH_RELEASE_ENABLED': 'true'}
         with patch.dict(os.environ, env, clear=True), patch.object(b.d, 'git', return_value=Q), \
              patch.object(b.d, 'production_gate') as gate:
             b.write_gate(args)
-            self.assertEqual(gate.call_args.args[1], 'release-production')
             b.write_gate(args, 'npm-production')
-            self.assertEqual(gate.call_args.args[1], 'npm-production')
-            with patch.object(b.d, 'production_gate', side_effect=ValueError('模拟未保护主干')):
-                with self.assertRaises(ValueError): b.write_gate(args)
+            gate.assert_not_called()
             os.environ['GITHUB_SHA'] = P
             with self.assertRaises(ValueError): b.write_gate(args)
-            os.environ['GITHUB_SHA'] = Q; args.approved = False
+            os.environ['GITHUB_SHA'] = Q; os.environ['BATCH_RELEASE_ENABLED'] = 'false'
             with self.assertRaises(ValueError): b.write_gate(args)
 
     def test_existing_release_requires_exact_tag_and_every_asset_digest(self):
         with tempfile.TemporaryDirectory() as temporary:
-            plan, mapping, _, directory = self.bundle(Path(temporary), ('cli',))
+            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('cli',))
             assets = [{'name': file.name, 'id': index} for index, file in enumerate(directory.iterdir())]
             release = {'id': 12, 'name': 'Wuying SDK ' + BATCH, 'tag_name': plan['releaseTag'],
                        'body': b.release_notes(plan), 'draft': False, 'prerelease': False, 'assets': assets}
@@ -135,59 +132,34 @@ class BatchTests(unittest.TestCase):
                 index = int(argv[2].split('/')[-1])
                 return (directory / next(item['name'] for item in assets if item['id'] == index)).read_bytes()
             with patch.object(b.d, 'command', side_effect=command):
-                self.assertEqual(b.verify_release(API(), plan, Q, directory, False)['id'], 12)
-                with self.assertRaises(ValueError): b.verify_release(API(), plan, S, directory, False)
+                self.assertEqual(b.verify_release(API(), plan, Q, directory)['id'], 12)
+                with self.assertRaises(ValueError): b.verify_release(API(), plan, S, directory)
                 release['body'] = '未经审核的说明'
-                with self.assertRaises(ValueError): b.verify_release(API(), plan, Q, directory, False)
+                with self.assertRaises(ValueError): b.verify_release(API(), plan, Q, directory)
                 release['body'] = b.release_notes(plan)
                 assets.pop()
-                with self.assertRaises(ValueError): b.verify_release(API(), plan, Q, directory, False)
+                with self.assertRaises(ValueError): b.verify_release(API(), plan, Q, directory)
 
-    def test_draft_resume_timeout_and_conflict_do_not_overwrite_or_replay(self):
+    def test_finish_creates_one_formal_release_without_draft(self):
         with tempfile.TemporaryDirectory() as temporary:
-            plan, mapping, _, directory = self.bundle(Path(temporary), ('cli',))
-            args = SimpleNamespace(commit=Q, batch=BATCH, output=str(directory))
-            expected = {'id': 12, 'tag_name': plan['releaseTag'], 'name': 'Wuying SDK ' + BATCH,
-                        'body': b.release_notes(plan), 'draft': True, 'prerelease': False, 'assets': []}
-            for existing, timeout, applied, conflict in [(False, False, True, None), (False, True, True, None),
-                                                         (False, True, False, None), (True, False, True, None),
-                                                         (True, False, True, 'body'), (True, False, True, 'source')]:
-                state = {'release': copy.deepcopy(expected) if existing else None, 'source': S if conflict == 'source' else Q}
-                if conflict == 'body': state['release']['body'] = '未经审核的说明'
-                writes = []
-                class API:
-                    def get(self, path):
-                        if path.startswith('releases/'): return state['release']
-                        return {'object': {'type': 'commit', 'sha': state['source']}}
-                api = API()
-                def optional(api, path):
-                    return state['release'] if path.startswith('releases/') else None
-                def command(argv):
-                    if argv[:3] == ['gh', 'release', 'create']:
-                        writes.append('create')
-                        if applied: state['release'] = copy.deepcopy(expected)
-                        if timeout: raise TimeoutError('模拟创建后响应超时')
-                    elif argv[:3] == ['gh', 'release', 'upload']:
-                        writes.append('upload:' + Path(argv[4]).name)
-                        if applied: state['release']['assets'].append({'id': len(state['release']['assets']), 'name': Path(argv[4]).name})
-                        if timeout: raise TimeoutError('模拟上传后响应超时')
-                    else:
-                        index = int(argv[2].split('/')[-1])
-                        return (directory / state['release']['assets'][index]['name']).read_bytes()
-                with patch.object(b, 'write_gate'), patch.object(b, 'verified_inputs', return_value=(plan, 'e' * 64, mapping)), \
-                     patch.object(b.d, 'GitHub', return_value=api), patch.object(b, 'optional', side_effect=optional), \
-                     patch.object(b.d, 'command', side_effect=command):
-                    if conflict or not applied:
-                        with self.assertRaises(ValueError): b.draft(args)
-                    else:
-                        b.draft(args)
-                        first = list(writes)
-                        b.draft(args)
-                        self.assertEqual(writes, first)
-                        self.assertEqual(len(state['release']['assets']), len(list(directory.iterdir())))
-                self.assertLessEqual(writes.count('create'), 1)
-                self.assertEqual(len(writes), len(set(writes)))
-                if conflict: self.assertEqual(writes, [])
+            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('cli',))
+            args = SimpleNamespace(commit=Q, batch=BATCH, output=str(directory), audit=Path(temporary) / 'receipt.json')
+            release = {'id': 12, 'draft': False, 'prerelease': False, 'html_url': 'https://fixture.invalid/release'}
+            state = {'release': None}
+            commands = []
+            def optional(_api, path):
+                return state['release'] if path.startswith('releases/') else None
+            def command(argv):
+                commands.append(argv)
+                self.assertNotIn('--draft', argv)
+                state['release'] = release
+            with patch.object(b, 'write_gate'), patch.object(b, 'verified_inputs', return_value=(plan, manifest['planSha256'], mapping)), \
+                 patch.object(b.d, 'GitHub'), patch.object(b, 'optional', side_effect=optional), \
+                 patch.object(b, 'verify_release', return_value=release), patch.object(b.d, 'command', side_effect=command):
+                b.finish(args)
+                b.finish(args)
+            self.assertEqual(len(commands), 1)
+            self.assertEqual(commands[0][:3], ['gh', 'release', 'create'])
 
     def test_npm_audit_is_bound_to_node_slot_before_publish_and_auth_fails_closed(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -203,7 +175,7 @@ class BatchTests(unittest.TestCase):
             env = {'NPM_PUBLISH_ENABLED': 'true', 'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://fixture.invalid',
                    'ACTIONS_ID_TOKEN_REQUEST_TOKEN': '测试临时身份'}
             with patch.dict(os.environ, env, clear=True), patch.object(b, 'write_gate'), \
-                 patch.object(b, 'verified_inputs', return_value=(plan, digest, mapping)), patch.object(b, 'verify_release'), \
+                 patch.object(b, 'verified_inputs', return_value=(plan, digest, mapping)), \
                  patch.object(b.d, 'GitHub'), patch.object(b.d, 'verify_candidate'), patch.object(b.d, 'Registry'), \
                  patch.object(b.d, 'command', return_value=b'11.5.2') as command, patch.object(b.d, 'publish_and_verify') as publish:
                 b.d.write_json(args.node_audit, audit)
@@ -239,7 +211,8 @@ class BatchTests(unittest.TestCase):
             release = {'id': 12, 'draft': False, 'html_url': 'https://fixture.invalid/release'}
             with patch.object(b, 'write_gate'), patch.object(b, 'verified_inputs', return_value=(plan, digest, mapping)), \
                  patch.object(b.d, 'GitHub'), patch.object(b.d, 'verify_candidate'), patch.object(b.d, 'Registry') as registry, \
-                 patch.object(b, 'verify_release', return_value=release) as verify, patch.object(b.d, 'command') as command:
+                 patch.object(b, 'verify_release', return_value=release) as verify, patch.object(b, 'optional', return_value=release), \
+                 patch.object(b.d, 'command') as command:
                 registry.return_value.package.return_value = {'dist-tags': {'latest': '1.0.0'}, 'versions': {'1.0.0': {}}}
                 registry.return_value.download.return_value = (directory / row['file']).read_bytes()
                 b.d.write_json(args.node_audit, {**audit, 'remoteConsumer': 'failed'})
@@ -284,7 +257,7 @@ class BatchTests(unittest.TestCase):
                 public['units'] = []
                 with self.assertRaises(ValueError): b.completion(public)
 
-    def legacy(self, expired=False, tamper=None, missing_internal=False):
+    def legacy(self, expired=False, tamper=None, missing_internal=False, include_anpm=True):
         plan = b.d.read_json(b.ROOT / 'releases/20261202.1.json')
         mapping = mapping_fixture()
         package = {'name': b.d.PUBLIC_NAME, 'version': '1.0.0', 'exports': {'.': './dist/index.mjs'}}
@@ -318,6 +291,9 @@ class BatchTests(unittest.TestCase):
             def pages(self, path, key=None):
                 if path == 'releases': return [release]
                 return [{'id': 500, 'name': 'node-npm-release-audit', 'expired': expired, 'created_at': '2026-12-03T01:00:00Z'}]
+            def download_release_asset(self, asset_id):
+                asset = release['assets'][asset_id]
+                return assets[asset['name']]
         def command(argv):
             route = argv[2]
             if '/actions/artifacts/' in route: return zipped(audit, 'audit.json')
@@ -331,13 +307,15 @@ class BatchTests(unittest.TestCase):
              patch.object(b, 'anpm_evidence', side_effect=ValueError('缺少内网验收') if missing_internal else None, return_value=internal):
             registry.return_value.package.return_value = {'versions': {'1.0.0': {}}}
             registry.return_value.download.return_value = data
-            return b.legacy_completion('200', '300')
+            return b.legacy_completion('200', '300' if include_anpm else None)
 
-    def test_legacy_first_release_requires_all_three_channels_and_exact_assets(self):
+    def test_legacy_first_release_requires_public_channels_and_accepts_optional_anpm(self):
         result = self.legacy()
         self.assertEqual(result['status'], 'completed')
         self.assertTrue(result['legacy'])
         self.assertEqual(set(result['units'][0]['channels']), {'anpm', 'npm', 'githubRelease'})
+        public_only = self.legacy(include_anpm=False)
+        self.assertEqual(set(public_only['units'][0]['channels']), {'npm', 'githubRelease'})
         with self.assertRaises(ValueError): self.legacy(missing_internal=True)
         with self.assertRaises(ValueError): self.legacy(expired=True)
         for field, value in [('planSha256', '0' * 64), ('remoteConsumer', 'failed'), ('publicCommit', P),
