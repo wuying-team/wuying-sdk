@@ -142,8 +142,8 @@ class FakeGitHub:
             '': {'full_name': d.REPOSITORY, 'allow_merge_commit': True, 'allow_auto_merge': True},
             'branches/main': {'protected': True, 'commit': {'sha': Q}},
             'branches/main/protection': {
-                'required_pull_request_reviews': {'required_approving_review_count': 1, 'dismiss_stale_reviews': True,
-                    'require_last_push_approval': True, 'bypass_pull_request_allowances': {'users': [], 'teams': [], 'apps': []}},
+                'required_pull_request_reviews': {'required_approving_review_count': 0, 'dismiss_stale_reviews': True,
+                    'require_last_push_approval': False, 'bypass_pull_request_allowances': {'users': [], 'teams': [], 'apps': []}},
                 **{key: {'enabled': True} for key in ('enforce_admins', 'required_conversation_resolution')},
                 **{key: {'enabled': False} for key in ('allow_force_pushes', 'allow_deletions', 'required_linear_history')},
                 'required_status_checks': {'strict': True, 'contexts': ['CI / Quality', 'Promotion eligibility', 'Dependency review',
@@ -264,9 +264,9 @@ class DistributionTests(unittest.TestCase):
             lambda a: a.objects[''].update(allow_merge_commit=False),
             lambda a: a.objects[''].update(allow_auto_merge=False),
             lambda a: a.objects['branches/main'].update(protected=False),
-            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(required_approving_review_count=0),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(required_approving_review_count=1),
             lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(required_approving_review_count=True),
-            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(require_last_push_approval=False),
+            lambda a: a.objects['branches/main/protection']['required_pull_request_reviews'].update(require_last_push_approval=True),
             lambda a: a.objects['branches/main/protection']['required_pull_request_reviews']['bypass_pull_request_allowances']['apps'].append({'id': 1}),
             lambda a: a.objects['branches/main/protection']['required_status_checks'].update(strict=False),
             lambda a: a.objects['branches/main/protection']['required_status_checks']['contexts'].pop(),
@@ -292,6 +292,13 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaises(ValueError): d.production_gate(changed, environment)
         with patch.object(api, 'get', side_effect=PermissionError('模拟只读权限不足')):
             with self.assertRaises(PermissionError): d.production_gate(api, 'npm-production')
+
+    def test_first_release_uses_current_main_for_production_control(self):
+        workflow = (d.ROOT / '.github/workflows/publish-node.yml').read_text()
+        self.assertIn('git worktree add --detach "$control" "$GITHUB_SHA"', workflow)
+        self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment npm-production', workflow)
+        self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment release-production', workflow)
+        self.assertNotIn('check-production --commit "$SOURCE_SHA"', workflow)
 
     def test_legacy_reader_isolates_protection_and_draft_asset_identity(self):
         env = {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟工作流身份', 'NODE_AUTH_TOKEN': '模拟包仓身份',
