@@ -40,8 +40,8 @@ check-node-distribution:
 
 check-release:
 	node --test scripts/release/release-plan.test.mjs
+	python3 scripts/release/release_authorization_test.py
 	python3 scripts/release/batch_release_test.py
-	python3 scripts/release/release_request_test.py
 	python3 scripts/release/release_v2_test.py
 
 check-cicd-v2:

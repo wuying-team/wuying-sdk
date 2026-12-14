@@ -1,4 +1,4 @@
-# 仅供 promote-github.yml 的无写身份预检引用。不得加入自动触发流水线。
+# 仅供 promote-github.yml 的无写身份预检引用。
 name: "晋级审计快照预检"
 image: alios-8u
 runs-on: ["${{params.runs_on_resources}}"]
@@ -10,9 +10,9 @@ envs:
   AONE_PIPELINE_URL: "https://code.alibaba-inc.com/${{git.repo}}/ci/pipelines/${{pipeline.id}}/runs/${{pipeline.inst.id}}"
   AONE_PIPELINE_RUN_ID: "${{pipeline.inst.id}}"
   GITHUB_REPOSITORY: "${{params.github_repository}}"
-  ALLOW_INITIAL_IMPORT: "${{params.allow_initial_import}}"
-  EXPECTED_SOURCE_SHA: "${{params.expected_source_sha}}"
-  AGENT_TASK_APPROVED: "${{params.agent_task_approved}}"
+  ALLOW_INITIAL_IMPORT: "false"
+  EXPECTED_SOURCE_SHA: "${{git.commitId}}"
+  AGENT_TASK_APPROVED: "false"
   EXECUTE_PROMOTION: "false"
   ENABLE_AUTO_MERGE: "false"
 steps:

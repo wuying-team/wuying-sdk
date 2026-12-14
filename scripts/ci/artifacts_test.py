@@ -67,14 +67,14 @@ class ArtifactsTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_only_eight_active_aone_entries_are_pac_visible(self):
+    def test_only_six_yaml_entries_and_one_agentic_release_entry_are_visible(self):
         expected = {
             "ci-change.yml", "ci-certify.yml", "promote-github.yml", "import-github-pr.yml",
-            "release-prepare.yml", "release-evidence-check.yml", "publish-node-anpm.yml",
-            "toolchain-sync.yml",
+            "publish-node-anpm.yml", "toolchain-sync.yml",
         }
         actual = {path.name for path in (pkg.ROOT / ".aoneci").glob("*.yml")}
         self.assertEqual(actual, expected)
+        self.assertEqual({path.name for path in (pkg.ROOT / '.aoneci/agentic').glob('*.md')}, {'release-prep.md'})
         self.assertEqual(
             {path.name for path in LEGACY_AONE.glob("*.yml")},
             {"pipeline-ci.yml", "security-scan.yml", "bootstrap-github.yml", "promote-github-v2.yml",
@@ -358,35 +358,13 @@ class ArtifactsTests(unittest.TestCase):
         expected = {"node-sdk-check", "go-sdk-check", "node-sdk-compatibility", "go-sdk-compatibility",
                     "java-sdk-check", "java-sdk-check-11", "cli-check", "android-host-check",
                     "local-contract-check", "docs-check", "docs-site-check", "changelog-check"}
-        for entry in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml"):
+        for entry in ("pipeline-ci.yml", "bootstrap-github.yml"):
             text = aone_entry(entry).read_text()
             section = text.split("  admission-gate:\n", 1)[1].split("    <<:", 1)[0]
             needs = re.findall(r"^      - (\S+)$", section, re.M)
             required = expected | ({"yy-sensitive-scan"} if entry != "pipeline-ci.yml" else set())
             self.assertEqual(set(needs), required)
             self.assertEqual(len(needs), len(required))
-            if entry != "pipeline-ci.yml":
-                final_job = "bootstrap-github" if entry == "bootstrap-github.yml" else "promotion-preflight"
-                expected_needs = ("    needs: [admission-gate, promotion-plan]"
-                                  if entry == "promote-github.yml"
-                                  else "    needs: [admission-gate]")
-                self.assertIn(expected_needs, text.split("  " + final_job + ":\n", 1)[1])
-            if entry == "promote-github.yml":
-                plan = text.split("  promotion-plan:\n", 1)[1].split("  node-sdk-check:\n", 1)[0]
-                self.assertIn("name: wuying-sdk-certification", plan)
-                self.assertIn('path: "."', plan)
-                self.assertIn("cert=.ci-results/certification/certification.json", plan)
-                self.assertNotIn("promotion-v2/certification/certification.json", plan)
-                writer = text.split("  promote-github:\n", 1)[1]
-                self.assertIn("needs: [promotion-preflight]", writer)
-                self.assertIn("when: ${{params.execute_promotion}}", writer)
-                self.assertNotIn("secrets.", writer.split('      - name: "创建 Bot PR', 1)[0])
-                preflight = (pkg.ROOT / ".aoneci/include/jobs/promote-github.yaml").read_text()
-                self.assertNotIn("secrets.", preflight)
-                self.assertIn('EXECUTE_PROMOTION: "false"', preflight)
-                self.assertIn('ENABLE_AUTO_MERGE: "false"', preflight)
-                self.assertIn("when: ${{always()}}", preflight)
-                self.assertIn("retention-days: 90", writer)
             if entry == "bootstrap-github.yml":
                 self.assertNotRegex(text, r"(?m)^triggers:")
                 self.assertIn("group: github-promotion", text)
@@ -396,6 +374,30 @@ class ArtifactsTests(unittest.TestCase):
                 self.assertIn("PROMOTION_DRY_RUN=false bash scripts/ci/bootstrap-github-docs.sh", job)
                 self.assertNotIn("GITHUB_APP_PRIVATE_KEY", job.split('  - name: "经授权创建', 1)[0])
                 self.assertNotIn("allow_initial_import", job)
+        promotion = aone_entry("promote-github.yml").read_text()
+        certification = aone_entry("ci-certify.yml").read_text()
+        self.assertNotRegex(promotion, r"(?m)^triggers:")
+        self.assertIn("uses: use-pipeline", certification)
+        self.assertIn("path: .aoneci/promote-github.yml", certification)
+        self.assertIn('commitId: "${{git.commitId}}"', certification)
+        self.assertIn("waitCompletion: true", certification)
+        self.assertIn('run-id: "${{pipeline.inst.parent.id}}"', promotion)
+        self.assertIn('test "${{pipeline.inst.triggerMode}}" = USED', promotion)
+        self.assertNotIn("  admission-gate:\n", promotion)
+        self.assertNotIn("  node-sdk-check:\n", promotion)
+        self.assertNotIn("approval-card", promotion)
+        self.assertIn("needs: [promotion-plan]", promotion)
+        writer = promotion.split("  promote-github:\n", 1)[1]
+        self.assertIn("needs: [promotion-preflight]", writer)
+        self.assertIn('EXECUTE_PROMOTION: "true"', writer)
+        self.assertIn('ENABLE_AUTO_MERGE: "true"', writer)
+        self.assertNotIn("secrets.", writer.split('      - name: "创建 Bot PR', 1)[0])
+        preflight = (pkg.ROOT / ".aoneci/include/jobs/promote-github.yaml").read_text()
+        self.assertNotIn("secrets.", preflight)
+        self.assertIn('EXECUTE_PROMOTION: "false"', preflight)
+        self.assertIn('ENABLE_AUTO_MERGE: "false"', preflight)
+        self.assertIn("when: ${{always()}}", preflight)
+        self.assertIn("retention-days: 90", writer)
 
     def test_node_publication_entry_contracts(self):
         entry = (pkg.ROOT / ".aoneci/publish-node-anpm.yml").read_text()
@@ -433,26 +435,29 @@ class ArtifactsTests(unittest.TestCase):
         self.assertIn('verify-remote-anpm', consumer_anpm)
         self.assertNotIn("npm ci", section)
         self.assertNotIn("npm run", section)
-        github = (pkg.ROOT / ".github/workflows/publish-node.yml").read_text()
+        github = (pkg.ROOT / ".github/workflows/release.yml").read_text()
         self.assertIn("workflow_dispatch:", github)
+        self.assertIn("workflow_run:", github)
+        self.assertIn("workflows: [CI]", github)
         self.assertNotRegex(github.split("permissions:\n", 1)[0], r"(?m)^  (push|pull_request|release):")
-        self.assertIn("github.ref == 'refs/heads/main'", github)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", github)
+        self.assertIn("git diff --name-only --diff-filter=AM", github)
+        self.assertIn("needs.resolve.outputs.has_release == 'true'", github)
         self.assertIn("environment: npm-production", github)
+        self.assertIn("environment: release-production", github)
         self.assertIn("npm@11.5.2", github)
         self.assertIn("id-token: write", github)
-        publish = github.split("  publish:\n", 1)[1].split("  consumer:\n", 1)[0]
+        publish = github.split("  publish-node:\n", 1)[1].split("  consumer:\n", 1)[0]
         self.assertNotIn("npm ci", publish)
         self.assertNotIn("npm run build", publish)
         self.assertNotIn("npm_consumer", publish)
-        self.assertNotIn("WUYING_NPM_INITIAL_TOKEN", github.split("  publish:\n", 1)[0])
-        consumer = github.split("  consumer:\n", 1)[1].split("  release:\n", 1)[0]
+        self.assertNotIn("WUYING_NPM_INITIAL_TOKEN", github)
+        consumer = github.split("  consumer:\n", 1)[1].split("  finish:\n", 1)[0]
         self.assertNotIn("secrets.", consumer)
         self.assertIn("verify-remote-npm", consumer)
-        self.assertIn("needs: consumer", github)
         self.assertNotIn("contents: write", publish)
-        self.assertIn("--name node-npm-preflight-audit", publish)
-        self.assertNotIn("preflight-github", publish)
-        self.assertEqual(github.count('git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD'), 4)
+        self.assertNotIn("--draft", github)
+        self.assertNotIn("WUYING_ARCHIVE_GH_READ_TOKEN", github)
         scripts = re.findall(r"(?m)^        run: \|\n((?:          [^\n]*\n|\n)+)", github)
         self.assertEqual(len(scripts), github.count("        run: |"))
         for script in scripts:
@@ -460,7 +465,31 @@ class ArtifactsTests(unittest.TestCase):
             result = subprocess.run(['bash', '-n'], input=body, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_agent_import_and_release_audit_boundaries(self):
+        legacy = (pkg.ROOT / ".github/workflows/publish-node.yml").read_text()
+        self.assertIn("WUYING_ARCHIVE_GH_READ_TOKEN", legacy)
+        self.assertIn("environment: npm-production", legacy)
+        self.assertIn("environment: release-production", legacy)
+        self.assertIn(
+            'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py preflight-github',
+            legacy,
+        )
+        self.assertEqual(
+            legacy.count(
+                'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm'
+            ),
+            2,
+        )
+        finish = legacy.split("  release:\n", 1)[1]
+        self.assertNotIn(
+            'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py finish-release',
+            finish,
+        )
+        legacy_consumer = legacy.split("  consumer:\n", 1)[1].split("  release:\n", 1)[0]
+        self.assertNotIn("secrets.", legacy_consumer)
+        self.assertNotIn("PROTECTION_READ_TOKEN", legacy_consumer)
+        self.assertNotIn("NODE_AUTH_TOKEN", legacy_consumer)
+
+    def test_agent_import_and_release_cr_boundaries(self):
         importing = (pkg.ROOT / '.aoneci/include/jobs/import-github-pr.yaml').read_text()
         preview, writer = importing.split('  - name: "授权执行后', 1)
         self.assertNotIn('secrets.', preview)
@@ -468,17 +497,14 @@ class ArtifactsTests(unittest.TestCase):
         self.assertIn('when: ${{params.execute_import}}', writer)
         self.assertIn('when: ${{always()}}', writer)
         self.assertIn('retention-days: 90', writer)
-        preparation = (pkg.ROOT / '.aoneci/release-prepare.yml').read_text()
-        self.assertIn('task-authorization.json', preparation)
-        check = (pkg.ROOT / '.aoneci/release-evidence-check.yml').read_text()
-        self.assertIn('python3 -I scripts/release/release-request.py --check-request', check)
-        self.assertNotIn('WUYING_CODE_PAT', check)
-        self.assertNotIn('WRITER_HOME', check)
-        self.assertIn('WUYING_RELEASE_CHECK_TRUSTED_ENTRY_CONFIRMED', check)
-        for text in (importing, preparation, check):
-            self.assertIn('${{pipeline.inst.triggerMode}}', text)
-            self.assertIn('${{params.agent_task_approved}}', text)
-            self.assertIn('${{params.expected_source_sha}}', text)
+        agentic = (pkg.ROOT / '.aoneci/agentic/release-prep.md').read_text()
+        skill = (pkg.ROOT / '.aoneci/skills/wuying-sdk-release/SKILL.md').read_text()
+        self.assertIn('type: cr', agentic)
+        self.assertIn('optional: true', agentic)
+        self.assertNotIn('github.com', agentic.split('network:', 1)[0])
+        self.assertIn('release-plan.mjs discover', skill)
+        self.assertIn('at most one `cr` side effect', skill)
+        self.assertNotIn('WUYING_ARCHIVE_GH_READ_TOKEN', agentic + skill)
 
     def test_mobile_source_delivery_and_rejection_of_links(self):
         import json
@@ -679,17 +705,18 @@ class ArtifactsTests(unittest.TestCase):
             whitespace.check(root, base, clean, mode='import')
 
     def test_batch_preparation_and_publication_isolation(self):
-        prepare = (pkg.ROOT / '.aoneci/release-prepare.yml').read_text()
-        self.assertNotRegex(prepare, r'(?m)^triggers:')
-        self.assertIn('default: false', prepare)
-        self.assertIn('RELEASE_REPO_WRITER_CONFIRMED:', prepare)
-        self.assertNotIn('RELEASE_REPO_WRITER_HOME', prepare.split('  request:\n', 1)[0])
-        self.assertIn('fetch-completion', prepare)
-        self.assertIn('release-request.py', prepare)
+        prepare = (pkg.ROOT / '.aoneci/agentic/release-prep.md').read_text()
+        self.assertRegex(prepare, r'(?m)^triggers:')
+        self.assertIn('wuying-sdk-release', prepare)
+        self.assertIn('optional: true', prepare)
         batch = (pkg.ROOT / '.github/workflows/release.yml').read_text()
         self.assertIn('workflow_dispatch:', batch)
-        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', batch)
+        self.assertIn('workflow_run:', batch)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$source_sha"', batch)
+        self.assertIn('needs.resolve.outputs.has_release', batch)
         self.assertIn('batch-public-acceptance', batch)
+        self.assertNotIn('batch-release.py draft', batch)
+        self.assertNotIn('inputs.execute', batch)
         publisher = batch.split('  publish-node:\n', 1)[1].split('  consumer:\n', 1)[0]
         self.assertNotIn('npm ci', publisher)
         consumer = batch.split('  consumer:\n', 1)[1].split('  finish:\n', 1)[0]
@@ -734,7 +761,17 @@ class ArtifactsTests(unittest.TestCase):
                          "android-host-check", "local-contract-check", "docs-check", "docs-site-check",
                          "changelog-check")} | {"java-sdk-check-runtime-8", "java-sdk-check-runtime-11",
                          "node-sdk-compatibility-logs", "go-sdk-compatibility-1.22.12-logs"}
-        for entry in ("pipeline-ci.yml", "promote-github.yml", "bootstrap-github.yml"):
+        promotion = module.expand(aone_entry("promote-github.yml"))
+        self.assertNotIn("!include", promotion)
+        promotion_uploads = artifact_steps(promotion)
+        self.assertEqual(len(promotion_uploads), 3)
+        self.assertEqual({item["name"] for item in promotion_uploads},
+                         {"github-promotion-plan", "github-promotion-preflight-mapping", "github-promotion-mapping"})
+        self.assertEqual(next(item for item in promotion_uploads if item["name"] == "github-promotion-plan")["days"], 90)
+        self.assertTrue(all(item["days"] == 90 for item in promotion_uploads))
+        self.assertTrue(all(item["when"] == "${{always()}}" for item in promotion_uploads
+                            if item["name"] != "github-promotion-plan"))
+        for entry in ("pipeline-ci.yml", "bootstrap-github.yml"):
             with self.subTest(entry=entry):
                 expanded = module.expand(aone_entry(entry))
                 self.assertNotIn("!include", expanded)
@@ -748,17 +785,12 @@ class ArtifactsTests(unittest.TestCase):
                     self.assertIn(f'NODE_COMPATIBILITY_VERSION: "{node}"', expanded)
                 uploads = artifact_steps(expanded)
                 self.assertEqual(len(uploads), expanded.count("uses: upload-artifact@"))
-                self.assertEqual(len(uploads), {"pipeline-ci.yml": 20, "bootstrap-github.yml": 21, "promote-github.yml": 23}[entry])
+                self.assertEqual(len(uploads), {"pipeline-ci.yml": 20, "bootstrap-github.yml": 21}[entry])
                 baselines = [upload for upload in uploads if upload['name'] == 'whitespace-baseline']
                 self.assertEqual(len(baselines), 1)
                 self.assertEqual(baselines[0]['when'], "${{success() && pipeline.inst.triggerMode != 'PIPELINE_RUN'}}")
                 self.assertEqual(baselines[0]['days'], 7)
                 resolved = uploads
-                plans = [upload for upload in resolved if upload["name"] == "github-promotion-plan"]
-                self.assertEqual(len(plans), 1 if entry == "promote-github.yml" else 0)
-                for plan in plans:
-                    self.assertEqual(plan["days"], 90)
-                    self.assertIn("path: .ci-results/promotion-v2/**", plan["body"])
                 packages = [upload for upload in resolved if upload["when"] is None
                             and upload["name"] != "github-promotion-plan"]
                 logs = [upload for upload in resolved if upload["when"] == FAILURE_ONLY]
@@ -773,8 +805,7 @@ class ArtifactsTests(unittest.TestCase):
                          and upload['name'] != 'whitespace-baseline']
                 if entry != "pipeline-ci.yml":
                     bootstrap = entry == "bootstrap-github.yml"
-                    self.assertEqual({item['name'] for item in audit}, {'github-bootstrap-mapping'} if bootstrap else
-                                     {'github-promotion-preflight-mapping', 'github-promotion-mapping'})
+                    self.assertEqual({item['name'] for item in audit}, {'github-bootstrap-mapping'})
                     for item in audit:
                         self.assertEqual(item['when'], '${{always()}}')
                         self.assertEqual(item['days'], 90)

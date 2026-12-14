@@ -210,7 +210,7 @@ class CicdV2Tests(unittest.TestCase):
             cert_path = root / "certification.json"; write_json(cert_path, cert)
             plan = {"schemaVersion": 2, "batchId": "20261208.1", "status": "planned", "releaseTag": "release/20261208.1",
                     "packages": [{"unit": "js-sdk", "name": "@wuying-team/wuying-sdk", "version": "1.0.0",
-                                  "requiredChannels": ["anpm", "npm", "githubRelease"]}]}
+                                  "requiredChannels": ["npm", "githubRelease"]}]}
             plan_path = root / "plan.json"; write_json(plan_path, plan)
             operation = self.operation_fixture()
             operation = v2.transition_operation(operation, "running", NOW)
@@ -225,13 +225,11 @@ class CicdV2Tests(unittest.TestCase):
         certify = (v2.ROOT / ".aoneci/ci-certify.yml").read_text(encoding="utf-8")
         certificate_job = (v2.ROOT / ".aoneci/include/jobs/certification.yaml").read_text(encoding="utf-8")
         promotion = (v2.ROOT / ".aoneci/promote-github.yml").read_text(encoding="utf-8")
-        promotion_plan = promotion.split("  promotion-plan:\n", 1)[1].split("  node-sdk-check:\n", 1)[0]
-        release_control = (v2.ROOT / ".aoneci/release-prepare.yml").read_text(encoding="utf-8")
-        release_plan = release_control.split("  release-plan:\n", 1)[1].split("  result-archive:\n", 1)[0]
+        promotion_plan = promotion.split("  promotion-plan:\n", 1)[1].split("  promotion-preflight:\n", 1)[0]
+        release_agentic = (v2.ROOT / ".aoneci/agentic/release-prep.md").read_text(encoding="utf-8")
         change_ci = (v2.ROOT / ".aoneci/ci-change.yml").read_text(encoding="utf-8")
         change_gate = (v2.ROOT / ".aoneci/include/jobs/change-gate.yaml").read_text(encoding="utf-8")
         legacy_ci = (v2.ROOT / "docs/archive/cicd/legacy-aoneci/pipeline-ci.yml").read_text(encoding="utf-8")
-        result_archive = release_control.split("  result-archive:\n", 1)[1]
         toolchain_sync = (v2.ROOT / ".aoneci/toolchain-sync.yml").read_text(encoding="utf-8")
         toolchain_acceptance = toolchain_sync.split("  accept-docs-image:\n", 1)[1]
         for task, definition in v2.load_tasks()["tasks"].items():
@@ -241,12 +239,21 @@ class CicdV2Tests(unittest.TestCase):
                      "ios-sdk-source", "java-sdk-jar-runtime-8", "java-sdk-jar-runtime-11"):
             self.assertIn(f"name: {slot}", certificate_job)
         self.assertNotIn("secrets.", certificate_job)
+        self.assertIn("release-authorization.py create-from-merge", certificate_job)
+        self.assertIn("--release-authorization", certificate_job)
         self.assertNotIn("secrets.", promotion_plan)
-        self.assertNotIn("secrets.", release_plan)
+        self.assertNotIn("secrets.", release_agentic)
         self.assertIn("cert-verify", promotion)
-        self.assertIn("approval-card", promotion)
-        self.assertIn("--operation approve-release-plan", release_plan)
-        self.assertIn("release-v2.py verify", release_plan)
+        self.assertNotIn("approval-card", promotion)
+        self.assertNotRegex(promotion, r"(?m)^triggers:")
+        self.assertIn("uses: use-pipeline", certify)
+        self.assertIn("path: .aoneci/promote-github.yml", certify)
+        self.assertIn('commitId: "${{git.commitId}}"', certify)
+        self.assertIn("waitCompletion: true", certify)
+        self.assertIn('test "${{pipeline.inst.triggerMode}}" = USED', promotion)
+        self.assertIn('run-id: "${{pipeline.inst.parent.id}}"', promotion)
+        self.assertIn("wuying-sdk-release", release_agentic)
+        self.assertIn("type: cr", release_agentic)
         self.assertIn("<<: !include jobs/change-gate.yaml", change_ci)
         self.assertIn("<<: !include jobs/yy-sensitive-scan.yaml", change_ci)
         self.assertIn("default: true", change_ci)
@@ -257,8 +264,6 @@ class CicdV2Tests(unittest.TestCase):
         self.assertIn("CHANGE_STATUS_JAVA_SDK_CHECK", change_gate)
         self.assertIn("change-gate --from-env", change_gate)
         self.assertNotIn("TASK_STATUSES", change_gate)
-        self.assertNotIn("secrets.", result_archive)
-        self.assertIn("validate-result-change", result_archive)
         self.assertIn("default: false", toolchain_sync)
         self.assertIn("check-image-exist-strategy: failfast", toolchain_sync)
         self.assertIn("TRUSTED_BASE_IMAGE", toolchain_sync)

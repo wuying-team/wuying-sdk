@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TASKS_FILE = ROOT / "ci/tasks.json"
 TOOLCHAIN_SCRIPT = ROOT / "scripts/ci/toolchain.py"
 TOOLCHAIN_LOCK = ROOT / ".ci/toolchains/toolchain-lock.json"
+RELEASE_AUTHORIZATION_SCRIPT = ROOT / "scripts/release/release-authorization.py"
 COMMIT_LENGTH = 40
 SHA256_LENGTH = 64
 OPERATIONS = {"merge-internal", "approve-release-plan", "promote-public", "publish-release", "import-external"}
@@ -320,6 +321,26 @@ def collect_toolchain(lock_path: Path) -> dict:
     return value
 
 
+def collect_release_authorization(path: Path) -> dict:
+    require(path.is_file() and not path.is_symlink(), "Release 授权文件不存在或为链接")
+    raw = path.read_bytes()
+    try:
+        relative = path.resolve().relative_to(ROOT).as_posix()
+    except ValueError as error:
+        raise ContractError("Release 授权文件超出仓库") from error
+    completed = subprocess.run(
+        [sys.executable, str(RELEASE_AUTHORIZATION_SCRIPT), "verify", "--file", relative],
+        cwd=ROOT, text=True, capture_output=True, timeout=30, check=False,
+    )
+    require(completed.returncode == 0, "Release 授权核验失败：" + (completed.stderr.strip() or "未知错误"))
+    try:
+        verified = json.loads(completed.stdout)
+    except json.JSONDecodeError as error:
+        raise ContractError("Release 授权验证输出非法") from error
+    require(verified.get("valid") is True and verified.get("sha256") == digest(raw), "Release 授权摘要非法")
+    return {"sha256": verified["sha256"], "record": verified["authorization"]}
+
+
 def validate_certification(cert: object, *, source_commit: str | None = None, source_tree: str | None = None,
                            now: datetime | None = None, toolchain_lock: Path = TOOLCHAIN_LOCK) -> dict:
     require(isinstance(cert, dict) and cert.get("schemaVersion") == 2, "Certification schema 非法")
@@ -345,6 +366,12 @@ def validate_certification(cert: object, *, source_commit: str | None = None, so
     require(all(is_hex(item.get("sha256"), SHA256_LENGTH) and is_hex(item.get("manifestSha256"), SHA256_LENGTH)
                 for item in artifacts), "Certification 制品摘要非法")
     require(cert.get("toolchain") == collect_toolchain(toolchain_lock), "Certification Toolchain 与来源 lock 不一致")
+    authorization = cert.get("releaseAuthorization")
+    require(authorization is None or (isinstance(authorization, dict)
+            and is_hex(authorization.get("sha256"), SHA256_LENGTH)
+            and isinstance(authorization.get("record"), dict)
+            and authorization["record"].get("internalCommit") == source["commit"]
+            and authorization["record"].get("internalTree") == source["tree"]), "Certification Release 授权非法")
     created, expires = parse_time(cert.get("createdAt", "")), parse_time(cert.get("expiresAt", ""))
     require(created < expires and cert.get("eligibleForPromotion") is True, "Certification 状态或有效期非法")
     if now is not None:
@@ -371,6 +398,8 @@ def create_certification(args: argparse.Namespace) -> dict:
         "tasks": [{"task": task_id, "status": "passed", "owner": config["tasks"][task_id]["owner"]} for task_id in required],
         "toolchain": collect_toolchain(toolchain_lock),
         "artifacts": artifacts,
+        "releaseAuthorization": (collect_release_authorization(Path(args.release_authorization))
+                                 if getattr(args, "release_authorization", None) else None),
         "createdAt": timestamp(created),
         "expiresAt": timestamp(expires),
         "eligibleForPromotion": True,
@@ -494,6 +523,7 @@ def parser() -> argparse.ArgumentParser:
     cert.add_argument("--attempt", type=int, default=1); cert.add_argument("--statuses", required=True)
     cert.add_argument("--artifacts", required=True); cert.add_argument("--created-at"); cert.add_argument("--expires-at")
     cert.add_argument("--toolchain-lock", default=str(TOOLCHAIN_LOCK))
+    cert.add_argument("--release-authorization")
     cert.add_argument("--valid-days", type=int, default=30); cert.add_argument("--output", default="-")
     verify = commands.add_parser("cert-verify")
     verify.add_argument("--file", required=True); verify.add_argument("--source-commit"); verify.add_argument("--source-tree")
