@@ -96,8 +96,13 @@ jobs:
         if: inputs.execute
         run: |
           set -euo pipefail
-          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production
-          python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production
+          control="$RUNNER_TEMP/node-release-control"
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+          git worktree add --detach "$control" "$GITHUB_SHA"
+          cd "$control"
+          python3 scripts/release/node-distribution.py check-production --commit "$GITHUB_SHA" --branch main --environment npm-production
+          python3 scripts/release/node-distribution.py check-production --commit "$GITHUB_SHA" --branch main --environment release-production
       - name: 始终上传脱敏预检审计
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

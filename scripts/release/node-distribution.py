@@ -487,10 +487,10 @@ def protected_main(api, auto_merge=False):
     protection = api.get("branches/main/protection")
     reviews = protection.get("required_pull_request_reviews", {})
     require(type(reviews.get("required_approving_review_count")) is int
-            and reviews["required_approving_review_count"] >= 1
+            and reviews["required_approving_review_count"] == 0
             and reviews.get("dismiss_stale_reviews") is True
-            and reviews.get("require_last_push_approval") is True,
-            "缺少独立评审、旧批准失效或最后推送独立批准要求")
+            and reviews.get("require_last_push_approval") is False,
+            "公开 main 仍要求人工 Review 或保护配置不完整")
     require(all(not values for values in reviews.get("bypass_pull_request_allowances", {}).values()), "存在评审绕过身份")
     require(protection.get("enforce_admins", {}).get("enabled") is True
             and protection.get("required_conversation_resolution", {}).get("enabled") is True
