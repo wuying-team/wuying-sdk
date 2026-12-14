@@ -474,10 +474,11 @@ class ArtifactsTests(unittest.TestCase):
         )
         self.assertEqual(
             legacy.count(
-                'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm'
+                'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm'
             ),
             2,
         )
+        self.assertEqual(legacy.count('--release-root "$GITHUB_WORKSPACE"'), 4)
         finish = legacy.split("  release:\n", 1)[1]
         self.assertNotIn(
             'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py finish-release',
