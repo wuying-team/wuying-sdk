@@ -142,6 +142,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - name: 固定当前 main 发布控制面
+        run: |
+          set -euo pipefail
+          control="$RUNNER_TEMP/node-release-control"
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+          git worktree add --detach "$control" "$GITHUB_SHA"
+          echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.22.2
@@ -156,7 +164,8 @@ jobs:
         if: inputs.authentication == 'oidc'
         run: |
           set -euo pipefail
-          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm \
+          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm \
+            --release-root "$GITHUB_WORKSPACE" \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
             --commit "$SOURCE_SHA" --branch main --auth oidc --execute --approved
       - name: 首包初始化发布（仅本步骤临时注入团队 token）
@@ -167,7 +176,8 @@ jobs:
         run: |
           set -euo pipefail
           printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
-          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py publish-npm \
+          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm \
+            --release-root "$GITHUB_WORKSPACE" \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
             --commit "$SOURCE_SHA" --branch main --auth initial-token --execute --approved
       - name: 始终上传 npm 回读审计（不上传认证配置）
@@ -189,6 +199,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: 独立核实 Q 属于 main（执行源码脚本之前）
         run: |
@@ -197,6 +208,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - name: 固定当前 main 发布控制面
+        run: |
+          set -euo pipefail
+          control="$RUNNER_TEMP/node-release-control"
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+          git worktree add --detach "$control" "$GITHUB_SHA"
+          echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.22.2
@@ -208,7 +227,8 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-publication-audit --dir .ci-results/node-publish
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
           npm ci --include=dev --prefix packages/js-sdk
-          python3 scripts/release/node-distribution.py verify-remote-npm \
+          python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" verify-remote-npm \
+            --release-root "$GITHUB_WORKSPACE" \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" --commit "$SOURCE_SHA" --branch main
       - name: 始终上传远端消费者审计
         if: always()
@@ -239,6 +259,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: 独立核实 Q 属于 main（执行源码脚本之前）
         run: |
@@ -247,12 +268,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+      - name: 固定当前 main 发布控制面
+        run: |
+          set -euo pipefail
+          control="$RUNNER_TEMP/node-release-control"
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+          git worktree add --detach "$control" "$GITHUB_SHA"
+          echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"
       - name: 读取原包与无写身份的消费者结果后完成 Release
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-consumer-audit --dir .ci-results/node-publish
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
-          python3 scripts/release/node-distribution.py finish-release \
+          python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" finish-release \
+            --release-root "$GITHUB_WORKSPACE" \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" --commit "$SOURCE_SHA" --branch main --execute --approved
       - name: 始终上传最终渠道状态
         if: always()

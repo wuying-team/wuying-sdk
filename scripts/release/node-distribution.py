@@ -16,8 +16,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/ci"))
+CONTROL_ROOT = Path(__file__).resolve().parents[2]
+ROOT = CONTROL_ROOT
+sys.path.insert(0, str(CONTROL_ROOT / "scripts/ci"))
 import package_artifacts as artifacts
 
 PUBLIC_NAME = "@wuying-team/wuying-sdk"
@@ -62,8 +63,9 @@ def preview_parts(version):
     return match
 
 
-def command(args, cwd=ROOT, env=None):
+def command(args, cwd=None, env=None):
     # 发布认证可能出现在客户端 stderr 中，错误只记录程序和退出码。
+    cwd = ROOT if cwd is None else cwd
     result = subprocess.run([str(item) for item in args], cwd=cwd, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=900, env=env)
     require(result.returncode == 0, f"命令失败：{Path(str(args[0])).name}，退出码 {result.returncode}")
@@ -72,6 +74,25 @@ def command(args, cwd=ROOT, env=None):
 
 def git(*args):
     return command(["git", *args]).decode().strip()
+
+
+def configure_release_root(value):
+    """让当前 main 的控制脚本校验锁定发布提交的工作区。"""
+    global ROOT
+    if not value:
+        return
+    root = Path(value)
+    require(root.is_absolute(), "发布工作区必须是绝对路径")
+    root = root.resolve()
+    workspace = os.environ.get("GITHUB_WORKSPACE")
+    control_sha = os.environ.get("GITHUB_SHA")
+    require(workspace and Path(workspace).resolve() == root, "发布工作区不是 GitHub 固定工作区")
+    require(bool(re.fullmatch(r"[0-9a-f]{40}", control_sha or "")), "当前 main 控制提交非法")
+    require((root / ".git").exists() and (root / "releases").is_dir()
+            and (root / "packages/js-sdk").is_dir(), "发布工作区结构不完整")
+    require(command(["git", "rev-parse", "HEAD"], cwd=CONTROL_ROOT).decode().strip() == control_sha,
+            "发布控制脚本未绑定工作流 main 提交")
+    ROOT = root
 
 
 def digest(data):
@@ -936,9 +957,11 @@ def main():
     parser.add_argument("--environment", choices=("npm-production", "release-production"))
     parser.add_argument("--channel", choices=("preview", "stable"), default="preview")
     parser.add_argument("--auth", choices=("oidc", "initial-token"), default="oidc")
+    parser.add_argument("--release-root", default="")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--approved", action="store_true")
     args = parser.parse_args()
+    configure_release_root(args.release_root)
     operation = args.mode
     if operation in ("prepare-anpm", "preflight-github"):
         write_json(args.audit, {"schemaVersion": 1, "status": "preflight-started", "operation": operation})

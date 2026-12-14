@@ -299,6 +299,30 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment npm-production', workflow)
         self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment release-production', workflow)
         self.assertNotIn('check-production --commit "$SOURCE_SHA"', workflow)
+        self.assertEqual(workflow.count('echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"'), 3)
+        self.assertEqual(workflow.count('python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py"'), 4)
+        self.assertEqual(workflow.count('--release-root "$GITHUB_WORKSPACE"'), 4)
+        self.assertNotIn('python3 scripts/release/node-distribution.py publish-npm', workflow)
+        self.assertNotIn('python3 scripts/release/node-distribution.py verify-remote-npm', workflow)
+        self.assertNotIn('python3 scripts/release/node-distribution.py finish-release', workflow)
+
+    def test_release_root_binds_current_control_to_locked_workspace(self):
+        original = d.ROOT
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / '.git').write_text('gitdir: /fixture')
+            (root / 'releases').mkdir()
+            (root / 'packages/js-sdk').mkdir(parents=True)
+            env = {'GITHUB_WORKSPACE': str(root), 'GITHUB_SHA': Q}
+            try:
+                with patch.dict(os.environ, env, clear=True), patch.object(d, 'command', return_value=(Q + '\n').encode()):
+                    d.configure_release_root(str(root))
+                    self.assertEqual(d.ROOT, root)
+            finally:
+                d.ROOT = original
+        with patch.dict(os.environ, {'GITHUB_WORKSPACE': '/different', 'GITHUB_SHA': Q}, clear=True):
+            with self.assertRaises(ValueError):
+                d.configure_release_root(str(original))
 
     def test_legacy_reader_isolates_protection_and_draft_asset_identity(self):
         env = {'PATH': '/bin', 'HOME': '/fixture', 'GH_TOKEN': '模拟工作流身份', 'NODE_AUTH_TOKEN': '模拟包仓身份',
