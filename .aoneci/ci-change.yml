@@ -1,5 +1,5 @@
 # AI 可将 scripts/ci/cicd_v2.py impact 输出的 aoneParams 原样传入；自动触发默认全量。
-name: "wuying-sdk Change CI v2"
+name: "wuying-sdk Change CI"
 triggers:
   push:
     branches: ["**"]

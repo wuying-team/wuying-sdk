@@ -64,7 +64,7 @@ def validate_schema(plan, batch):
         definition = CONFIG['units'].get(unit['unit'])
         require(definition and definition['name'] == unit['name'] and unit.get('tag') == plan['releaseTag'], '包身份或标签非法')
         d.stable_version(unit['version'])
-        channels = (['anpm', 'npm', 'githubRelease'] if unit['unit'] == 'js-sdk' else ['githubRelease']) if unit.get('publishRequired') is True else []
+        channels = definition['channels'] if unit.get('publishRequired') is True else []
         require(isinstance(unit.get('publishRequired'), bool) and unit.get('requiredChannels') == channels, '正式渠道被篡改')
     require(any(item['publishRequired'] for item in plan['packages']), '不得发布空批次')
     return plan
@@ -212,10 +212,9 @@ def release_notes(plan):
     return '\n\n'.join(sections)
 
 
-def release_identity(api, plan, commit, allow_draft=True):
+def release_identity(api, plan, commit):
     release = api.get('releases/tags/' + plan['releaseTag'])
-    require(release.get('prerelease') is False and isinstance(release.get('draft'), bool)
-            and (allow_draft or release['draft'] is False)
+    require(release.get('prerelease') is False and release.get('draft') is False
             and release.get('name') == 'Wuying SDK ' + plan['batchId']
             and release.get('tag_name') == plan['releaseTag']
             and release.get('body') == release_notes(plan), '批次 Release 身份或审核说明不匹配')
@@ -229,8 +228,8 @@ def release_identity(api, plan, commit, allow_draft=True):
     return release
 
 
-def verify_release(api, plan, commit, directory, allow_draft=True):
-    release = release_identity(api, plan, commit, allow_draft)
+def verify_release(api, plan, commit, directory):
+    release = release_identity(api, plan, commit)
     expected = {item.name for item in directory.iterdir()}
     assets = release.get('assets', [])
     require(len(assets) == len(expected) and {item['name'] for item in assets} == expected, '批次附件缺失或多余')
@@ -241,48 +240,11 @@ def verify_release(api, plan, commit, directory, allow_draft=True):
 
 
 def write_gate(args, environment='release-production'):
-    require(args.execute and args.approved and os.environ.get('BATCH_RELEASE_ENABLED') == 'true'
+    require(os.environ.get('BATCH_RELEASE_ENABLED') == 'true'
             and os.environ.get('GITHUB_REPOSITORY') == d.REPOSITORY and args.branch == 'main'
             and os.environ.get('GITHUB_REF') == 'refs/heads/main'
             and os.environ.get('GITHUB_SHA') == d.full_sha(args.commit)
-            and d.git('rev-parse', 'HEAD') == args.commit, '缺少批准或发布运行未绑定 Q')
-    d.production_gate(d.GitHub(readonly=True), environment)
-
-
-def draft(args):
-    write_gate(args)
-    plan, _, _ = verified_inputs(args)
-    api, directory = d.GitHub(), Path(args.output)
-    release = optional(api, 'releases/tags/' + plan['releaseTag'])
-    if release is None:
-        # 标签已存在时不得借 create 指向不同来源。
-        existing = optional(api, 'git/ref/tags/' + plan['releaseTag'])
-        require(existing is None or (existing.get('object', {}).get('type') == 'commit'
-                and existing['object'].get('sha') == args.commit), '既有标签冲突')
-        try:
-            d.command(['gh', 'release', 'create', plan['releaseTag'], '--repo', d.REPOSITORY, '--target', args.commit,
-                       '--title', 'Wuying SDK ' + args.batch, '--notes', release_notes(plan), '--draft'])
-        except Exception:
-            require(optional(api, 'releases/tags/' + plan['releaseTag']) is not None, '草稿创建未确认，先回读再人工重跑')
-    # 上传前先核对既有草稿的来源和审核说明，冲突不得补附件。
-    release = release_identity(api, plan, args.commit)
-    # 已正式发布只允许完整回读复用。
-    if release.get('draft') is False:
-        verify_release(api, plan, args.commit, directory, False)
-        return
-    for asset in release.get('assets', []):
-        require((directory / asset['name']).is_file(), '草稿存在未知附件')
-        raw = d.command(['gh', 'api', 'repos/' + d.REPOSITORY + '/releases/assets/' + str(asset['id']), '-H', 'Accept: application/octet-stream'])
-        require(d.digest(raw) == d.artifacts.sha(directory / asset['name']), '既有草稿附件冲突')
-    names = {item['name'] for item in release.get('assets', [])}
-    for file in sorted(directory.iterdir()):
-        if file.name not in names:
-            try:
-                d.command(['gh', 'release', 'upload', plan['releaseTag'], file, '--repo', d.REPOSITORY])
-            except Exception:
-                current = api.get('releases/tags/' + plan['releaseTag'])
-                require(any(item['name'] == file.name for item in current.get('assets', [])), '附件上传未确认；不自动重传')
-    verify_release(api, plan, args.commit, directory)
+            and d.git('rev-parse', 'HEAD') == args.commit, '发布运行未绑定已审核的 Q')
 
 
 def verify_node_audit(args, plan, digest, mapping):
@@ -304,7 +266,6 @@ def publish_node(args):
     write_gate(args, 'npm-production')
     require(os.environ.get('NPM_PUBLISH_ENABLED') == 'true', '公共 npm 尚未启用')
     plan, digest, mapping = verified_inputs(args)
-    verify_release(d.GitHub(), plan, args.commit, Path(args.output))
     audit = verify_node_audit(args, plan, digest, mapping)
     require(d.command(['npm', '--version']).decode().strip() == '11.5.2', 'npm 发布工具链不匹配')
     if args.auth == 'oidc':
@@ -330,13 +291,20 @@ def finish(args):
         package = remote.package(d.PUBLIC_NAME)
         require(package['dist-tags'].get('latest') == node['version']
                 and d.digest(remote.download(package['versions'][node['version']])) == audit['candidateSha256'], 'npm 精确版本回读不一致')
-    release = verify_release(api, plan, args.commit, directory)
-    if release.get('draft'):
+    release = optional(api, 'releases/tags/' + plan['releaseTag'])
+    if release is None:
+        existing = optional(api, 'git/ref/tags/' + plan['releaseTag'])
+        require(existing is None or (existing.get('object', {}).get('type') == 'commit'
+                and existing['object'].get('sha') == args.commit), '既有标签冲突')
+        command = ['gh', 'release', 'create', plan['releaseTag'], '--repo', d.REPOSITORY, '--target', args.commit,
+                   '--title', 'Wuying SDK ' + args.batch, '--notes', release_notes(plan)]
+        command.extend(str(item) for item in sorted(directory.iterdir()))
         try:
-            d.command(['gh', 'api', '--method', 'PATCH', 'repos/' + d.REPOSITORY + '/releases/' + str(release['id']), '-F', 'draft=false', '-F', 'prerelease=false'])
+            d.command(command)
         except Exception:
-            require(api.get('releases/' + str(release['id'])).get('draft') is False, '正式 Release 未确认，停止自动重试')
-    release = verify_release(api, plan, args.commit, directory, False)
+            require(optional(api, 'releases/tags/' + plan['releaseTag']) is not None,
+                    '正式 Release 创建未确认；先回读再人工重跑，不自动重传')
+    release = verify_release(api, plan, args.commit, directory)
     units = []
     for unit in plan['packages']:
         channels = {'githubRelease': {'status': 'verified', 'releaseId': release['id']}} if unit['publishRequired'] else {}
@@ -423,7 +391,7 @@ def anpm_evidence(run_id, source, plan_digest, version):
     return {'status': 'verified', 'runId': str(run_id), 'artifactId': found[0]['id'], 'auditSha256': d.digest(json_bytes(audit)), 'sha256': audit['remoteSha256'], 'consumer': 'passed'}
 
 
-def legacy_completion(public_run_id, anpm_run_id):
+def legacy_completion(public_run_id, anpm_run_id=None):
     api = d.GitHub()
     run = api.get('actions/runs/' + str(public_run_id))
     commit = d.full_sha(run.get('head_sha'))
@@ -469,12 +437,15 @@ def legacy_completion(public_run_id, anpm_run_id):
     registry = d.Registry(d.PUBLIC_REGISTRY)
     remote = registry.package(d.PUBLIC_NAME)
     require(d.digest(registry.download(remote['versions'][audit['version']])) == audit['candidateSha256'], '旧首发 npm 内容改变')
-    internal = anpm_evidence(anpm_run_id, mapping['internalCommit'], audit['planSha256'], audit['version'])
+    channels = {
+        'githubRelease': {'status': 'verified', 'releaseId': actual['id']},
+        'npm': {'status': 'verified', 'sha256': audit['candidateSha256'], 'consumer': 'passed'},
+    }
+    if anpm_run_id is not None:
+        channels['anpm'] = anpm_evidence(anpm_run_id, mapping['internalCommit'], audit['planSha256'], audit['version'])
     return {'schemaVersion': 1, 'status': 'completed', 'legacy': True, 'batchId': audit['batchId'], **mapping,
             'publicRunId': str(public_run_id), 'planSha256': audit['planSha256'], 'releaseId': actual['id'], 'releaseUrl': actual['html_url'],
-            'units': [{'unit': 'js-sdk', 'version': audit['version'], 'channels': {
-                'githubRelease': {'status': 'verified', 'releaseId': actual['id']},
-                'npm': {'status': 'verified', 'sha256': audit['candidateSha256'], 'consumer': 'passed'}, 'anpm': internal}}]}
+            'units': [{'unit': 'js-sdk', 'version': audit['version'], 'channels': channels}]}
 
 
 def completion(receipt):
@@ -483,7 +454,7 @@ def completion(receipt):
     d.full_sha(receipt.get('internalCommit'))
     require(re.fullmatch(r'[1-9]\d*', str(receipt.get('publicRunId'))), '公开验收 run ID 非法')
     if receipt.get('legacy') is True:
-        anpm_run = receipt['units'][0]['channels']['anpm']['runId']
+        anpm_run = receipt['units'][0].get('channels', {}).get('anpm', {}).get('runId')
         return legacy_completion(receipt['publicRunId'], anpm_run)
     api = d.GitHub()
     run, _ = d.successful_run(api, receipt['publicRunId'], receipt['publicCommit'], '.github/workflows/release.yml', 'workflow_dispatch')
@@ -525,7 +496,7 @@ def completion(receipt):
             (directory / name).write_bytes(raw)
         manifest = validate_bundle(plan, mapping, directory)
         require(manifest['planSha256'] == public['planSha256'], '正式清单计划不匹配')
-        verified = verify_release(api, plan, public['publicCommit'], directory, False)
+        verified = verify_release(api, plan, public['publicCommit'], directory)
         require(verified['id'] == public['releaseId'], '正式 Release ID 改变')
     result = copy.deepcopy(public)
     result['status'] = 'completed'
@@ -534,9 +505,6 @@ def completion(receipt):
         require(unit['version'] == definition['version'], '验收单元版本改变')
         if definition['publishRequired']:
             require(unit['channels'].get('githubRelease') == {'status': 'verified', 'releaseId': public['releaseId']}, 'Release 渠道记录不匹配')
-        if 'anpm' in definition['requiredChannels']:
-            supplied = next(item for item in receipt['units'] if item['unit'] == 'js-sdk').get('channels', {}).get('anpm', {})
-            unit['channels']['anpm'] = anpm_evidence(supplied.get('runId'), public['internalCommit'], public['planSha256'], unit['version'])
         if 'npm' in definition['requiredChannels']:
             registry = d.Registry(d.PUBLIC_REGISTRY)
             remote = registry.package(d.PUBLIC_NAME)
@@ -561,21 +529,17 @@ def fetch_completion(public_run_id, anpm_run_id=None):
     raw = d.command(['gh', 'api', 'repos/' + d.REPOSITORY + '/actions/artifacts/' + str(found[0]['id']) + '/zip'])
     receipt = receipt_from_archive(raw, 'public-acceptance.json')
     require(str(receipt.get('publicRunId')) == str(public_run_id), '公开验收运行不一致')
-    for unit in receipt.get('units', []):
-        if unit['unit'] == 'js-sdk' and 'npm' in unit.get('channels', {}):
-            unit['channels']['anpm'] = {'runId': str(anpm_run_id)}
     return completion(receipt)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['preflight', 'draft', 'publish-node', 'finish', 'complete', 'verify-completion', 'fetch-completion'])
+    parser.add_argument('mode', choices=['preflight', 'publish-node', 'finish', 'complete', 'verify-completion', 'fetch-completion'])
     parser.add_argument('--batch'); parser.add_argument('--commit'); parser.add_argument('--run-id')
     parser.add_argument('--branch', default='main'); parser.add_argument('--output', default='_output/batch-release')
     parser.add_argument('--audit', default='.ci-results/batch-release/public-acceptance.json')
     parser.add_argument('--node-audit', default='.ci-results/batch-release/node-audit.json')
     parser.add_argument('--auth', choices=['oidc', 'initial-token'], default='oidc')
-    parser.add_argument('--execute', action='store_true'); parser.add_argument('--approved', action='store_true')
     parser.add_argument('--receipt-stdin', action='store_true')
     parser.add_argument('--public-run-id'); parser.add_argument('--anpm-run-id')
     args = parser.parse_args()
@@ -595,7 +559,6 @@ def main():
             sys.stdout.write(json_bytes(verified).decode())
         return
     if args.mode == 'preflight': preflight(args)
-    elif args.mode == 'draft': draft(args)
     elif args.mode == 'publish-node': publish_node(args)
     else: finish(args)
 

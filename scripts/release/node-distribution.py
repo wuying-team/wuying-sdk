@@ -448,15 +448,21 @@ class GitHub:
     def __init__(self, readonly=False):
         self.readonly = readonly
 
-    def get(self, path):
-        argv = ["gh", "api", "repos/" + REPOSITORY + ("/" + path if path else "")]
+    def run(self, argv):
         if not self.readonly:
-            return json.loads(command(argv))
+            return command(argv)
         require(os.environ.get('PROTECTION_READONLY_CONFIRMED') == 'true'
-                and os.environ.get('PROTECTION_READ_TOKEN'), '保护核验缺少已隔离确认的只读身份')
+                and os.environ.get('PROTECTION_READ_TOKEN'), '保护核验缺少已隔离确认的只读用途身份')
         env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'SYSTEMROOT') if key in os.environ}
         env['GH_TOKEN'] = os.environ['PROTECTION_READ_TOKEN']
-        return json.loads(command(argv, env=env))
+        return command(argv, env=env)
+
+    def get(self, path):
+        return json.loads(self.run(["gh", "api", "repos/" + REPOSITORY + ("/" + path if path else "")]))
+
+    def download_release_asset(self, asset_id):
+        return self.run(["gh", "api", "repos/" + REPOSITORY + f"/releases/assets/{asset_id}",
+                         "-H", "Accept: application/octet-stream"])
 
     def pages(self, path, key=None):
         result = []
@@ -580,7 +586,7 @@ def github_gate(api, commit, ci_id):
            and pr["base"]["ref"] == "main" and pr["head"]["sha"] == public
            and pr["head"]["repo"]["full_name"] == REPOSITORY and pr["head"]["ref"].startswith("promote/")
            and pr["user"]["type"] == "Bot"]
-    require(len(prs) == 1, "找不到唯一已评审晋级 PR")
+    require(len(prs) == 1, "找不到唯一已合并晋级 PR")
     pr_summary = prs[0]
     pr = api.get(f"pulls/{pr_summary['number']}")
     require(pr.get("merged") is True and pr.get("merged_at") == pr_summary["merged_at"]
@@ -588,17 +594,6 @@ def github_gate(api, commit, ci_id):
             and pr.get("head", {}).get("sha") == public
             and pr.get("head", {}).get("repo", {}).get("full_name") == REPOSITORY,
             "晋级 PR 完整记录与合并快照不匹配")
-    latest_reviews = {}
-    for review in api.pages(f"pulls/{pr['number']}/reviews"):
-        if review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            latest_reviews[review["user"]["id"]] = review
-    approved = [review for review in latest_reviews.values() if review["state"] == "APPROVED"
-                and review.get("commit_id") == public and review["user"].get("type") == "User"]
-    merged_by = pr.get("merged_by") or {}
-    manually_merged = merged_by.get("type") == "User" and type(merged_by.get("id")) is int
-    require((approved or manually_merged)
-            and not any(review["state"] == "CHANGES_REQUESTED" for review in latest_reviews.values()),
-            "公开 PR 缺少当前快照人工批准/真人合并证据，或仍有拒绝记录")
     codeql = ["CodeQL (javascript-typescript)", "CodeQL (go)", "CodeQL (java-kotlin)"]
     security = api.pages("actions/workflows/security.yml/runs?head_sha=" + commit, "workflow_runs")
     security = [run for run in security if run.get("head_sha") == commit
@@ -624,7 +619,7 @@ def github_gate(api, commit, ci_id):
             "ciRunUrl": ci["html_url"], "internalRunUrl": pipeline[0],
             "securityRunId": security_run["id"], "dependencyRunId": pr_runs["security.yml"],
             "pullRequestCiRunId": pr_runs["ci.yml"], "pullRequestUrl": pr_summary["html_url"],
-            "publicApprovalMode": "review" if approved else "manual-merge",
+            "publicApprovalMode": "native-rules-auto-merge",
             "artifactId": node_artifacts[0]["id"], "sourceRunAttempt": ci["run_attempt"]}
 
 
@@ -646,8 +641,7 @@ def release_draft(api, version, commit, directory, files, allow_published=False)
     assets = release.get("assets", [])
     require(len(assets) == 3 and {asset["name"] for asset in assets} == set(files), "草稿附件必须恰好三份")
     for asset in assets:
-        data = command(["gh", "api", "repos/" + REPOSITORY + f"/releases/assets/{asset['id']}",
-                        "-H", "Accept: application/octet-stream"])
+        data = api.download_release_asset(asset['id'])
         require(digest(data) == artifacts.sha(Path(directory) / asset["name"]), "草稿附件与构建产物不一致")
     return release
 
@@ -656,9 +650,6 @@ def preflight_github(args):
     require(args.branch == "main" and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY, "公开仓或分支错误")
     require(git("rev-parse", "HEAD") == full_sha(args.commit)
             and not git("status", "--porcelain", "--untracked-files=no"), "公开 checkout 身份错误")
-    # Draft Releases are visible only to an authenticated repository member.
-    # Keep preflight read-only by using the separately reviewed archive identity
-    # instead of widening the workflow GITHUB_TOKEN to contents:write.
     api = GitHub(readonly=True)
     mapping = github_gate(api, args.commit, args.run_id)
     row, files = source_bundle(args.source, "github", args.run_id, args.commit)

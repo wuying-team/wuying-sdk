@@ -90,7 +90,6 @@ jobs:
 
   promotion-policy:
     name: Promotion eligibility
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')
     runs-on: ubuntu-latest
     steps:
       - name: Allow non-PR validation
@@ -101,12 +100,16 @@ jobs:
         env:
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
         run: |
           set -euo pipefail
           test "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY"
           [[ "$HEAD_BRANCH" == promote/* ]]
+          test "$BASE_BRANCH" = main
           test "$AUTHOR_TYPE" = "Bot"
+          test "$AUTHOR_LOGIN" = 'wuying-sdk-promotion[bot]'
       - name: Checkout promotion commit
         if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

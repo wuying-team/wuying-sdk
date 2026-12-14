@@ -232,9 +232,10 @@ func TestDirectoryStateWriteRejectsStaleGeneration(t *testing.T) {
 	if !waitFor(t, time.Second, func() bool { s, _ := c.GetGroupSyncState("agv_a"); return s.State == "ready" }) {
 		t.Fatal("group not ready")
 	}
-	before := store.directorySaveCount()
 	stale := &activeConn{ctx: context.Background()}
+	mutated := false
 	err := c.demand.updateDirectoryState(context.Background(), stale, func(state *DirectoryState) error {
+		mutated = true
 		state.ChangesCursor = "stale-connection"
 		return nil
 	})
@@ -244,8 +245,8 @@ func TestDirectoryStateWriteRejectsStaleGeneration(t *testing.T) {
 	if got := store.directorySnapshot().ChangesCursor; got == "stale-connection" {
 		t.Fatal("stale generation reached the store")
 	}
-	if store.directorySaveCount() != before {
-		t.Fatal("stale generation performed a store save")
+	if mutated {
+		t.Fatal("stale generation reached the state mutation")
 	}
 }
 

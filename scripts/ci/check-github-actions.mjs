@@ -76,7 +76,7 @@ for (const [name, entry] of Object.entries(sdkLock.packages ?? {})) {
 const toolVersions = await readFile('.tool-versions', 'utf8');
 if (!toolVersions.split('\n').includes(`nodejs ${nodeBaseline}`)) violations.push('.tool-versions: Node baseline drift');
 for (const file of ['.aoneci/include/jobs/node-sdk-check.yaml', '.aoneci/include/jobs/publish-node-anpm.yaml',
-  '.aoneci/publish-node-anpm.yml', '.aoneci/release-prepare.yml']) {
+  '.aoneci/publish-node-anpm.yml']) {
   const contents = await readFile(file, 'utf8');
   if (!contents.includes(`node-version: "${nodeBaseline}"`)) violations.push(`${file}: Node baseline drift`);
 }
@@ -230,7 +230,7 @@ for (const [variable, name] of [['NODE_COMPATIBILITY_STATUS', extraJobs[0]], ['G
 }
 const baseJobs = ['node-sdk-check', 'go-sdk-check', ...extraJobs, 'java-sdk-check', 'java-sdk-check-11', 'cli-check',
   'android-host-check', 'local-contract-check', 'docs-check', 'docs-site-check', 'changelog-check'];
-for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'promote-github.yml', 'publish-node-anpm.yml']) {
+for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'publish-node-anpm.yml']) {
   const text = await aone(entry);
   for (const name of extraJobs) {
     const compatibility = job(text, name);
@@ -340,7 +340,7 @@ for (const file of ['reusable-docs.yml', 'reusable-docs-site.yml']) {
   if (!text.includes('uses: actions/setup-python@') || !text.includes("python-version: '3.11'")) violations.push(`${file}: fixed Python 3.11 required`);
 }
 const docs = await readFile(path.join(workflowDir, 'reusable-docs.yml'), 'utf8');
-requireCommands('GitHub docs', job(docs, 'docs'), ['python3 scripts/ci/check_whitespace.py --base "$BASE_SHA"', 'make check-ci']);
+requireCommands('GitHub docs', job(docs, 'docs'), ['python3 scripts/ci/check_whitespace.py --base "$BASE_SHA"', 'make check-ci-public']);
 if (!docs.includes('inputs.whitespace_base_sha') || /HEAD\^|git show --check/.test(runs(docs).join('\n'))) {
   violations.push('GitHub docs: explicit whitespace baseline required without guessed fallback');
 }
@@ -353,7 +353,9 @@ for (const expression of ["github.event_name == 'workflow_dispatch'", "github.ev
 if (!job(ci, 'docs').includes("whitespace_base_sha: ${{ inputs.whitespace_base_sha || '' }}")) violations.push('GitHub CI: manual whitespace input must reach docs');
 const promotionPolicy = job(ci, 'promotion-policy');
 if (!promotionPolicy.includes("name: Promotion eligibility")
-    || !promotionPolicy.includes("if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'promote/')")
+    || /^    if:/m.test(promotionPolicy)
+    || !promotionPolicy.includes("test \"$BASE_BRANCH\" = main")
+    || !promotionPolicy.includes("test \"$AUTHOR_LOGIN\" = 'wuying-sdk-promotion[bot]'")
     || !promotionPolicy.includes('for marker in Internal-Commit Internal-Tree Public-Tree Projection-Policy Aone-Pipeline; do')
     || !promotionPolicy.includes("test \"$(git rev-parse 'HEAD^{tree}')\" = \"$public_tree\"")) {
   violations.push('GitHub CI: promotion eligibility must be independent from ordinary PR quality');
@@ -376,8 +378,7 @@ requireCommands('GitHub aggregate', aggregate, ['test "$CHANGES" = success',
   'true:success|false:success|false:skipped) ;;']);
 
 // Agent 授权仅代表当前任务；默认预演和写身份边界必须落实到实际步骤。
-for (const entry of ['promote-github.yml', 'import-github-pr.yml', 'release-prepare.yml',
-  'release-evidence-check.yml', 'publish-node-anpm.yml']) {
+for (const entry of ['import-github-pr.yml', 'publish-node-anpm.yml']) {
   const text = await aone(entry);
   const bindings = text + (entry === 'import-github-pr.yml' ? await aone('include/jobs/import-github-pr.yaml') : '');
   const parameters = text.split(/^params:\n/m)[1]?.split(/^strategy:|^jobs:/m)[0] ?? '';
@@ -396,28 +397,36 @@ for (const entry of ['promote-github.yml', 'import-github-pr.yml', 'release-prep
   }
 }
 const promotion = await aone('promote-github.yml');
+const certification = await aone('ci-certify.yml');
+const promotionCall = job(certification, 'promote-github');
 const promotionPreflight = await aone('include/jobs/promote-github.yaml');
 const promotionPlan = job(promotion, 'promotion-plan');
 const promotionWriter = job(promotion, 'promote-github');
-for (const parameter of ['execute_promotion', 'enable_auto_merge']) {
-  if (!new RegExp(`^  ${parameter}:\\n(?:    [^\\n]*\\n)*?    type: boolean\\n    default: false`, 'm').test(promotion)) {
-    violations.push('promotion: execution and auto-merge must default to false');
-  }
-}
-if (!job(promotion, 'promotion-preflight').includes('needs: [admission-gate, promotion-plan]')
-    || !promotionPlan.includes('run-id: "${{params.certification_run_id}}"')
+if (/^triggers:/m.test(promotion) || !promotionCall.includes('needs: [certification]')
+    || !promotionCall.includes('uses: use-pipeline')
+    || !promotionCall.includes('path: .aoneci/promote-github.yml')
+    || !promotionCall.includes('commitId: "${{git.commitId}}"')
+    || !promotionCall.includes('waitCompletion: true')
+    || promotion.includes('agent_task_approved:') || promotion.includes('execute_promotion:')
+    || promotion.includes('enable_auto_merge:') || promotion.includes('approval-card')
+    || job(promotion, 'node-sdk-check') || job(promotion, 'admission-gate')
+    || !job(promotion, 'promotion-preflight').includes('needs: [promotion-plan]')
+    || !promotionPlan.includes('run-id: "${{pipeline.inst.parent.id}}"')
     || !promotionPlan.includes('name: wuying-sdk-certification')
     || !promotionPlan.includes('path: "."')
     || !promotionPlan.includes('cert=.ci-results/certification/certification.json')
+    || !promotionPlan.includes('test "${{pipeline.inst.triggerMode}}" = USED')
     || promotionPlan.includes('promotion-v2/certification/certification.json')
     || /secrets\./.test(promotionPlan)
     || !promotionWriter.includes('needs: [promotion-preflight]')
-    || !promotionWriter.includes('when: ${{params.execute_promotion}}')
+    || !promotionWriter.includes('EXECUTE_PROMOTION: "true"')
+    || !promotionWriter.includes('ENABLE_AUTO_MERGE: "true"')
+    || !promotionWriter.includes('EXPECTED_SOURCE_SHA: "${{git.commitId}}"')
     || !promotionPreflight.includes('EXECUTE_PROMOTION: "false"')
     || !promotionPreflight.includes('ENABLE_AUTO_MERGE: "false"')
     || /secrets\./.test(promotionPreflight)
     || /secrets\./.test(promotionWriter.split('      - name: "创建 Bot PR')[0])) {
-  violations.push('promotion: preflight and dependencies must not inherit write credentials');
+  violations.push('promotion: successful Certification must automatically drive one credential-isolated projection');
 }
 const importing = await aone('import-github-pr.yml');
 const importJob = await aone('include/jobs/import-github-pr.yaml');
@@ -446,18 +455,25 @@ if (!security.includes('  workflow_dispatch:\n    inputs:\n      source_sha:')
 requireCommands('security dispatch', codeql, ['test "$GITHUB_REF" = refs/heads/main',
   '[[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]', 'test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"',
   'test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"']);
-for (const file of ['publish-node.yml', 'release.yml']) {
-  const text = withoutComments(await readFile(path.join(workflowDir, file), 'utf8'));
-  const preflight = job(text, 'preflight');
-  if (!text.includes('PROTECTION_READ_TOKEN: ${{ secrets.WUYING_ARCHIVE_GH_READ_TOKEN }}')
-      || !text.includes('PROTECTION_READONLY_CONFIRMED: ${{ vars.WUYING_ARCHIVE_READONLY_AUTH_CONFIRMED }}')
-      || !preflight.includes('if: inputs.execute')
-      || !text.includes('environment: npm-production') || !text.includes('environment: release-production')) {
-    violations.push(`${file}: live protection needs independent read identity and production environments`);
-  }
-  requireCommands(file, preflight, ['python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment npm-production',
-    'python3 scripts/release/node-distribution.py check-production --commit "$SOURCE_SHA" --branch main --environment release-production']);
+const release = withoutComments(await readFile(path.join(workflowDir, 'release.yml'), 'utf8'));
+const releaseResolve = job(release, 'resolve');
+const releasePreflight = job(release, 'preflight');
+const releaseFinish = job(release, 'finish');
+if (release.includes('WUYING_ARCHIVE_GH_READ_TOKEN') || release.includes('PROTECTION_READ_TOKEN')
+    || /^      (execute|approved|authentication):/m.test(release)
+    || release.includes('batch-release.py draft') || release.includes('--draft')
+    || !release.includes('workflow_run:') || !release.includes('workflows: [CI]')
+    || !releaseResolve.includes("github.event.workflow_run.conclusion == 'success'")
+    || !releaseResolve.includes("git diff --name-only --diff-filter=AM \"$source_sha^1\" \"$source_sha\" -- 'releases/*.json'")
+    || !releaseResolve.includes('has_release=false') || !releaseResolve.includes('has_release=true')
+    || !releasePreflight.includes("if: needs.resolve.outputs.has_release == 'true'")
+    || !release.includes('id-token: write') || !release.includes('npm@11.5.2')
+    || !releaseFinish.includes('正式批次 Release 与附件')
+    || !releaseFinish.includes('batch-release.py finish')) {
+  violations.push('release.yml: Release CR authorization must flow to OIDC and one formal Release without draft/auditor gates');
 }
+requireCommands('release.yml', releasePreflight, ['test "$(git rev-parse HEAD)" = "$SOURCE_SHA"',
+  'test "$BATCH_RELEASE_ENABLED" = true']);
 
 // 仅校验公开 CI 实际安装的两个包；不访问网络，不扩面修改历史 Demo。
 for (const packageName of ['js-sdk', 'cli']) {

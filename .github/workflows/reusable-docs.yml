@@ -34,4 +34,4 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/check_whitespace.py --base "$BASE_SHA"
       - name: Validate CI and release tooling
-        run: make check-ci
+        run: make check-ci-public

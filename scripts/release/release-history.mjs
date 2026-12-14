@@ -8,6 +8,7 @@ export const BATCH = /^\d{8}\.[1-9]\d*$/;
 export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const SHA = /^[0-9a-f]{64}$/;
 export const COMMIT = /^(?!0{40}$)[0-9a-f]{40}$/;
+const REQUIRED_CHANNELS = { 'js-sdk': ['npm', 'githubRelease'], cli: ['githubRelease'], 'java-sdk': ['githubRelease'], 'go-mobile': ['githubRelease'] };
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function requireValue(ok, message) { if (!ok) throw new Error(message); }
 export const key = (id, unit) => `${id}\0${unit}`;
@@ -49,8 +50,7 @@ export function validateBatch(plan, filename) {
       requireValue(plan.releaseTag === `release/${plan.batchId}` && unit.tag === plan.releaseTag
         && typeof unit.publishRequired === 'boolean' && Array.isArray(unit.requiredChannels)
         && new Set(unit.requiredChannels).size === unit.requiredChannels.length
-        && JSON.stringify(unit.requiredChannels) === JSON.stringify(unit.publishRequired
-          ? (unit.unit === 'js-sdk' ? ['anpm', 'npm', 'githubRelease'] : ['githubRelease']) : []), '批次标签或渠道非法');
+        && JSON.stringify(unit.requiredChannels) === JSON.stringify(unit.publishRequired ? REQUIRED_CHANNELS[unit.unit] : []), '批次标签或渠道非法');
     }
     units.add(unit.unit);
   }

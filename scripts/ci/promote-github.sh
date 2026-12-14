@@ -59,17 +59,11 @@ trap cleanup EXIT
 
 [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || fail "SOURCE_SHA must be a full lowercase Git commit"
 [[ "$source_branch" == "master" ]] || fail "only the internal master branch may be promoted"
-[[ "$agent_approved" == true || "$agent_approved" == false ]] || fail "Agent 任务授权必须为布尔值"
-case "$trigger_mode" in
-  MANUAL) ;;
-  AGENT) [[ "$agent_approved" == true ]] || fail "Agent 缺少任务授权" ;;
-  *) fail "仅允许人工或已授权 Agent 任务" ;;
-esac
+[[ "$agent_approved" == false ]] || fail "Certification 晋级不接受 Agent 授权"
+[[ "$trigger_mode" == USED ]] || fail "仅允许 Certification 通过 use-pipeline 主动调用"
 [[ "$execute_promotion" == true || "$execute_promotion" == false ]] || fail "EXECUTE_PROMOTION 必须为布尔值"
 [[ "$enable_auto_merge" == true || "$enable_auto_merge" == false ]] || fail "ENABLE_AUTO_MERGE 必须为布尔值"
-if [[ "$trigger_mode" == AGENT || -n "$expected_source_sha" ]]; then
-  [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ && "$expected_source_sha" != 0000000000000000000000000000000000000000 && "$expected_source_sha" == "$source_sha" ]] || fail "固定来源不匹配"
-fi
+[[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ && "$expected_source_sha" != 0000000000000000000000000000000000000000 && "$expected_source_sha" == "$source_sha" ]] || fail "固定来源不匹配"
 [[ "$github_repository" == wuying-team/wuying-sdk ]] || fail "公开目标仓库不匹配"
 [[ "$pipeline_run_id" =~ ^[1-9][0-9]*$ ]] || fail "运行编号非法"
 [[ "$pipeline_url" =~ ^https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/[1-9][0-9]*/runs/$pipeline_run_id$ ]] || fail "运行来源链接不匹配"
@@ -79,7 +73,8 @@ cd "$repo_root"
 actual_sha="$(git rev-parse HEAD)"
 [[ "$actual_sha" == "$source_sha" ]] || fail "checked out commit does not match SOURCE_SHA"
 
-# 只重试读取 Git 对象；推送、建 PR 和合并请求仍须精确回读，不能重放。
+# 只读操作有界重试；推送和建 PR 精确回读且不重放。auto-merge 仅在
+# 权威回读明确确认未生效且对象未变化时重放相同幂等请求。
 readonly_fetch() {
   local label="$1" directory="$2" attempt
   shift 2
@@ -118,11 +113,10 @@ if [[ "$shallow_repository" == "true" ]]; then
 fi
 readonly_fetch "内网 master" "$repo_root" "${fetch_args[@]}" origin "refs/heads/master:refs/remotes/origin/master" \
   || fail "内网 master 拉取失败，已停止；未跳过来源核验"
-git merge-base --is-ancestor "$source_sha" refs/remotes/origin/master \
-  || fail "SOURCE_SHA is not in internal origin/master history"
+[[ "$(git rev-parse refs/remotes/origin/master)" == "$source_sha" ]] \
+  || fail "SOURCE_SHA is not the current internal origin/master tip"
 
 work_dir="$(mktemp -d)"
-snapshot_dir="$work_dir/snapshot"
 snapshot_dir="$work_dir/snapshot"
 projection_json="$work_dir/projection.json"
 python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$source_sha" \
@@ -192,6 +186,19 @@ if [[ -n "${installation_token:-}" ]]; then api_headers+=(-H "Authorization: Bea
 api_base="https://api.github.com"
 public_dir="$work_dir/public"
 remote_url="https://github.com/$github_repository.git"
+
+readonly_api_json() {
+  local label="$1" output="$2" url="$3" attempt
+  for attempt in 1 2 3; do
+    printf '%s：只读 API 回读（%s/3）\n' "$label" "$attempt" >&2
+    if curl --fail --silent --show-error "${api_headers[@]}" "$url" > "$output"; then
+      return 0
+    fi
+    [[ "$attempt" == 3 ]] || sleep 5
+  done
+  return 1
+}
+
 # 仅获取 main 的完整历史，不拉取 docs-site、其他分支或标签；保留审计记录追溯。
 # 在空的隔离仓库中 fetch 可复用部分对象，失败不触碰公开分支或可信检出。
 phase=public-fetch
@@ -234,8 +241,9 @@ if [[ "$has_public_main" == "true" ]]; then
   [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
     || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
   open_prs="$work_dir/open-promotion-prs.json"
-  curl --fail --silent --show-error "${api_headers[@]}" \
-    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" > "$open_prs"
+  readonly_api_json "开放晋级 PR" "$open_prs" \
+    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
+    || fail "开放晋级 PR 无法完整回读，停止"
   [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
   if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
     fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
@@ -302,7 +310,7 @@ phase=branch-confirmed
 write_mapping
 
 pr_payload="$work_dir/pr.json"
-printf -v pr_body 'Automated promotion of admitted internal commit `%s`.\n\nAone pipeline: %s\n\nInternal tree: `%s`\n\nProjected public tree: `%s`\n\nProjection policy: `sha256:%s`. Approve only after all required GitHub checks pass.' \
+printf -v pr_body 'Automated promotion of admitted internal commit `%s`.\n\nAone pipeline: %s\n\nInternal tree: `%s`\n\nProjected public tree: `%s`\n\nProjection policy: `sha256:%s`. GitHub merges this PR only after every required machine check passes.' \
   "$source_sha" "$pipeline_url" "$internal_tree" "$public_tree" "$projection_policy_sha256"
 jq -n \
   --arg title "Promote internal snapshot $short_sha" \
@@ -313,8 +321,9 @@ jq -n \
   > "$pr_payload"
 pr_response="$work_dir/pr-response.json"
 read_pr() {
-  curl --fail --silent --show-error "${api_headers[@]}" \
-    "$api_base/repos/$github_repository/pulls?state=all&head=${github_repository%/*}:$promotion_branch&base=main&per_page=100" > "$work_dir/exact-prs.json"
+  readonly_api_json "精确晋级 PR" "$work_dir/exact-prs.json" \
+    "$api_base/repos/$github_repository/pulls?state=all&head=${github_repository%/*}:$promotion_branch&base=main&per_page=100" \
+    || fail "精确晋级 PR 无法权威回读；禁止重放写操作"
   jq -e 'length <= 1' "$work_dir/exact-prs.json" >/dev/null || fail "同一来源存在多个申请"
 }
 check_base
@@ -335,55 +344,27 @@ validate_pr() {
 validate_pr
 pr_url="$(jq -er '.[0].html_url' "$work_dir/exact-prs.json")"
 pr_node_id="$(jq -er '.[0].node_id' "$work_dir/exact-prs.json")"
-phase=pr-confirmed-awaiting-review
+phase=pr-confirmed-awaiting-checks
 write_mapping
 if [[ "$enable_auto_merge" == false ]]; then
-  printf '晋级 PR 已确认：%s；仍需平台保护、检查及独立评审，尚未完成合并。\n' "$pr_url"
+  printf '晋级 PR 已确认：%s；尚未请求自动合并。\n' "$pr_url"
   exit 0
 fi
 phase=protection-check
-# 使用既有只读身份回读保护，不增发 App 权限，也不回退个人令牌。
-PUBLIC_BASE_SHA="$public_base" python3 - <<'PY'
-import importlib.util, json, os, urllib.request
-from pathlib import Path
-spec = importlib.util.spec_from_file_location('distribution', Path('scripts/release/node-distribution.py'))
-d = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(d)
-d.require(os.environ.get('GITHUB_READONLY_CONFIRMED') == 'true' and os.environ.get('GITHUB_READ_TOKEN'),
-          '保护核验缺少已隔离确认的只读身份')
-class API:
-    def get(self, path):
-        headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
-        if os.environ.get('GITHUB_READ_TOKEN'):
-            headers['Authorization'] = 'Bearer ' + os.environ['GITHUB_READ_TOKEN']
-        request = urllib.request.Request('https://api.github.com/repos/' + d.REPOSITORY + ('/' + path if path else ''), headers=headers)
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return json.load(response)
-    def pages(self, path):
-        rows = []
-        for page in range(1, 101):
-            values = self.get(path + ('&' if '?' in path else '?') + f'per_page=100&page={page}')
-            rows.extend(values)
-            if len(values) < 100:
-                return rows
-        raise ValueError('保护规则分页超限')
-try:
-    d.require(d.protected_main(API(), auto_merge=True) == os.environ['PUBLIC_BASE_SHA'], '公开基线已变化')
-except Exception:
-    raise SystemExit('无法证明受保护自动合并条件；PR 已保存，停止该阶段，不扩大权限')
-PY
+# 只请求 GitHub 原生 auto-merge；必需检查和规则集由平台在
+# 真正合并时强制执行。执行机器人没有规则管理权限，也不复制第二套审查逻辑。
 check_base
 read_pr
 validate_pr
 [[ "$(jq -r '.[0].node_id' "$work_dir/exact-prs.json")" == "$pr_node_id" ]] || fail "申请身份已变化"
 if jq -e '.[0].auto_merge.merge_method == "merge"' "$work_dir/exact-prs.json" >/dev/null; then
-  phase=auto-merge-confirmed-awaiting-review
+  phase=auto-merge-confirmed-awaiting-checks
   printf '受保护自动合并已确认：%s；仍需等待实际合并终态。\n' "$pr_url"
   exit 0
 fi
 
-# Auto-merge remains blocked until repository rules report all checks and the human
-# approval as satisfied. Repository setup must require at least one approving review.
+# Auto-merge remains blocked until repository rules report all required checks as satisfied.
+# Release 的人工决策已在内网 Release CR 完成，这里不复制第三个人工审批点。
 graphql_payload="$work_dir/auto-merge.json"
 jq -n \
   --arg query 'mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE}){pullRequest{number}}}' \
@@ -391,23 +372,13 @@ jq -n \
   '{query:$query,variables:{id:$id}}' \
   > "$graphql_payload"
 graphql_response="$work_dir/auto-merge-response.json"
-phase=auto-merge-requested
-write_mapping
-curl --fail --silent --show-error \
-  -X POST \
-  -H "Authorization: Bearer $installation_token" \
-  -H "Content-Type: application/json" \
-  "$api_base/graphql" \
-  --data-binary "@$graphql_payload" \
-  > "$graphql_response" || true
-# 超时或响应错误也先回读精确 PR，不重放自动合并请求，不输出认证响应。
-read_pr
-if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-prs.json" >/dev/null; then
+confirm_merged_pr() {
   validate_pr closed
   [[ "$(jq -r '.[0].node_id' "$work_dir/exact-prs.json")" == "$pr_node_id" ]] || fail "合并申请身份已变化"
   merged_sha="$(jq -er '.[0].merge_commit_sha' "$work_dir/exact-prs.json")"
-  curl --fail --silent --show-error "${api_headers[@]}" \
-    "$api_base/repos/$github_repository/git/commits/$merged_sha" > "$work_dir/merged.json"
+  readonly_api_json "合并提交" "$work_dir/merged.json" \
+    "$api_base/repos/$github_repository/git/commits/$merged_sha" \
+    || fail "合并提交无法权威回读"
   jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$public_tree" \
     '.parents | length == 2' "$work_dir/merged.json" >/dev/null || fail "合并父提交数量不符"
   jq -e --arg base "$public_base" --arg public "$public_commit" --arg tree "$public_tree" \
@@ -417,11 +388,37 @@ if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-pr
     || fail "合并后 main 无法回读，需人工验收"
   [[ "$merged_tip" == "$merged_sha" ]] || fail "合并后 main 已变化，需重新验收"
   phase=merged-confirmed
-else
+  write_mapping
+  printf '自动合并阶段已回读：%s，状态=%s。\n' "$pr_url" "$phase"
+  exit 0
+}
+
+# 写请求的响应若超时，先对精确 PR 做有界权威回读。只有明确确认请求未生效、
+# PR 身份与公开 base 均未变化时，才允许重放相同的幂等 auto-merge 请求。
+for auto_merge_attempt in 1 2 3; do
+  phase=auto-merge-requested
+  write_mapping
+  printf '请求原生 auto-merge（%s/3）\n' "$auto_merge_attempt" >&2
+  curl --fail --silent --show-error \
+    -X POST \
+    -H "Authorization: Bearer $installation_token" \
+    -H "Content-Type: application/json" \
+    "$api_base/graphql" \
+    --data-binary "@$graphql_payload" \
+    > "$graphql_response" || true
+  read_pr
+  if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-prs.json" >/dev/null; then
+    confirm_merged_pr
+  fi
   check_base
   validate_pr
-  jq -e '.[0].auto_merge.merge_method == "merge"' "$work_dir/exact-prs.json" >/dev/null || fail "自动合并未确认；禁止自动重试"
-  phase=auto-merge-confirmed-awaiting-review
-fi
-write_mapping
-printf '自动合并阶段已回读：%s，状态=%s。\n' "$pr_url" "$phase"
+  [[ "$(jq -r '.[0].node_id' "$work_dir/exact-prs.json")" == "$pr_node_id" ]] || fail "申请身份已变化"
+  if jq -e '.[0].auto_merge.merge_method == "merge"' "$work_dir/exact-prs.json" >/dev/null; then
+    phase=auto-merge-confirmed-awaiting-checks
+    write_mapping
+    printf '自动合并阶段已回读：%s，状态=%s。\n' "$pr_url" "$phase"
+    exit 0
+  fi
+  [[ "$auto_merge_attempt" == 3 ]] || sleep 5
+done
+fail "自动合并请求三次均被权威确认未生效"

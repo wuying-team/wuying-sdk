@@ -1,5 +1,5 @@
-# v2 全量认证入口。注册新入口并完成真实 dry-run 前，旧流水线仍保留为回退。
-name: "wuying-sdk Certification v2"
+# 全量认证入口。旧 Release Control 与独立证据复核入口由 Agentic Release CR 取代。
+name: "wuying-sdk Certification"
 triggers:
   push:
     branches: [master]
@@ -64,3 +64,11 @@ jobs:
     # admission-gate 已完整依赖并逐项拒绝所有非 SUCCESS 状态。
     needs: [admission-gate]
     <<: !include jobs/certification.yaml
+  promote-github:
+    # 主动、同步调用使级联成为 Certification 的可见终态；故障恢复只需重跑当前 master 的 Certification。
+    needs: [certification]
+    uses: use-pipeline
+    inputs:
+      path: .aoneci/promote-github.yml
+      commitId: "${{git.commitId}}"
+      waitCompletion: true

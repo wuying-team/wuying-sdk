@@ -67,12 +67,21 @@ url = next(arg for arg in args if arg.startswith('https://'))
 method = args[args.index('-X') + 1] if '-X' in args else 'GET'
 state_file = Path(os.environ['PRS'])
 prs = json.loads(state_file.read_text())
+trace_file = Path(os.environ['API_TRACE'])
+trace = json.loads(trace_file.read_text())
+def trace_read(target):
+    trace.append(target)
+    trace_file.write_text(json.dumps(trace))
+    return sum(item == target for item in trace)
 if '/access_tokens' in url:
     with open(os.environ['WRITES'], 'a') as stream: stream.write('token\n')
     print(json.dumps({'token': 'offline-installation-token'}))
 elif url.endswith('/graphql'):
+    auto_attempt = Path(os.environ['WRITES']).read_text().splitlines().count('auto-merge') + 1
     with open(os.environ['WRITES'], 'a') as stream: stream.write('auto-merge\n')
-    if os.environ.get('NO_APPLY_AUTO') != 'true':
+    no_apply = (os.environ.get('NO_APPLY_AUTO') == 'true' or
+                auto_attempt <= int(os.environ.get('NO_APPLY_AUTO_ATTEMPTS', '0')))
+    if not no_apply:
         prs[0]['auto_merge'] = {'merge_method': 'merge'}
         if os.environ.get('MERGE_NOW') == 'true':
             git = [os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE']]
@@ -83,10 +92,14 @@ elif url.endswith('/graphql'):
             subprocess.run([*git, 'update-ref', 'refs/heads/main', merged], check=True)
             prs[0].update(state='closed', merged_at='2024-01-01T00:00:00Z', merge_commit_sha=merged)
             if os.environ.get('TAMPER_MERGED_PR') == 'true': prs[0]['body'] = '其他任务'
-        state_file.write_text(json.dumps(prs))
+    if os.environ.get('RACE_AUTO_PR') == 'true' and auto_attempt == 1:
+        prs[0]['body'] = '并发修改后的申请'
+    state_file.write_text(json.dumps(prs))
     if os.environ.get('TIMEOUT_AUTO') == 'true': raise SystemExit(28)
     print('{}')
 elif '/git/commits/' in url:
+    attempt = trace_read('commit')
+    if attempt <= int(os.environ.get('COMMIT_READ_FAILURES', '0')): raise SystemExit(28)
     git = [os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE']]
     sha = url.rsplit('/', 1)[1]
     tree = subprocess.check_output([*git, 'rev-parse', sha + '^{tree}'], text=True).strip()
@@ -107,6 +120,8 @@ elif '/pulls' in url:
         if os.environ.get('TIMEOUT_PR') == 'true': raise SystemExit(28)
         print('{}')
     else:
+        attempt = trace_read('pulls')
+        if attempt <= int(os.environ.get('PULL_READ_FAILURES', '0')): raise SystemExit(28)
         print(json.dumps(prs))
 else:
     raise SystemExit('未模拟的 API，拒绝访问网络')
@@ -180,9 +195,11 @@ class PromotionTests(unittest.TestCase):
         openssl.write_text('#!/bin/bash\nif [[ "$1" == dgst ]]; then printf offline-signature; else exec "$REAL_OPENSSL" "$@"; fi\n')
         openssl.chmod(0o755)
         self.prs, self.writes = self.root / 'prs.json', self.root / 'writes.txt'
+        self.api_trace = self.root / 'api.json'
         self.fetch_trace, self.remote_trace = self.root / 'fetch.json', self.root / 'remote.json'
         self.fetch_trace.write_text('[]')
         self.remote_trace.write_text('[]')
+        self.api_trace.write_text('[]')
         sleep = self.bin / 'sleep'
         sleep.write_text('#!/bin/bash\n[[ "$*" == 5 ]]\n')
         sleep.chmod(0o755)
@@ -193,11 +210,10 @@ class PromotionTests(unittest.TestCase):
         self.env.update(PATH=str(self.bin) + ':' + self.env['PATH'], REAL_GIT=REAL_GIT, REAL_OPENSSL=REAL_OPENSSL,
                         REAL_PYTHON=REAL_PYTHON,
                         PUBLIC_BARE=str(self.public_bare), PUBLIC_BASE=self.base, PRS=str(self.prs), WRITES=str(self.writes),
-                        FETCH_TRACE=str(self.fetch_trace), REMOTE_TRACE=str(self.remote_trace),
+                        FETCH_TRACE=str(self.fetch_trace), REMOTE_TRACE=str(self.remote_trace), API_TRACE=str(self.api_trace),
                         SOURCE_SHA=self.source, SOURCE_BRANCH='master', EXPECTED_SOURCE_SHA=self.source,
-                        AONE_TRIGGER_MODE='AGENT', AGENT_TASK_APPROVED='true', GITHUB_REPOSITORY='wuying-team/wuying-sdk',
-                        AONE_PIPELINE_RUN_ID='123', AONE_PIPELINE_URL='https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/123',
-                        GITHUB_READONLY_CONFIRMED='true', GITHUB_READ_TOKEN='offline-reader')
+                        AONE_TRIGGER_MODE='USED', AGENT_TASK_APPROVED='false', GITHUB_REPOSITORY='wuying-team/wuying-sdk',
+                        AONE_PIPELINE_RUN_ID='123', AONE_PIPELINE_URL='https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/123')
 
     def git(self, *args):
         result = subprocess.run([REAL_GIT, *args], env=self.env, capture_output=True, text=True, timeout=30)
@@ -215,7 +231,7 @@ class PromotionTests(unittest.TestCase):
         self.assertNotIn('offline-installation-token', json.dumps(self.mapping))
         return result
 
-    def test_default_agent_preflight_has_no_token_or_remote_writes(self):
+    def test_default_used_preflight_has_no_token_or_remote_writes(self):
         result = self.run_promotion()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'preflight-passed')
@@ -265,8 +281,8 @@ class PromotionTests(unittest.TestCase):
         self.assertIn('http.lowSpeedLimit=1', args)
         self.assertIn('http.lowSpeedTime=60', args)
 
-    def test_authorization_source_and_automatic_events_are_rejected(self):
-        for extra in [{'AGENT_TASK_APPROVED': 'false'}, {'AGENT_TASK_APPROVED': 'TRUE'},
+    def test_authorization_source_and_untrusted_events_are_rejected(self):
+        for extra in [{'AGENT_TASK_APPROVED': 'true'}, {'AGENT_TASK_APPROVED': 'TRUE'},
                       {'EXPECTED_SOURCE_SHA': ''}, {'EXPECTED_SOURCE_SHA': '0' * 40},
                       {'AONE_TRIGGER_MODE': 'PUSH'}, {'AONE_TRIGGER_MODE': 'PIPELINE_RUN'}, {'SOURCE_SHA': self.old}]:
             with self.subTest(extra=extra):
@@ -274,21 +290,25 @@ class PromotionTests(unittest.TestCase):
                 self.assertTrue(self.mapping['status'].startswith('failed-'))
                 self.assertEqual(self.writes.read_text(), '')
 
-    def test_manual_compatibility_and_fixed_master_ancestor(self):
-        result = self.run_promotion(AONE_TRIGGER_MODE='MANUAL', EXPECTED_SOURCE_SHA='')
+        result = self.run_promotion()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
+
+    def test_only_current_master_tip_is_accepted(self):
+        result = self.run_promotion()
         self.assertEqual(result.returncode, 0, result.stderr)
         (self.work / 'later.txt').write_text('later\n')
         self.git('-C', str(self.work), 'add', 'later.txt')
         self.git('-C', str(self.work), 'commit', '-qm', 'Later master')
         self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
         self.git('-C', str(self.work), 'switch', '-q', '--detach', self.source)
-        self.assertEqual(self.run_promotion().returncode, 0)
+        self.assertNotEqual(self.run_promotion().returncode, 0)
         self.assertEqual(self.mapping['internalCommit'], self.source)
 
     def test_execute_only_creates_pr_and_exact_rerun_reuses_objects(self):
         result = self.run_promotion(execute=True, TIMEOUT_PUSH='true', TIMEOUT_PR='true')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-review')
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', self.mapping['publicCommit'] + '^{tree}'),
                          self.mapping['publicTree'])
         message = self.git('-C', str(self.public_bare), 'log', '-1', '--format=%B', self.mapping['publicCommit'])
@@ -310,7 +330,14 @@ class PromotionTests(unittest.TestCase):
         self.assertTrue(all('http.lowSpeedLimit=1' in call['args'] for call in calls))
         self.assertTrue(all('http.lowSpeedTime=60' in call['args'] for call in calls))
         self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
-        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-review')
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
+
+    def test_transient_api_reads_retry_without_remote_writes(self):
+        result = self.run_promotion(PULL_READ_FAILURES='2')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.api_trace.read_text()).count('pulls'), 3)
+        self.assertEqual(self.writes.read_text(), '')
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
 
     def test_permanent_remote_read_failure_stops_after_three_without_mutation(self):
         for target in ('main', 'branch'):
@@ -345,21 +372,34 @@ class PromotionTests(unittest.TestCase):
         self.assertNotEqual(self.run_promotion(execute=True).returncode, 0)
         self.assertNotEqual(self.run_promotion(ALLOW_INITIAL_IMPORT='true').returncode, 0)
 
-    def test_auto_merge_requires_live_protection_and_recovers_timeout(self):
+    def test_auto_merge_delegates_protection_to_github_and_recovers_timeout(self):
         self.protection['branches/main']['protected'] = False
         result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true')
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.mapping['pullRequestUrl'])
-        self.assertNotIn('auto-merge', self.writes.read_text())
+        self.assertEqual(self.mapping['status'], 'auto-merge-confirmed-awaiting-checks')
         self.protection['branches/main']['protected'] = True
         result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', TIMEOUT_AUTO='true')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.mapping['status'], 'auto-merge-confirmed-awaiting-review')
+        self.assertEqual(self.mapping['status'], 'auto-merge-confirmed-awaiting-checks')
         self.assertEqual(self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true').returncode, 0)
         self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
 
+    def test_auto_merge_retries_only_after_authoritative_negative_readback(self):
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', NO_APPLY_AUTO_ATTEMPTS='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'auto-merge-confirmed-awaiting-checks')
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 2)
+
+    def test_auto_merge_pr_race_stops_without_replaying_write(self):
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', RACE_AUTO_PR='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.mapping['status'], 'failed-auto-merge-requested')
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
+
     def test_immediate_merge_readback_requires_exact_pr_and_two_parent_tree(self):
-        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', MERGE_NOW='true', TIMEOUT_AUTO='true')
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', MERGE_NOW='true',
+                                    TIMEOUT_AUTO='true', COMMIT_READ_FAILURES='2')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'merged-confirmed')
         parents = self.git('-C', str(self.public_bare), 'rev-list', '-1', '--parents', 'main').split()[1:]
@@ -371,13 +411,18 @@ class PromotionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.mapping['status'], 'failed-auto-merge-requested')
 
-    def test_unreadable_or_missing_auto_merge_protection_never_writes_mutation(self):
-        for extra in [{'DENY_PROTECTION': 'true'}, {'GITHUB_READONLY_CONFIRMED': 'false'}, {'NO_APPLY_AUTO': 'true'}]:
-            with self.subTest(extra=extra):
-                result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', **extra)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertTrue(self.mapping['pullRequestUrl'])
-        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 1)
+    def test_auto_merge_relies_on_native_rules_and_fails_if_request_is_not_applied(self):
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', DENY_PROTECTION='true')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.mapping['pullRequestUrl'])
+        prs = json.loads(self.prs.read_text())
+        for pr in prs:
+            pr['auto_merge'] = None
+        self.prs.write_text(json.dumps(prs))
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true', NO_APPLY_AUTO='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.mapping['pullRequestUrl'])
+        self.assertEqual(self.writes.read_text().splitlines().count('auto-merge'), 4)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,7 @@
 # wuying-sdk CI/CD v2 重构方案
 
+> 已被 [AI-first CI/CD 与人工 Release CR](cicd-ai-first-release-plan.md) 取代；本文仅保留历史设计与迁移记录，不再作为当前操作手册。
+
 > 状态：实施中；v2 机器契约、Certification 入口和无写身份晋级准备已落地，生产写入口尚未切换
 >
 > 实施分支：`refactor/cicd-release-v2`
