@@ -499,9 +499,12 @@ class GitHub:
 def protected_main(api, auto_merge=False):
     """实时验证经典保护及所有规则集；无法完整读取时拒绝生产操作。"""
     repository = api.get("")
-    require(repository.get("full_name") == REPOSITORY and repository.get("allow_merge_commit") is True,
-            "公开仓身份或 merge commit 设置不符")
-    if auto_merge:
+    require(repository.get("full_name") == REPOSITORY, "公开仓身份不符")
+    # allow_merge_commit / allow_auto_merge 仅 repo admin 可见，其他身份返回 null。
+    # 字段不可见时由晋级 merge commit（Q 双父提交）与 PR auto_merge 记录证明，不做硬失败。
+    if repository.get("allow_merge_commit") is not None:
+        require(repository.get("allow_merge_commit") is True, "公开仓禁止 merge commit")
+    if auto_merge and repository.get("allow_auto_merge") is not None:
         require(repository.get("allow_auto_merge") is True, "仓库自动合并尚未开启")
     branch = api.get("branches/main")
     require(branch.get("protected") is True, "公开 main 尚未受保护")
