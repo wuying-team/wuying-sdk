@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "batchId": "20261202.1",
+  "status": "completed",
+  "planSha256": "57d5348b2d7bd3998a97568caa25e4e056c34e835c164a15daeb9f0f5c97f4e3",
+  "source": {
+    "internalCommit": "27a5089861d33d000ea8bc9cfa9e32e502b3afe1",
+    "promotionCommit": "32759e141366e0da51ba3da79664a5bef18865e4",
+    "publicCommit": "ef6a54a757727ad26b5f96476d4969e1f72125d2",
+    "tree": "54598d1ba55800f74787906308007a5d44674f5a"
+  },
+  "packages": [
+    {
+      "unit": "js-sdk",
+      "version": "1.0.0",
+      "tag": "js/v1.0.0",
+      "channels": {
+        "npm": {
+          "status": "verified",
+          "url": "https://www.npmjs.com/package/@wuying-team/wuying-sdk/v/1.0.0",
+          "sha256": "73c71b7b6a3c54b5f80cb0d08a3ec2a990932071b0eddc04b23b677dec840d9d"
+        },
+        "githubRelease": {
+          "status": "verified",
+          "url": "https://github.com/wuying-team/wuying-sdk/releases/tag/js/v1.0.0",
+          "sha256": "73c71b7b6a3c54b5f80cb0d08a3ec2a990932071b0eddc04b23b677dec840d9d"
+        }
+      }
+    }
+  ],
+  "completedAt": "2026-12-15T14:30:56Z"
+}

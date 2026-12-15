@@ -252,7 +252,7 @@ class BatchTests(unittest.TestCase):
                 with self.assertRaises(ValueError): b.completion(public)
 
     def legacy(self, expired=False, tamper=None, missing_internal=False, include_anpm=True):
-        plan = b.d.read_json(b.ROOT / 'releases/20261202.1.json')
+        plan = b.d.read_json(b.ROOT / 'scripts/release/test-fixtures/legacy-first-release-plan.json')
         mapping = mapping_fixture()
         package = {'name': b.d.PUBLIC_NAME, 'version': '1.0.0', 'exports': {'.': './dist/index.mjs'}}
         output = io.BytesIO()
@@ -279,6 +279,7 @@ class BatchTests(unittest.TestCase):
         run = {'head_sha': Q, 'head_branch': 'main', 'run_started_at': '2026-12-03T00:00:00Z'}
         class API:
             def get(self, path):
+                if path.startswith('compare/'): return {'status': 'identical'}
                 if path.startswith('actions/'): return run
                 if path.startswith('releases/'): return release
                 return {'object': {'type': 'commit', 'sha': Q}}
