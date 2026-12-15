@@ -256,6 +256,13 @@ class DistributionTests(unittest.TestCase):
     def test_protected_main_and_production_environment_fail_closed(self):
         api = FakeGitHub()
         self.assertEqual(d.protected_main(api, auto_merge=True), Q)
+        # admin-only 字段对非 admin 身份返回 null，不得误判；显式禁止 merge commit 仍必须失败。
+        readonly_repo = FakeGitHub()
+        readonly_repo.objects[''].update(allow_merge_commit=None, allow_auto_merge=None)
+        self.assertEqual(d.protected_main(readonly_repo, auto_merge=True), Q)
+        no_merge = FakeGitHub()
+        no_merge.objects['']['allow_merge_commit'] = False
+        with self.assertRaises(ValueError): d.protected_main(no_merge)
         for environment in ('npm-production', 'release-production'):
             d.production_gate(api, environment)
         mutations = [
