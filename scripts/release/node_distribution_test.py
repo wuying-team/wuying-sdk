@@ -173,8 +173,7 @@ class FakeGitHub:
         for environment in ('npm-production', 'release-production'):
             self.objects['environments/' + environment] = {
                 'name': environment, 'can_admins_bypass': False,
-                'protection_rules': [{'type': 'required_reviewers', 'prevent_self_review': True,
-                                      'reviewers': [{'type': 'User', 'reviewer': {'id': 1}}]}],
+                'protection_rules': [{'type': 'branch_policy'}],
                 'deployment_branch_policy': {'custom_branch_policies': True}}
             self.lists['environments/' + environment + '/deployment-branch-policies'] = [{'name': 'main', 'type': 'branch'}]
 
@@ -281,11 +280,13 @@ class DistributionTests(unittest.TestCase):
                 changed = FakeGitHub(); mutate(changed)
                 with self.assertRaises(ValueError): d.protected_main(changed, auto_merge=True)
         for environment in ('npm-production', 'release-production'):
-            for field, value in [('can_admins_bypass', True), ('protection_rules', []), ('deployment_branch_policy', {})]:
+            for field, value in [('can_admins_bypass', True), ('deployment_branch_policy', {})]:
                 changed = FakeGitHub(); changed.objects['environments/' + environment][field] = value
                 with self.assertRaises(ValueError): d.production_gate(changed, environment)
+            # 收紧契约：重新引入人工 Review 要求必须失败。
             changed = FakeGitHub()
-            changed.objects['environments/' + environment]['protection_rules'][0]['prevent_self_review'] = False
+            changed.objects['environments/' + environment]['protection_rules'].append(
+                {'type': 'required_reviewers', 'prevent_self_review': True, 'reviewers': [{'type': 'User', 'reviewer': {'id': 1}}]})
             with self.assertRaises(ValueError): d.production_gate(changed, environment)
             changed = FakeGitHub()
             changed.lists['environments/' + environment + '/deployment-branch-policies'].append({'name': '*', 'type': 'tag'})

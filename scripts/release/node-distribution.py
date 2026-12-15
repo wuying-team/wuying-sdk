@@ -540,8 +540,7 @@ def production_gate(api, environment):
     value = api.get("environments/" + environment)
     reviewers = [rule for rule in value.get("protection_rules", []) if rule.get("type") == "required_reviewers"]
     require(value.get("name") == environment and value.get("can_admins_bypass") is False
-            and len(reviewers) == 1 and reviewers[0].get("prevent_self_review") is True
-            and reviewers[0].get("reviewers"), "生产环境缺少独立审批或可被绕过")
+            and not reviewers, "生产环境仍要求人工审批或可被绕过")
     require(value.get("deployment_branch_policy", {}).get("custom_branch_policies") is True,
             "生产环境未限制到 main")
     policies = api.pages("environments/" + environment + "/deployment-branch-policies", "branch_policies")

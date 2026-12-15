@@ -130,6 +130,7 @@ excluded_file_count="$(jq -er '.excludedFileCount' "$projection_json")"
 [[ "$internal_tree" == "$(git rev-parse "$source_sha^{tree}")" ]] || fail "投影审计的内网 tree 不匹配"
 
 write_mapping
+# App 身份仅 execute 签发；dry-run 不做任何 GitHub API 调用，避免匿名共享出口 IP 配额 403。
 if [[ "$dry_run" == false ]]; then
 : "${GITHUB_APP_ID:?missing WUYING_GITHUB_APP_ID secret}"
 : "${GITHUB_APP_INSTALLATION_ID:?missing WUYING_GITHUB_APP_INSTALLATION_ID secret}"
@@ -188,13 +189,20 @@ public_dir="$work_dir/public"
 remote_url="https://github.com/$github_repository.git"
 
 readonly_api_json() {
-  local label="$1" output="$2" url="$3" attempt
-  for attempt in 1 2 3; do
-    printf '%s：只读 API 回读（%s/3）\n' "$label" "$attempt" >&2
+  local label="$1" output="$2" url="$3" attempt delay
+  for attempt in 1 2 3 4; do
+    printf '%s：只读 API 回读（%s/4）\n' "$label" "$attempt" >&2
     if curl --fail --silent --show-error "${api_headers[@]}" "$url" > "$output"; then
       return 0
     fi
-    [[ "$attempt" == 3 ]] || sleep 5
+    # 失败时补一次只读诊断请求输出错误响应（限流或权限原因），不改变状态。
+    curl --silent --show-error "${api_headers[@]}" "$url" >&2 || true
+    [[ "$attempt" == 4 ]] && break
+    # 限流需要分钟级退避，固定 5 秒重试无法恢复；上限 120 秒保持有界。
+    delay=5
+    if [[ "$attempt" == 2 ]]; then delay=20; fi
+    if [[ "$attempt" -ge 3 ]]; then delay=60; fi
+    sleep "$delay"
   done
   return 1
 }
@@ -241,13 +249,16 @@ if [[ "$has_public_main" == "true" ]]; then
     --policy "$last_internal" > "$previous_projection" || fail "无法重建上一公开投影"
   [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
     || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
-  open_prs="$work_dir/open-promotion-prs.json"
-  readonly_api_json "开放晋级 PR" "$open_prs" \
-    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
-    || fail "开放晋级 PR 无法完整回读，停止"
-  [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
-  if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
-    fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
+  # 开放 PR 回读与唯一性检查只服务于写入前并发控制；dry-run 不写、不调用 API，保持无凭据预检。
+  if [[ "$dry_run" == false ]]; then
+    open_prs="$work_dir/open-promotion-prs.json"
+    readonly_api_json "开放晋级 PR" "$open_prs" \
+      "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
+      || fail "开放晋级 PR 无法完整回读，停止"
+    [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
+    if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
+      fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
+    fi
   fi
   git -C "$public_dir" switch --quiet --create "$promotion_branch" "origin/$default_branch"
   git -C "$public_dir" rm -r -f --ignore-unmatch . >/dev/null

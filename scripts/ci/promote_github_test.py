@@ -75,6 +75,8 @@ def trace_read(target):
     return sum(item == target for item in trace)
 if '/access_tokens' in url:
     with open(os.environ['WRITES'], 'a') as stream: stream.write('token\n')
+    body = args[args.index('--data') + 1] if '--data' in args else ''
+    with open(os.environ['TOKEN_TRACE'], 'a') as stream: stream.write(body + '\n')
     print(json.dumps({'token': 'offline-installation-token'}))
 elif url.endswith('/graphql'):
     auto_attempt = Path(os.environ['WRITES']).read_text().splitlines().count('auto-merge') + 1
@@ -201,8 +203,11 @@ class PromotionTests(unittest.TestCase):
         self.remote_trace.write_text('[]')
         self.api_trace.write_text('[]')
         sleep = self.bin / 'sleep'
-        sleep.write_text('#!/bin/bash\n[[ "$*" == 5 ]]\n')
+        sleep.write_text('#!/bin/bash\n[[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -le 120 ]\n')
         sleep.chmod(0o755)
+        self.token_trace = self.root / 'token-requests.jsonl'
+        self.token_trace.write_text('')
+        self.env['TOKEN_TRACE'] = str(self.token_trace)
         self.prs.write_text('[]'); self.writes.write_text('')
         protection = f.FakeGitHub()
         protection.objects['branches/main']['commit']['sha'] = self.base
@@ -239,7 +244,9 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.mapping['excludedPathCount'], 1)
         self.assertEqual(self.mapping['excludedFileCount'], 1)
         self.assertTrue(self.mapping['dryRun'])
+        # dry-run 不签发凭据，也不做任何 GitHub API 调用，避免匿名共享配额 403。
         self.assertEqual(self.writes.read_text(), '')
+        self.assertEqual(json.loads(self.api_trace.read_text()), [])
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
         self.assertEqual(self.git('-C', str(self.work), 'rev-parse', 'HEAD'), self.source)
 
@@ -345,12 +352,19 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
         self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
 
-    def test_transient_api_reads_retry_without_remote_writes(self):
-        result = self.run_promotion(PULL_READ_FAILURES='2')
+    def test_transient_api_reads_retry_with_app_identity(self):
+        result = self.run_promotion(execute=True, PULL_READ_FAILURES='2')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(self.api_trace.read_text()).count('pulls'), 3)
-        self.assertEqual(self.writes.read_text(), '')
-        self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertGreaterEqual(json.loads(self.api_trace.read_text()).count('pulls'), 3)
+        self.assertEqual(self.writes.read_text().splitlines()[0], 'token')
+
+    def test_permanent_api_read_failure_stops_after_bounded_retries(self):
+        result = self.run_promotion(execute=True, PULL_READ_FAILURES='99')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes.read_text().splitlines(), ['token'])
+        # 4 次有界尝试，每次失败后各有一次只读诊断回读。
+        self.assertEqual(json.loads(self.api_trace.read_text()).count('pulls'), 8)
+        self.assertFalse(self.mapping['pullRequestUrl'])
 
     def test_permanent_remote_read_failure_stops_after_three_without_mutation(self):
         for target in ('main', 'branch'):
@@ -379,7 +393,8 @@ class PromotionTests(unittest.TestCase):
         self.assertNotEqual(self.run_promotion(execute=True, RACE_MAIN='true').returncode, 0)
         self.assertNotIn('branch', self.writes.read_text())
         self.prs.write_text(json.dumps([{'head': {'ref': 'promote/other-456', 'repo': {'full_name': 'wuying-team/wuying-sdk'}}}]))
-        self.assertNotEqual(self.run_promotion().returncode, 0)
+        # 唯一开放晋级 PR 检查属于写入前并发控制，execute 时仍必须失败。
+        self.assertNotEqual(self.run_promotion(execute=True).returncode, 0)
         self.prs.write_text('[]')
         self.git('-C', str(self.public_bare), 'update-ref', 'refs/heads/promote/' + self.source[:12] + '-123', self.base)
         self.assertNotEqual(self.run_promotion(execute=True).returncode, 0)
