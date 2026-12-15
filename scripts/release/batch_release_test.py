@@ -171,7 +171,7 @@ class BatchTests(unittest.TestCase):
             audit = {**mapping, 'planSha256': digest, 'registry': b.d.PUBLIC_REGISTRY, 'package': b.d.PUBLIC_NAME,
                      'version': '1.0.0', 'tag': 'latest', 'candidateFilename': row['file'],
                      'candidateSha256': row['sha256'], 'consumer': 'passed'}
-            args = SimpleNamespace(output=str(directory), node_audit=root / 'node-audit.json', commit=Q, auth='oidc')
+            args = SimpleNamespace(output=str(directory), node_audit=root / 'node-audit.json', commit=Q)
             env = {'NPM_PUBLISH_ENABLED': 'true', 'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://fixture.invalid',
                    'ACTIONS_ID_TOKEN_REQUEST_TOKEN': '测试临时身份'}
             with patch.dict(os.environ, env, clear=True), patch.object(b, 'write_gate'), \
@@ -189,15 +189,9 @@ class BatchTests(unittest.TestCase):
                     with self.assertRaises(ValueError): b.publish_node(args)
                     publish.assert_not_called(); command.assert_not_called()
                 b.d.write_json(args.node_audit, audit)
-                for auth, extra in [('oidc', {'NODE_AUTH_TOKEN': '测试长期身份'}), ('initial-token', {})]:
-                    args.auth = auth
-                    with patch.dict(os.environ, {**env, **extra}, clear=True):
-                        with self.assertRaises(ValueError): b.publish_node(args)
-                        publish.assert_not_called()
-                args.auth = 'initial-token'
-                with patch.dict(os.environ, {**env, 'NODE_AUTH_TOKEN': '测试初包身份'}, clear=True):
-                    b.publish_node(args)
-                    self.assertEqual(publish.call_count, 1)
+                with patch.dict(os.environ, {**env, 'NODE_AUTH_TOKEN': '测试长期身份'}, clear=True):
+                    with self.assertRaises(ValueError): b.publish_node(args)
+                    publish.assert_not_called()
 
     def test_finish_requires_node_consumer_before_formal_release(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -24,11 +24,6 @@ on:
         description: 已获得本次正式发布批准
         default: false
         type: boolean
-      authentication:
-        description: 首包使用批准的初始化 token，后续使用已配置 OIDC
-        type: choice
-        default: oidc
-        options: [oidc, initial-token]
 
 permissions:
   contents: read
@@ -161,25 +156,12 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-npm-preflight-audit --dir .ci-results/node-publish
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name node-sdk-package --dir "$RUNNER_TEMP/node-source"
       - name: OIDC 可信发布（禁止 token 回退）
-        if: inputs.authentication == 'oidc'
         run: |
           set -euo pipefail
           GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm \
             --release-root "$GITHUB_WORKSPACE" \
             --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
-            --commit "$SOURCE_SHA" --branch main --auth oidc --execute --approved
-      - name: 首包初始化发布（仅本步骤临时注入团队 token）
-        if: inputs.authentication == 'initial-token'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.WUYING_NPM_INITIAL_TOKEN }}
-          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/npm-initial.npmrc
-        run: |
-          set -euo pipefail
-          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$NPM_CONFIG_USERCONFIG"
-          GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm \
-            --release-root "$GITHUB_WORKSPACE" \
-            --source "$RUNNER_TEMP/node-source/_output/ci-artifacts/node" \
-            --commit "$SOURCE_SHA" --branch main --auth initial-token --execute --approved
+            --commit "$SOURCE_SHA" --branch main --execute --approved
       - name: 始终上传 npm 回读审计（不上传认证配置）
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

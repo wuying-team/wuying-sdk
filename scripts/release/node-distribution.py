@@ -692,7 +692,6 @@ def publish_npm(args):
     verify_candidate(args.source, audit)
     require(audit.get("publicCommit") == full_sha(args.commit) and args.branch == "main"
             and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY, "发布审计仓库或提交错误")
-    require(args.auth in ("oidc", "initial-token"), "未知公共认证方式")
     publication_request(audit, args.branch, args.execute, args.approved,
                         os.environ.get("NPM_PUBLISH_ENABLED") == "true")
     if not args.execute:
@@ -715,12 +714,9 @@ def publish_npm(args):
                             [row["file"], "manifest.tsv", "SHA256SUMS"], allow_published=True)
     require(release["id"] == audit["releaseId"], "Release 身份改变")
     require(command(["npm", "--version"]).decode().strip() == "11.5.2", "发布 npm 必须固定为 11.5.2")
-    if args.auth == "oidc":
-        require(not os.environ.get("NODE_AUTH_TOKEN") and not os.environ.get("NPM_TOKEN")
-                and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL") and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
-                "OIDC 缺失或混入长期 token，拒绝认证回退")
-    else:
-        require(bool(os.environ.get("NODE_AUTH_TOKEN")), "初始化发布 token 缺失")
+    require(not os.environ.get("NODE_AUTH_TOKEN") and not os.environ.get("NPM_TOKEN")
+            and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL") and os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+            "OIDC 缺失或混入长期 token，拒绝认证回退")
     registry = Registry(PUBLIC_REGISTRY)
     if release["draft"] is False:
         require(audit["version"] in registry.package(PUBLIC_NAME)["versions"],
@@ -956,7 +952,6 @@ def main():
     parser.add_argument("--trigger", default="")
     parser.add_argument("--environment", choices=("npm-production", "release-production"))
     parser.add_argument("--channel", choices=("preview", "stable"), default="preview")
-    parser.add_argument("--auth", choices=("oidc", "initial-token"), default="oidc")
     parser.add_argument("--release-root", default="")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--approved", action="store_true")

@@ -77,22 +77,23 @@ check-docs:
 	node scripts/check-docs.mjs
 	node scripts/build-llms-txt.mjs --check
 
-check-ci-public: check-changes check-release check-toolchain check-cicd-v2
+check-ci-public: check-changes check-release check-toolchain
 	python3 scripts/ci/public_projection_test.py
-	node --test scripts/ci/check-github-actions.test.mjs
-	node scripts/ci/check-github-actions.mjs
 	bash -n scripts/ci/promote-github.sh
 	python3 scripts/ci/promote_github_test.py
 	bash -n scripts/ci/bootstrap-github-docs.sh
-	python3 scripts/ci/bootstrap_github_test.py
 	bash -n scripts/ci/import-github-pr.sh
 	bash scripts/ci/import-github-pr.test.sh
 	bash -n scripts/ci/package-artifacts.sh
-	python3 scripts/ci/artifacts_test.py
 	python3 scripts/release/node_distribution_test.py
 
 check-ci-internal:
 	python3 scripts/ci/internal_release_cr_contract_test.py
+	python3 scripts/ci/cicd_v2_test.py
+	node --test scripts/ci/check-github-actions.test.mjs
+	node scripts/ci/check-github-actions.mjs
+	python3 scripts/ci/bootstrap_github_test.py
+	python3 scripts/ci/artifacts_test.py
 	bash scripts/ci/check-public-snapshot.sh
 
 check-ci: check-ci-public check-ci-internal

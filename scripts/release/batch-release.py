@@ -268,11 +268,8 @@ def publish_node(args):
     plan, digest, mapping = verified_inputs(args)
     audit = verify_node_audit(args, plan, digest, mapping)
     require(d.command(['npm', '--version']).decode().strip() == '11.5.2', 'npm 发布工具链不匹配')
-    if args.auth == 'oidc':
-        require(not os.environ.get('NODE_AUTH_TOKEN') and not os.environ.get('NPM_TOKEN')
-                and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL') and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN'), 'OIDC 缺失或混入长期凭据')
-    else:
-        require(args.auth == 'initial-token' and os.environ.get('NODE_AUTH_TOKEN'), '初包 token 缺失')
+    require(not os.environ.get('NODE_AUTH_TOKEN') and not os.environ.get('NPM_TOKEN')
+            and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL') and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN'), 'OIDC 缺失或混入长期凭据')
     d.publish_and_verify(audit, Path(args.output) / audit['candidateFilename'], d.Registry(d.PUBLIC_REGISTRY), lambda value: d.write_json(args.node_audit, value))
 
 
@@ -539,7 +536,6 @@ def main():
     parser.add_argument('--branch', default='main'); parser.add_argument('--output', default='_output/batch-release')
     parser.add_argument('--audit', default='.ci-results/batch-release/public-acceptance.json')
     parser.add_argument('--node-audit', default='.ci-results/batch-release/node-audit.json')
-    parser.add_argument('--auth', choices=['oidc', 'initial-token'], default='oidc')
     parser.add_argument('--receipt-stdin', action='store_true')
     parser.add_argument('--public-run-id'); parser.add_argument('--anpm-run-id')
     args = parser.parse_args()
