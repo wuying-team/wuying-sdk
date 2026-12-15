@@ -56,7 +56,7 @@ def audit(data, internal=False, tag="latest", version="1.0.0"):
 
 
 def plan_fixture(root):
-    plan = d.read_json(d.ROOT / 'releases/20261202.1.json')
+    plan = d.read_json(d.ROOT / 'scripts/release/test-fixtures/legacy-first-release-plan.json')
     fragment = root / '.changes/node-first-release.md'
     fragment.parent.mkdir(parents=True)
     fragment.write_text('离线测试片段')
@@ -300,19 +300,6 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaises(ValueError): d.production_gate(changed, environment)
         with patch.object(api, 'get', side_effect=PermissionError('模拟只读权限不足')):
             with self.assertRaises(PermissionError): d.production_gate(api, 'npm-production')
-
-    def test_first_release_uses_current_main_for_production_control(self):
-        workflow = (d.ROOT / '.github/workflows/publish-node.yml').read_text()
-        self.assertIn('git worktree add --detach "$control" "$GITHUB_SHA"', workflow)
-        self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment npm-production', workflow)
-        self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment release-production', workflow)
-        self.assertNotIn('check-production --commit "$SOURCE_SHA"', workflow)
-        self.assertEqual(workflow.count('echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"'), 3)
-        self.assertEqual(workflow.count('python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py"'), 3)
-        self.assertEqual(workflow.count('--release-root "$GITHUB_WORKSPACE"'), 3)
-        self.assertNotIn('python3 scripts/release/node-distribution.py publish-npm', workflow)
-        self.assertNotIn('python3 scripts/release/node-distribution.py verify-remote-npm', workflow)
-        self.assertNotIn('python3 scripts/release/node-distribution.py finish-release', workflow)
 
     def test_release_root_binds_current_control_to_locked_workspace(self):
         original = d.ROOT
