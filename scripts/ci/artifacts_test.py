@@ -464,32 +464,8 @@ class ArtifactsTests(unittest.TestCase):
             result = subprocess.run(['bash', '-n'], input=body, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
-        legacy = (pkg.ROOT / ".github/workflows/publish-node.yml").read_text()
-        self.assertIn("WUYING_ARCHIVE_GH_READ_TOKEN", legacy)
-        self.assertNotIn("WUYING_NPM_INITIAL_TOKEN", legacy)
-        self.assertNotIn("initial-token", legacy)
-        self.assertIn("environment: npm-production", legacy)
-        self.assertIn("environment: release-production", legacy)
-        self.assertIn(
-            'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py preflight-github',
-            legacy,
-        )
-        self.assertEqual(
-            legacy.count(
-                'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm'
-            ),
-            1,
-        )
-        self.assertEqual(legacy.count('--release-root "$GITHUB_WORKSPACE"'), 3)
-        finish = legacy.split("  release:\n", 1)[1]
-        self.assertNotIn(
-            'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py finish-release',
-            finish,
-        )
-        legacy_consumer = legacy.split("  consumer:\n", 1)[1].split("  release:\n", 1)[0]
-        self.assertNotIn("secrets.", legacy_consumer)
-        self.assertNotIn("PROTECTION_READ_TOKEN", legacy_consumer)
-        self.assertNotIn("NODE_AUTH_TOKEN", legacy_consumer)
+        # 旧首发 workflow 已随 1.0.0 归档删除，活动配置不得再出现。
+        self.assertFalse((pkg.ROOT / ".github/workflows/publish-node.yml").exists())
 
     def test_agent_import_boundaries(self):
         importing = (pkg.ROOT / '.aoneci/include/jobs/import-github-pr.yaml').read_text()

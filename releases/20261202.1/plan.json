@@ -1,0 +1,73 @@
+{
+  "batchId": "20261202.1",
+  "deferredUnits": [
+    "cli",
+    "java-sdk",
+    "go-mobile"
+  ],
+  "fragments": [
+    {
+      "id": "node-first-release",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "path": ".changes/node-first-release.md",
+      "reason": "CLI 尚未发布，保留跨包片段；后续不得重复消费已经纳入首版的 Node 内容。",
+      "retained": true,
+      "sha256": "6546faf2c3fcd4b554c5487357c0bc34dff9f2a65713d59af5826b26eca43028"
+    }
+  ],
+  "migration": {
+    "fromSchemaVersion": 1,
+    "initialRelease": true,
+    "legacyStatus": "planned"
+  },
+  "packages": [
+    {
+      "bump": "none",
+      "changelog": "packages/js-sdk/CHANGELOG.md",
+      "distribution": {
+        "anpm": {
+          "authentication": "blocked-pending-official-noninteractive-auth",
+          "enabled": false,
+          "name": "@ali/wuying-sdk",
+          "previewTag": "next",
+          "previewVersion": "<base>-master.<commitTimestamp>.g<fullSourceSha>",
+          "registry": "https://registry.anpm.alibaba-inc.com",
+          "stableTag": "latest",
+          "stableVersion": "1.0.0"
+        },
+        "attachments": [
+          "<npm-pack-filename>",
+          "manifest.tsv",
+          "SHA256SUMS"
+        ],
+        "ciArtifact": "node-sdk-package",
+        "directory": "_output/ci-artifacts/node",
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest",
+        "packageFilenameSource": "npm-pack-json"
+      },
+      "name": "@wuying-team/wuying-sdk",
+      "previousVersion": null,
+      "publishRequired": true,
+      "releaseNotes": "沿用已审核的 @wuying-team/wuying-sdk 1.0.0 首发说明；迁移不改变发布内容。",
+      "requiredChannels": [
+        "npm",
+        "githubRelease"
+      ],
+      "tag": "js/v1.0.0",
+      "unit": "js-sdk",
+      "version": "1.0.0"
+    }
+  ],
+  "releaseTag": "release/20261202.1",
+  "repository": "wuying-team/wuying-sdk",
+  "schemaVersion": 2,
+  "source": {
+    "preparationBaseCommit": "523d81a8c04f69fa1f44d1747491d6637d003495"
+  },
+  "status": "planned"
+}

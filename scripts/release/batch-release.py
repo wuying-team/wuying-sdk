@@ -391,8 +391,7 @@ def anpm_evidence(run_id, source, plan_digest, version):
 def legacy_completion(public_run_id, anpm_run_id=None):
     api = d.GitHub()
     run = api.get('actions/runs/' + str(public_run_id))
-    commit = d.full_sha(run.get('head_sha'))
-    _, jobs = d.successful_run(api, public_run_id, commit, '.github/workflows/publish-node.yml', 'workflow_dispatch')
+    _, jobs = d.successful_run(api, public_run_id, d.full_sha(run.get('head_sha')), '.github/workflows/publish-node.yml', 'workflow_dispatch')
     d.require_jobs(jobs, ['固定 Q、公开准入与三附件预检', '受保护 npm 正式发布', '无写凭据的远端 npm 安装验收', 'npm 验收后将草稿转正式 Release'])
     require(run.get('head_branch') == 'main', '旧首发不是 main 正式发布')
     found = [item for item in api.pages('actions/runs/' + str(public_run_id) + '/artifacts', 'artifacts')
@@ -401,8 +400,12 @@ def legacy_completion(public_run_id, anpm_run_id=None):
     require(len(found) == 1, '旧首发正式验收记录缺失、过期或来自旧 attempt')
     raw = d.command(['gh', 'api', 'repos/' + d.REPOSITORY + '/actions/artifacts/' + str(found[0]['id']) + '/zip'])
     audit = receipt_from_archive(raw, 'audit.json')
+    # 首发 Q 以验收记录为准；dispatch 的 run.head_sha 是当时 main tip，允许 main 在首发后前进。
+    commit = d.full_sha(audit.get('publicCommit'))
     require(audit.get('status') == 'npm-and-release-verified' and audit.get('remoteConsumer') == 'passed'
-            and audit.get('publicCommit') == commit and audit.get('batchId') == '20261202.1', '旧首发未完成 npm 和 Release 验收')
+            and audit.get('batchId') == '20261202.1', '旧首发未完成 npm 和 Release 验收')
+    relation = api.get('compare/' + commit + '...' + d.full_sha(run.get('head_sha')))
+    require(relation.get('status') in ('ahead', 'identical'), '首发 Q 不属于运行时公开 main 历史')
     mapping = d.github_gate(api, commit, audit['sourceRunId'])
     require(all(audit.get(key) == value for key, value in mapping.items()), '旧首发来源映射改变')
     plan_raw = d.command(['gh', 'api', 'repos/' + d.REPOSITORY + '/contents/releases/20261202.1.json?ref=' + commit])
