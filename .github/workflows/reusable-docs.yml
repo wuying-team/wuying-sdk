@@ -26,6 +26,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Check docs and deterministic llms bundle
+        if: ${{ hashFiles('llms-full.txt') != '' }}
         run: make check-docs
       - name: Check changed lines for whitespace errors
         env:

@@ -466,6 +466,8 @@ class ArtifactsTests(unittest.TestCase):
 
         legacy = (pkg.ROOT / ".github/workflows/publish-node.yml").read_text()
         self.assertIn("WUYING_ARCHIVE_GH_READ_TOKEN", legacy)
+        self.assertNotIn("WUYING_NPM_INITIAL_TOKEN", legacy)
+        self.assertNotIn("initial-token", legacy)
         self.assertIn("environment: npm-production", legacy)
         self.assertIn("environment: release-production", legacy)
         self.assertIn(
@@ -476,9 +478,9 @@ class ArtifactsTests(unittest.TestCase):
             legacy.count(
                 'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py" publish-npm'
             ),
-            2,
+            1,
         )
-        self.assertEqual(legacy.count('--release-root "$GITHUB_WORKSPACE"'), 4)
+        self.assertEqual(legacy.count('--release-root "$GITHUB_WORKSPACE"'), 3)
         finish = legacy.split("  release:\n", 1)[1]
         self.assertNotIn(
             'GH_TOKEN="$PROTECTION_READ_TOKEN" python3 scripts/release/node-distribution.py finish-release',

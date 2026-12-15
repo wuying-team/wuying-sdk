@@ -12,8 +12,9 @@ python3 "$repo_root/scripts/ci/public_projection.py" \
 
 for excluded in \
   config/github-public-excludes.txt \
-  .aoneci/agentic \
-  .aoneci/skills \
+  .aoneci \
+  docs \
+  llms-full.txt \
   demos/agentshell-web-demo \
   integrations/deepseek-harness; do
   [[ ! -e "$snapshot/$excluded" ]] || {
@@ -29,4 +30,3 @@ git -C "$snapshot" -c user.name=ProjectionFixture -c user.email=projection@examp
   -c core.hooksPath=/dev/null commit --quiet -m "Public projection fixture"
 
 make -C "$snapshot" check-ci-public
-make -C "$snapshot" check-docs

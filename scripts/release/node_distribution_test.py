@@ -300,8 +300,8 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('check-production --commit "$GITHUB_SHA" --branch main --environment release-production', workflow)
         self.assertNotIn('check-production --commit "$SOURCE_SHA"', workflow)
         self.assertEqual(workflow.count('echo "NODE_RELEASE_CONTROL=$control" >> "$GITHUB_ENV"'), 3)
-        self.assertEqual(workflow.count('python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py"'), 4)
-        self.assertEqual(workflow.count('--release-root "$GITHUB_WORKSPACE"'), 4)
+        self.assertEqual(workflow.count('python3 "$NODE_RELEASE_CONTROL/scripts/release/node-distribution.py"'), 3)
+        self.assertEqual(workflow.count('--release-root "$GITHUB_WORKSPACE"'), 3)
         self.assertNotIn('python3 scripts/release/node-distribution.py publish-npm', workflow)
         self.assertNotIn('python3 scripts/release/node-distribution.py verify-remote-npm', workflow)
         self.assertNotIn('python3 scripts/release/node-distribution.py finish-release', workflow)
@@ -659,20 +659,17 @@ class DistributionTests(unittest.TestCase):
             mapping = d.github_gate(FakeGitHub(), Q, '100')
             value = dict(audit(data), **mapping, batchId='20261202.1', planSha256=d.artifacts.sha(plan), releaseId=7)
             path = root / 'audit.json'
-            args = SimpleNamespace(source=source, audit=path, commit=Q, branch='main', auth='oidc', execute=True, approved=True, plan=plan)
+            args = SimpleNamespace(source=source, audit=path, commit=Q, branch='main', execute=True, approved=True, plan=plan)
             registry = FakeRegistry(data)
             env = {'GITHUB_REPOSITORY': d.REPOSITORY, 'NPM_PUBLISH_ENABLED': 'true'}
             with patch.dict(os.environ, env, clear=True), patch.object(d, 'git', side_effect=lambda *items: '' if items[0] == 'status' else Q), \
                     patch.object(d, 'github_gate', return_value=mapping), patch.object(d, 'release_draft', return_value={'id': 7, 'draft': True}), \
                     patch.object(d, 'command', return_value=b'11.5.2'), patch.object(d, 'GitHub', return_value=FakeGitHub()), \
                     patch.object(d, 'Registry', return_value=registry):
-                for auth in ['oidc', 'initial-token']:
-                    args.auth = auth
-                    d.write_json(path, value)
-                    with self.assertRaises(ValueError):
-                        d.publish_npm(args)
-                    self.assertEqual(registry.calls, 0)
-                args.auth = 'oidc'
+                d.write_json(path, value)
+                with self.assertRaises(ValueError):
+                    d.publish_npm(args)
+                self.assertEqual(registry.calls, 0)
                 with patch.dict(os.environ, ACTIONS_ID_TOKEN_REQUEST_URL='https://fixture', ACTIONS_ID_TOKEN_REQUEST_TOKEN='synthetic'):
                     with patch.dict(os.environ, NODE_AUTH_TOKEN='synthetic'):
                         with self.assertRaises(ValueError):

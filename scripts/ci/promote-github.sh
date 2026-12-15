@@ -228,7 +228,8 @@ promotion_branch="promote/$short_sha-$safe_run_id"
 if [[ "$has_public_main" == "true" ]]; then
   [[ "$allow_initial_import" == "false" ]] || fail "常规晋级禁止首次导入旁路"
   public_base="$(git -C "$public_dir" rev-parse origin/main)"
-  # main 禁止直推且只经晋级 PR 合并，其 tree 应恒等于上次晋级内网提交在当前策略下的公开投影。
+  # main 禁止直推且只经晋级 PR 合并，其 tree 应恒等于上次晋级内网提交在当时策略下的公开投影。
+  # 排除策略变更由新投影表达；重建上一投影必须用当时策略，否则会把策略演进误判为公开侧外部变更。
   # 提交信息由多个 -m 段落组成，Internal-Commit 不是最后一段的 trailer，因此按行匹配而不是用 %(trailers) 解析。
   last_internal="$(git -C "$public_dir" log -1 -E --grep='^Internal-Commit: [0-9a-f]{40}$' --format=%B "origin/$default_branch" \
     | sed -n 's/^Internal-Commit: \([0-9a-f]\{40\}\)$/\1/p')"
@@ -237,7 +238,7 @@ if [[ "$has_public_main" == "true" ]]; then
     || fail "SOURCE_SHA is older than or diverged from the last promoted internal commit"
   previous_projection="$work_dir/previous-projection.json"
   python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$last_internal" \
-    --policy "$source_sha" > "$previous_projection" || fail "无法重建上一公开投影"
+    --policy "$last_internal" > "$previous_projection" || fail "无法重建上一公开投影"
   [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
     || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
   open_prs="$work_dir/open-promotion-prs.json"

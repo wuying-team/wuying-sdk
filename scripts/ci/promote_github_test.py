@@ -243,6 +243,19 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
         self.assertEqual(self.git('-C', str(self.work), 'rev-parse', 'HEAD'), self.source)
 
+    def test_policy_change_is_not_mistaken_for_external_public_changes(self):
+        # 策略收紧排除既有公开文件时，上一投影必须按当时策略重建，否则误报公开侧外部变更。
+        (self.work / 'config/github-public-excludes.txt').write_text('private/\nsample.txt\n')
+        self.git('-C', str(self.work), 'add', '--all')
+        self.git('-C', str(self.work), 'commit', '-qm', 'Tighten public projection policy')
+        tightened = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
+        self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
+        result = self.run_promotion(SOURCE_SHA=tightened, EXPECTED_SOURCE_SHA=tightened)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertNotEqual(self.mapping['publicTree'],
+                            self.git('-C', str(self.public_bare), 'rev-parse', 'main^{tree}'))
+
     def test_transient_fetch_failures_retry_only_reads_and_keep_exact_tree(self):
         result = self.run_promotion(INTERNAL_FETCH_FAILURES='1', PUBLIC_FETCH_FAILURES='1')
         self.assertEqual(result.returncode, 0, result.stderr)

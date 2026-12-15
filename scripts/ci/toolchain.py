@@ -152,6 +152,9 @@ def validate_lock(value: dict, policies: dict, *, require_active: bool = False) 
 
 
 def validate_ci_binding(lock: dict, job_path: Path = DOCS_JOB) -> None:
+    # 公开投影不含内网 Aone 配置，默认 CI 绑定只在内网完整仓库校验。
+    if job_path == DOCS_JOB and not job_path.exists() and not (ROOT / ".aoneci").is_dir():
+        return
     require(job_path.is_file() and not job_path.is_symlink(), "docs-site-check 定义不存在或为链接")
     match = re.search(r"(?m)^image: ([^\s]+)$", job_path.read_text(encoding="utf-8"))
     require(match is not None, "docs-site-check 缺少唯一静态 image")
