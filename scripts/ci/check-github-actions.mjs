@@ -481,6 +481,11 @@ if (!job(release, 'consumer').includes('--check-public-copy')) {
 const releaseResolve = job(release, 'resolve');
 const releasePreflight = job(release, 'preflight');
 const releaseFinish = job(release, 'finish');
+for (const name of ['publish-node', 'finish']) {
+  if (!job(release, name).includes('BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}')) {
+    violations.push(`release.yml ${name}: production write job must bind the batch release enable flag`);
+  }
+}
 if (release.includes('WUYING_ARCHIVE_GH_READ_TOKEN') || release.includes('PROTECTION_READ_TOKEN')
     || /^      (execute|approved|authentication):/m.test(release)
     || release.includes('batch-release.py draft') || release.includes('--draft')
