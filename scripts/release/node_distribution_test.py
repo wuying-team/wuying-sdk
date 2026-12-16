@@ -419,6 +419,37 @@ class DistributionTests(unittest.TestCase):
             self.assertEqual(registry.calls, 1)
             self.assertIn("publish-unconfirmed", saved)
 
+    def test_successful_upload_waits_for_visibility_without_reuploading(self):
+        data = pack(package_files())
+        registry = FakeRegistry(data); registry.apply = False
+        reads = []
+        def package(name):
+            reads.append(name)
+            if len(reads) == 4: registry.install()
+            return copy.deepcopy(registry.state)
+        with patch.object(registry, 'package', side_effect=package), patch.object(d.time, 'sleep') as sleep:
+            value = audit(data)
+            d.publish_and_verify(value, Path('actual.tgz'), registry, lambda v: None)
+            self.assertEqual(value['status'], 'verified')
+            self.assertEqual(registry.calls, 1)
+            self.assertEqual(sleep.call_args_list, [unittest.mock.call(15), unittest.mock.call(15)])
+
+    def test_visibility_wait_is_bounded_and_read_errors_stop(self):
+        data = pack(package_files())
+        registry = FakeRegistry(data); registry.apply = False
+        with patch.object(d.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, '精确版本不可见'):
+                d.publish_and_verify(audit(data), Path('actual.tgz'), registry, lambda v: None)
+            self.assertEqual(sleep.call_count, 20)
+            self.assertEqual(registry.calls, 1)
+        registry = FakeRegistry(data)
+        with patch.object(registry, 'package', side_effect=[{'versions': {}, 'dist-tags': {}}, ValueError('读取失败')]), \
+             patch.object(d.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, '读取失败'):
+                d.publish_and_verify(audit(data), Path('actual.tgz'), registry, lambda v: None)
+            sleep.assert_not_called()
+            self.assertEqual(registry.calls, 1)
+
     def test_conflict_or_wrong_tag_stops(self):
         data = pack(package_files())
         registry = FakeRegistry(data, existing=True)

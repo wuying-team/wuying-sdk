@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import tarfile
 from types import SimpleNamespace
@@ -116,6 +117,7 @@ class BatchTests(unittest.TestCase):
         args = SimpleNamespace(commit=Q, branch='main')
         env = {'GITHUB_REPOSITORY': b.d.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': Q, 'BATCH_RELEASE_ENABLED': 'true'}
         with patch.dict(os.environ, env, clear=True), patch.object(b.d, 'git', return_value=Q), \
+             patch.object(b.d, 'command', return_value=(Q + '\n').encode()), \
              patch.object(b.d, 'production_gate') as gate:
             b.write_gate(args)
             b.write_gate(args, 'npm-production')
@@ -124,6 +126,49 @@ class BatchTests(unittest.TestCase):
             with self.assertRaises(ValueError): b.write_gate(args)
             os.environ['GITHUB_SHA'] = Q; os.environ['BATCH_RELEASE_ENABLED'] = 'false'
             with self.assertRaises(ValueError): b.write_gate(args)
+
+    def test_recovery_runs_new_control_against_unchanged_source_checkout(self):
+        original = b.ROOT, b.d.ROOT, b.CONFIG
+        with tempfile.TemporaryDirectory() as temporary:
+            source, control = (Path(temporary) / 'source').resolve(), (Path(temporary) / 'control').resolve()
+            source.mkdir()
+            def git(root, *args):
+                return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(root), *args],
+                                               stderr=subprocess.PIPE, text=True).strip()
+            git(source, 'init', '--quiet')
+            git(source, 'config', 'user.name', 'ReleaseFixture')
+            git(source, 'config', 'user.email', 'release@example.invalid')
+            config = source / 'scripts/release/release-units.json'; config.parent.mkdir(parents=True)
+            config.write_bytes(b.json_bytes(b.CONFIG))
+            (source / 'packages/js-sdk').mkdir(parents=True)
+            (source / 'releases').mkdir()
+            git(source, 'add', '.'); git(source, 'commit', '--quiet', '-m', 'locked source')
+            q = git(source, 'rev-parse', 'HEAD')
+            subprocess.run(['git', 'clone', '--quiet', str(source), str(control)], check=True, capture_output=True)
+            git(control, 'config', 'user.name', 'ReleaseFixture')
+            git(control, 'config', 'user.email', 'release@example.invalid')
+            (control / 'control-fix.txt').write_text('reviewed control fix')
+            git(control, 'add', '.'); git(control, 'commit', '--quiet', '-m', 'control recovery')
+            r = git(control, 'rev-parse', 'HEAD')
+            env = {'GITHUB_WORKSPACE': str(source), 'GITHUB_SHA': r, 'GITHUB_REF': 'refs/heads/main',
+                   'GITHUB_REPOSITORY': b.d.REPOSITORY, 'BATCH_RELEASE_ENABLED': 'true'}
+            try:
+                with patch.dict(os.environ, env, clear=True), patch.object(b.d, 'CONTROL_ROOT', control), \
+                     patch.object(b, 'CONTROL_ROOT', control), patch.object(b.d, 'GitHub') as api:
+                    api.return_value.get.return_value = {'status': 'ahead'}
+                    b.configure_release_root(str(source))
+                    b.write_gate(SimpleNamespace(commit=q, branch='main'))
+                    self.assertEqual(b.ROOT, source)
+                    self.assertEqual(git(source, 'rev-parse', 'HEAD'), q)
+                    api.return_value.get.assert_called_once_with('compare/' + q + '...' + r)
+                    api.return_value.get.return_value = {'status': 'diverged'}
+                    with self.assertRaises(ValueError): b.write_gate(SimpleNamespace(commit=q, branch='main'))
+                    os.environ['GITHUB_SHA'] = q
+                    with self.assertRaises(ValueError): b.write_gate(SimpleNamespace(commit=q, branch='main'))
+                    os.environ['GITHUB_SHA'] = r
+                    with self.assertRaises(ValueError): b.write_gate(SimpleNamespace(commit=r, branch='main'))
+            finally:
+                b.ROOT, b.d.ROOT, b.CONFIG = original
 
     def test_existing_release_requires_exact_tag_and_every_asset_digest(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -239,6 +284,7 @@ class BatchTests(unittest.TestCase):
                        'body': b.release_notes(plan), 'draft': False, 'prerelease': False, 'assets': assets}
             class API:
                 def get(self, path):
+                    if path.startswith('compare/'): return {'status': 'ahead'}
                     if path.startswith('releases/'): return release
                     return {'object': {'type': 'commit', 'sha': Q}}
                 def pages(self, path, key):
@@ -252,11 +298,32 @@ class BatchTests(unittest.TestCase):
                 index = int(path.split('/')[-1])
                 return (directory / next(item['name'] for item in assets if item['id'] == index)).read_bytes()
             with patch.object(b.d, 'GitHub', return_value=API()), patch.object(b.d, 'command', side_effect=command), \
-                 patch.object(b.d, 'successful_run', return_value=({'head_branch': 'main', 'event': 'workflow_run', 'run_attempt': 1, 'run_started_at': '2026-12-03T00:00:00Z'}, [])), \
+                 patch.object(b.d, 'successful_run', return_value=({'head_branch': 'main', 'event': 'workflow_run', 'run_attempt': 1, 'run_started_at': '2026-12-03T00:00:00Z'}, [])) as successful, \
                  patch.object(b.d, 'require_jobs'), patch.object(b.d, 'github_gate', return_value=mapping):
                 self.assertEqual(b.completion(public)['status'], 'completed')
+                self.assertEqual(successful.call_args.args[2], Q)
+                public['controlCommit'] = 'f' * 40
+                self.assertEqual(b.completion(public)['status'], 'completed')
+                self.assertEqual(successful.call_args.args[2], 'f' * 40)
+                with self.assertRaises(ValueError): b.completion({**public, 'controlCommit': S})
                 public['units'] = []
                 with self.assertRaises(ValueError): b.completion(public)
+
+    def test_fetch_completion_accepts_main_auto_and_manual_runs(self):
+        receipt = {'schemaVersion': 1, 'status': 'public-verified', 'publicRunId': '200'}
+        for event in ('workflow_run', 'workflow_dispatch', 'pull_request'):
+            run = {'path': '.github/workflows/release.yml', 'head_sha': Q, 'head_branch': 'main', 'event': event}
+            with self.subTest(event=event), patch.object(b.d, 'GitHub') as api, \
+                 patch.object(b.d, 'successful_run'), patch.object(b.d, 'command', return_value=zipped(receipt)), \
+                 patch.object(b, 'completion', return_value={'status': 'completed'}) as complete:
+                api.return_value.get.return_value = run
+                api.return_value.pages.return_value = [{'name': 'batch-public-acceptance', 'id': 500, 'expired': False}]
+                if event == 'pull_request':
+                    with self.assertRaises(ValueError): b.fetch_completion('200')
+                    complete.assert_not_called()
+                else:
+                    self.assertEqual(b.fetch_completion('200')['status'], 'completed')
+                    complete.assert_called_once_with(receipt)
 
     def legacy(self, expired=False, tamper=None, missing_internal=False, include_anpm=True):
         plan = b.d.read_json(b.ROOT / 'scripts/release/test-fixtures/legacy-first-release-plan.json')

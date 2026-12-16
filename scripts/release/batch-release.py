@@ -17,7 +17,8 @@ import tarfile
 import tempfile
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
+CONTROL_ROOT = Path(__file__).resolve().parents[2]
+ROOT = CONTROL_ROOT
 spec = importlib.util.spec_from_file_location('node_distribution', Path(__file__).with_name('node-distribution.py'))
 d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
@@ -26,6 +27,14 @@ CONFIG = d.read_json(ROOT / 'scripts/release/release-units.json')
 SLOTS = {'js-sdk': [('node', '-', 'node-sdk-package')], 'cli': [('cli', '-', 'cli-package')],
          'java-sdk': [('java', '8', 'java-sdk-runtime-8'), ('java', '11', 'java-sdk-runtime-11')],
          'go-mobile': [('go', '-', 'go-sdk-source'), ('android', '-', 'android-sdk-source'), ('ios', '-', 'ios-sdk-source')]}
+
+
+def configure_release_root(value):
+    global ROOT, CONFIG
+    if value:
+        d.configure_release_root(value)
+        ROOT = d.ROOT
+        CONFIG = d.read_json(ROOT / 'scripts/release/release-units.json')
 
 
 def json_bytes(value):
@@ -251,8 +260,13 @@ def write_gate(args, environment='release-production'):
     require(os.environ.get('BATCH_RELEASE_ENABLED') == 'true'
             and os.environ.get('GITHUB_REPOSITORY') == d.REPOSITORY and args.branch == 'main'
             and os.environ.get('GITHUB_REF') == 'refs/heads/main'
-            and os.environ.get('GITHUB_SHA') == d.full_sha(args.commit)
-            and d.git('rev-parse', 'HEAD') == args.commit, '发布运行未绑定已审核的 Q')
+            and d.git('rev-parse', 'HEAD') == d.full_sha(args.commit), '发布运行未绑定已审核的 Q')
+    control = d.full_sha(os.environ.get('GITHUB_SHA'))
+    require(d.command(['git', 'rev-parse', 'HEAD'], cwd=CONTROL_ROOT).decode().strip() == control,
+            '发布控制脚本未绑定工作流 main 提交')
+    if control != args.commit:
+        require(d.GitHub().get('compare/' + args.commit + '...' + control).get('status') in ('ahead', 'identical'),
+                '固定发布源码不是控制提交的 main 祖先')
 
 
 def verify_node_audit(args, plan, digest, mapping):
@@ -317,6 +331,7 @@ def finish(args):
             channels['npm'] = {'status': 'verified', 'sha256': audit['remoteSha256'], 'consumer': 'passed'}
         units.append({'unit': unit['unit'], 'version': unit['version'], 'channels': channels})
     receipt = {'schemaVersion': 1, 'status': 'public-verified', 'batchId': args.batch, **mapping, 'planSha256': digest,
+               'controlCommit': d.full_sha(os.environ.get('GITHUB_SHA') or args.commit),
                'publicRunId': os.environ.get('GITHUB_RUN_ID'), 'releaseId': release['id'], 'releaseUrl': release['html_url'],
                'manifestSha256': d.artifacts.sha(directory / 'release-manifest.json'), 'units': units}
     d.write_json(args.audit, receipt)
@@ -465,8 +480,11 @@ def completion(receipt):
         anpm_run = receipt['units'][0].get('channels', {}).get('anpm', {}).get('runId')
         return legacy_completion(receipt['publicRunId'], anpm_run)
     api = d.GitHub()
-    run, _ = d.successful_run(api, receipt['publicRunId'], receipt['publicCommit'], '.github/workflows/release.yml')
+    control = d.full_sha(receipt.get('controlCommit', receipt['publicCommit']))
+    run, _ = d.successful_run(api, receipt['publicRunId'], control, '.github/workflows/release.yml')
     require(run.get('head_branch') == 'main' and run.get('event') in ('workflow_run', 'workflow_dispatch'), '公开发布并非 main 来源')
+    if control != receipt['publicCommit']:
+        require(api.get('compare/' + control + '...main').get('status') in ('ahead', 'identical'), '发布控制提交不属于 main 历史')
     d.require_jobs(api.pages(f"actions/runs/{receipt['publicRunId']}/attempts/{run['run_attempt']}/jobs", 'jobs'),
                    ['解析审核批次', '批次制品预检', '正式批次 Release 与附件'])
     available = api.pages('actions/runs/' + str(receipt['publicRunId']) + '/artifacts', 'artifacts')
@@ -478,6 +496,7 @@ def completion(receipt):
     require(public.get('status') == 'public-verified' and public['publicCommit'] == receipt['publicCommit']
             and public['internalCommit'] == receipt['internalCommit'] and public['batchId'] == receipt['batchId']
             and public['planSha256'] == receipt['planSha256']
+            and public.get('controlCommit', public['publicCommit']) == control
             and str(public.get('publicRunId')) == str(receipt['publicRunId']), '权威公开验收记录身份改变')
     # 从 Q 读取同树计划、清单与附件；不依赖当前 master 的包版本。
     plan_data = d.command(['gh', 'api', 'repos/' + d.REPOSITORY + '/contents/releases/' + public['batchId'] + '.json?ref=' + public['publicCommit']])
@@ -530,7 +549,9 @@ def fetch_completion(public_run_id, anpm_run_id=None):
     run = api.get('actions/runs/' + str(public_run_id))
     if run.get('path') == '.github/workflows/publish-node.yml':
         return legacy_completion(public_run_id, anpm_run_id)
-    d.successful_run(api, public_run_id, d.full_sha(run.get('head_sha')), '.github/workflows/release.yml', 'workflow_dispatch')
+    d.successful_run(api, public_run_id, d.full_sha(run.get('head_sha')), '.github/workflows/release.yml')
+    require(run.get('event') in ('workflow_run', 'workflow_dispatch') and run.get('head_branch') == 'main',
+            '公开验收运行并非 main 的正式发布')
     found = [item for item in api.pages('actions/runs/' + str(public_run_id) + '/artifacts', 'artifacts')
              if item.get('name') == 'batch-public-acceptance' and item.get('expired') is False]
     require(len(found) == 1, '公开验收记录缺失或过期')
@@ -549,7 +570,9 @@ def main():
     parser.add_argument('--node-audit', default='.ci-results/batch-release/node-audit.json')
     parser.add_argument('--receipt-stdin', action='store_true')
     parser.add_argument('--public-run-id'); parser.add_argument('--anpm-run-id')
+    parser.add_argument('--release-root')
     args = parser.parse_args()
+    configure_release_root(args.release_root)
     if args.mode == 'fetch-completion':
         result = fetch_completion(args.public_run_id, args.anpm_run_id)
         destination = (ROOT / args.audit).resolve()

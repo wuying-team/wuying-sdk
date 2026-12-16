@@ -29,6 +29,34 @@ function check(root) {
   return spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8', timeout: 10000 });
 }
 
+test('发布和消费下载保留预检审计，拒绝覆盖的下载器也能完成交接', async () => {
+  await fixture(async root => {
+    const text = await readFile(path.join(root, '.github/workflows/release.yml'), 'utf8');
+    const consumer = text.split('  consumer:\n')[1].split('  finish:\n')[0];
+    const finish = text.split('  finish:\n')[1];
+    const downloadScript = consumer.split('      - name: 读取固定原包和发布回读结果\n')[1]
+      .split('        run: |\n')[1].split('\n      - ')[0].split('\n').map(line => line.replace(/^          /, '')).join('\n');
+    const finishDownloads = [...finish.matchAll(/        run: (gh run download[^\n]+)/g)].map(match => match[1]).join('\n');
+    const bin = path.join(root, 'mock-bin'); await mkdir(bin);
+    await writeFile(path.join(bin, 'gh'), `#!${process.execPath}\nconst fs=require('fs'),path=require('path');
+const args=process.argv.slice(2),value=k=>args[args.indexOf(k)+1],name=value('--name');
+const file=name==='batch-release-inputs'?path.join(value('--dir'),'.ci-results/batch-release/node-audit.json'):path.join(value('--dir'),'node-audit.json');
+fs.mkdirSync(path.dirname(file),{recursive:true});
+fs.writeFileSync(file,JSON.stringify({status:{'batch-release-inputs':'prepared','batch-node-publication-audit':'verified','batch-node-consumer-audit':'verified-consumer'}[name]}),{flag:'wx'});\n`, { mode: 0o755 });
+    for (const [name, script, directory, status] of [
+      ['consumer', downloadScript, 'batch-publication', 'verified'],
+      ['finish', finishDownloads, 'batch-consumer', 'verified-consumer'],
+    ]) {
+      const cwd = path.join(root, name); await mkdir(cwd);
+      const result = spawnSync('bash', ['-c', script], { cwd, encoding: 'utf8', env: { ...process.env,
+        PATH: `${bin}:${process.env.PATH}`, GITHUB_RUN_ID: '100', GITHUB_REPOSITORY: 'wuying-team/wuying-sdk' } });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(await readFile(path.join(cwd, '.ci-results/batch-release/node-audit.json'))).status, 'prepared');
+      assert.equal(JSON.parse(await readFile(path.join(cwd, '.ci-results', directory, 'node-audit.json'))).status, status);
+    }
+  });
+});
+
 async function editJson(root, file, edit) {
   const target = path.join(root, file);
   const data = JSON.parse(await readFile(target, 'utf8'));
@@ -317,6 +345,21 @@ for (const [name, mutate, expected] of [
   ['正式 Release 遗漏批次开关', root => editText(root, '.github/workflows/release.yml',
     '      BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}\n    permissions:',
     '    permissions:'), /finish: production write job must bind the batch release enable flag/],
+  ['消费下载覆盖预检审计', root => editText(root, '.github/workflows/release.yml',
+    '--name batch-node-publication-audit --dir .ci-results/batch-publication',
+    '--name batch-node-publication-audit --dir .ci-results/batch-release'), /Release consumer: missing executable command/],
+  ['Release 下载覆盖预检审计', root => editText(root, '.github/workflows/release.yml',
+    '--name batch-node-consumer-audit --dir .ci-results/batch-consumer',
+    '--name batch-node-consumer-audit --dir .ci-results/batch-release'), /Release finish: missing executable command/],
+  ['消费回传错误阶段审计', root => editText(root, '.github/workflows/release.yml',
+    '          path: .ci-results/batch-publication/node-audit.json',
+    '          path: .ci-results/batch-release/node-audit.json'), /audits must use distinct paths/],
+  ['恢复时执行旧控制脚本', root => editText(root, '.github/workflows/release.yml',
+    'python3 .release-control/scripts/release/batch-release.py finish',
+    'python3 scripts/release/batch-release.py finish'), /finish: recovery must bind/],
+  ['控制脚本检出绑定待发布源码', root => editText(root, '.github/workflows/release.yml',
+    '          ref: ${{ github.sha }}',
+    '          ref: ${{ needs.resolve.outputs.source_sha }}'), /preflight: recovery must bind/],
   ['Change CI 又监听主干', root => editText(root, '.aoneci/ci-change.yml',
     'branches-ignore: [master]', 'branches: ["**"]'), /master must be excluded/],
   ['质量聚合不检查选择器', root => editText(root, '.aoneci/include/jobs/change-gate.yaml',

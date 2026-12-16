@@ -481,6 +481,26 @@ if (!job(release, 'consumer').includes('--check-public-copy')) {
 const releaseResolve = job(release, 'resolve');
 const releasePreflight = job(release, 'preflight');
 const releaseFinish = job(release, 'finish');
+const releaseConsumer = job(release, 'consumer');
+for (const name of ['preflight', 'publish-node', 'consumer', 'finish']) {
+  const stage = job(release, name);
+  if (!stage.includes('ref: ${{ github.sha }}\n          path: .release-control\n          fetch-depth: 1\n          persist-credentials: false')
+      || !stage.includes('python3 .release-control/scripts/release/')
+      || !stage.includes('--release-root "$GITHUB_WORKSPACE"')) {
+    violations.push(`release.yml ${name}: recovery must bind main control scripts to the fixed source workspace`);
+  }
+}
+requireCommands('Release consumer', releaseConsumer, [
+  'gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-publication-audit --dir .ci-results/batch-publication',
+]);
+requireCommands('Release finish', releaseFinish, [
+  'gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-consumer-audit --dir .ci-results/batch-consumer',
+]);
+if (!releaseConsumer.includes('--audit .ci-results/batch-publication/node-audit.json')
+    || !releaseConsumer.includes('path: .ci-results/batch-publication/node-audit.json')
+    || !releaseFinish.includes('--node-audit .ci-results/batch-consumer/node-audit.json')) {
+  violations.push('release.yml: prepared, published and consumed audits must use distinct paths');
+}
 for (const name of ['publish-node', 'finish']) {
   if (!job(release, name).includes('BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}')) {
     violations.push(`release.yml ${name}: production write job must bind the batch release enable flag`);
