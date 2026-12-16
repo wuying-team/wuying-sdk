@@ -167,6 +167,7 @@ jobs:
       SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
       CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
       BATCH: ${{ needs.resolve.outputs.batch }}
+      BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
       NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -247,6 +248,7 @@ jobs:
       SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
       CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
       BATCH: ${{ needs.resolve.outputs.batch }}
+      BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
     permissions:
       contents: write
       actions: read
