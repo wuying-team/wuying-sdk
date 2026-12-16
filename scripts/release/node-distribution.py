@@ -568,23 +568,35 @@ def require_jobs(jobs, names):
         require(len(found) == 1 and found[0].get("conclusion") == "success", "必需任务未成功：" + name)
 
 
-def github_gate(api, commit, ci_id):
+def github_gate(api, commit, ci_id, required_units=None):
     full_sha(commit)
     compare = api.get("compare/" + commit + "...main")
     require(compare.get("status") in ("ahead", "identical"), "Q 不属于公开 main 历史")
     ci, jobs = successful_run(api, ci_id, commit, ".github/workflows/ci.yml")
     require(ci["event"] in ("push", "workflow_dispatch") and ci.get("head_branch") == "main", "CI 并非 main 准入")
-    require_jobs(jobs, ["CI / Quality", "Detect changed areas", "Promotion eligibility",
-                        "Node SDK / Node 22.12.0 compatibility", "Node SDK / Node 22.22.2 compatibility",
-                        "Node SDK / Node 24.23.0 compatibility", "Node SDK / Build and artifact smoke"])
-    required_prefixes = ("Go SDK /", "Java SDK /", "CLI /", "Android host /", "iOS host /", "Cross-language contracts /", "Docs and generated files /", "Docs site /")
+    require_jobs(jobs, ["CI / Quality", "Detect changed areas", "Promotion eligibility"])
+    legacy = required_units is None
+    required_units = {"js-sdk", "cli", "java-sdk", "go-mobile"} if legacy else set(required_units)
+    require(required_units and required_units <= {"js-sdk", "cli", "java-sdk", "go-mobile"}, "发布门禁缺少合法单元")
+    if "js-sdk" in required_units:
+        require_jobs(jobs, ["Node SDK / Node 22.12.0 compatibility", "Node SDK / Node 22.22.2 compatibility",
+                            "Node SDK / Node 24.23.0 compatibility", "Node SDK / Build and artifact smoke"])
+    required_prefixes = []
+    for unit, prefixes in {"go-mobile": ["Go SDK /", "Android host /", "iOS host /"],
+                           "java-sdk": ["Java SDK /"], "cli": ["CLI /"]}.items():
+        if unit in required_units:
+            required_prefixes.extend(prefixes)
+    if legacy:
+        required_prefixes.extend(["Cross-language contracts /", "Docs and generated files /", "Docs site /"])
     for prefix in required_prefixes:
         selected = [job for job in jobs if job.get("name", "").startswith(prefix)]
         require(selected and all(job.get("conclusion") == "success" for job in selected), "正式准备未完整运行：" + prefix)
-    artifact_list = api.pages(f"actions/runs/{ci_id}/artifacts", "artifacts")
-    node_artifacts = [item for item in artifact_list if item.get("name") == "node-sdk-package"]
-    require(len(node_artifacts) == 1 and node_artifacts[0].get("expired") is False
-            and node_artifacts[0].get("created_at", "") >= ci["run_started_at"], "Node 制品缺失、过期或来自旧 attempt")
+    node_artifacts = []
+    if "js-sdk" in required_units:
+        artifact_list = api.pages(f"actions/runs/{ci_id}/artifacts", "artifacts")
+        node_artifacts = [item for item in artifact_list if item.get("name") == "node-sdk-package"]
+        require(len(node_artifacts) == 1 and node_artifacts[0].get("expired") is False
+                and node_artifacts[0].get("created_at", "") >= ci["run_started_at"], "Node 制品缺失、过期或来自旧 attempt")
     q = api.get("git/commits/" + commit)
     require(len(q.get("parents", [])) == 2, "Q 必须是审核后公开合并提交")
     base, public = [parent["sha"] for parent in q["parents"]]
@@ -636,14 +648,17 @@ def github_gate(api, commit, ci_id):
         pr_run, pr_jobs = successful_run(api, matching[0]["id"], public, ".github/workflows/" + workflow, "pull_request")
         require_jobs(pr_jobs, required)
         pr_runs[workflow] = pr_run["id"]
-    return {"promotionSchemaVersion": 2, "publicCommit": commit, "publicSnapshot": public, "internalCommit": match[1],
+    mapping = {"promotionSchemaVersion": 2, "publicCommit": commit, "publicSnapshot": public, "internalCommit": match[1],
             "internalTree": internal_tree[1], "publicTree": public_tree[1],
             "projectionPolicySha256": projection[1], "sourceRunId": str(ci_id),
             "ciRunUrl": ci["html_url"], "internalRunUrl": pipeline[0],
             "securityRunId": security_run["id"], "dependencyRunId": pr_runs["security.yml"],
             "pullRequestCiRunId": pr_runs["ci.yml"], "pullRequestUrl": pr_summary["html_url"],
             "publicApprovalMode": "native-rules-auto-merge",
-            "artifactId": node_artifacts[0]["id"], "sourceRunAttempt": ci["run_attempt"]}
+            "sourceRunAttempt": ci["run_attempt"]}
+    if node_artifacts:
+        mapping["artifactId"] = node_artifacts[0]["id"]
+    return mapping
 
 
 def release_draft(api, version, commit, directory, files, allow_published=False):
@@ -739,6 +754,9 @@ def verify_remote_npm(args):
     require(package["dist-tags"].get("latest") == audit["version"], "远端 latest 已改变")
     data = registry.download(package["versions"][audit["version"]])
     require(digest(data) == audit["candidateSha256"] == audit["remoteSha256"], "远端摘要不一致")
+    if getattr(args, "check_public_copy", False):
+        import public_copy
+        audit["publicReadmeSha256"] = public_copy.check_published_readme(package.get("readme"), data)
     with tempfile.TemporaryDirectory(prefix="wuying-remote-consumer-") as temporary:
         archive = Path(temporary) / audit["candidateFilename"]
         archive.write_bytes(data)
@@ -957,6 +975,7 @@ def main():
     parser.add_argument("--release-root", default="")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--approved", action="store_true")
+    parser.add_argument("--check-public-copy", action="store_true")
     args = parser.parse_args()
     configure_release_root(args.release_root)
     operation = args.mode

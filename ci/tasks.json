@@ -1,5 +1,7 @@
 {
   "schemaVersion": 1,
+  "documentationPaths": ["**/*.md", "**/*.mdx", "docs/**", "docs-site/**", "llms.txt", "llms-full.txt", "scripts/build-llms-txt.mjs", "scripts/check-docs.mjs", "scripts/docs.test.mjs"],
+  "functionalPaths": ["**/AGENTS.md", ".aoneci/agentic/**", ".aoneci/skills/**", "packages/cli/skills/**"],
   "commonPaths": [
     ".aoneci/**",
     ".ci/**",
@@ -27,7 +29,7 @@
     "go-sdk-check": {
       "owner": "sdk/go",
       "responsibility": "package",
-      "paths": ["packages/go-sdk/**"],
+      "paths": ["packages/go-sdk/**", "packages/ios-sdk/**"],
       "commands": ["make test-go"],
       "dependencies": [],
       "aoneParam": "run_go",
@@ -95,7 +97,7 @@
       "responsibility": "package",
       "paths": ["packages/js-sdk/**", "packages/go-sdk/**", "demos/agentshell-web-demo/**"],
       "commands": ["make check-parity"],
-      "dependencies": ["node-sdk-check", "go-sdk-check"],
+      "dependencies": [],
       "aoneParam": "run_contracts",
       "change": true,
       "certification": true,

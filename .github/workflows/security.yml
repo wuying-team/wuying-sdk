@@ -21,6 +21,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Select security languages
+    runs-on: ubuntu-latest
+    outputs:
+      javascript-typescript: ${{steps.select.outputs.security_javascript_typescript}}
+      go: ${{steps.select.outputs.security_go}}
+      java-kotlin: ${{steps.select.outputs.security_java_kotlin}}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          CI_FORCE_FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: python3 scripts/ci/select_ci.py
+
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'
@@ -33,6 +49,7 @@ jobs:
       - uses: actions/dependency-review-action@40c09b7dc99638e5ddb0bfd91c1673effc064d8a # v4.8.1
 
   codeql:
+    needs: changes
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     permissions:
@@ -44,6 +61,13 @@ jobs:
       matrix:
         language: [javascript-typescript, go, java-kotlin]
     steps:
+      - name: Report selected language
+        env:
+          SELECTED: ${{ needs.changes.outputs[matrix.language] }}
+        run: |
+          set -euo pipefail
+          test "$SELECTED" = true -o "$SELECTED" = false
+          echo "CodeQL ${{ matrix.language }} selected=$SELECTED" >> "$GITHUB_STEP_SUMMARY"
       - name: 显式安全扫描必须绑定 main 运行提交
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -60,20 +84,22 @@ jobs:
           EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
       - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
-        if: matrix.language == 'go'
+        if: needs.changes.outputs[matrix.language] == 'true' && matrix.language == 'go'
         with:
           go-version: 1.24.3
           cache-dependency-path: packages/go-sdk/go.sum
-      - uses: github/codeql-action/init@5d4e8d1aca955e8d8589aabd499c5cae939e33c7 # v4.31.9
+      - if: needs.changes.outputs[matrix.language] == 'true'
+        uses: github/codeql-action/init@5d4e8d1aca955e8d8589aabd499c5cae939e33c7 # v4.31.9
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}
       - name: 为 Go CodeQL 构建真实模块
-        if: matrix.language == 'go'
+        if: needs.changes.outputs[matrix.language] == 'true' && matrix.language == 'go'
         working-directory: packages/go-sdk
         env:
           GOWORK: 'off'
         run: go build ./...
-      - uses: github/codeql-action/analyze@5d4e8d1aca955e8d8589aabd499c5cae939e33c7 # v4.31.9
+      - if: needs.changes.outputs[matrix.language] == 'true'
+        uses: github/codeql-action/analyze@5d4e8d1aca955e8d8589aabd499c5cae939e33c7 # v4.31.9
         with:
           category: /language:${{ matrix.language }}

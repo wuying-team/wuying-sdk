@@ -173,6 +173,9 @@ def npm_package(unit, package, output, start, commit, compiler=None):
     result = json.loads(run(["npm", "pack", "--json", "--ignore-scripts", "--pack-destination", output], package))
     require(len(result) == 1, "npm pack 返回多份产物")
     archive = output / token(result[0]["filename"])
+    if unit == "node":
+        import public_copy
+        public_copy.check_archive(archive.read_bytes())
     npm_consumer(unit, archive, metadata, compiler or package / "node_modules/typescript/bin/tsc")
     return archive, metadata["name"], metadata["version"]
 
