@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -214,13 +215,20 @@ def parser():
     archive = commands.add_parser("validate-result-change")
     archive.add_argument("--base", required=True); archive.add_argument("--head", required=True)
     archive.add_argument("--batch", required=True); archive.add_argument("--root", default=str(ROOT))
+    commands.add_parser("verify-history-stdin")
     return cli
 
 
 def main():
     args = parser().parse_args()
     try:
-        if args.command == "migrate-legacy":
+        if args.command == "verify-history-stdin":
+            value = json.load(sys.stdin)
+            plan_bytes = base64.b64decode(value["planBase64"], validate=True)
+            plan = validate_plan(json.loads(plan_bytes), value["batchId"])
+            if value.get("result") is not None:
+                validate_result(value["result"], plan, plan_bytes)
+        elif args.command == "migrate-legacy":
             plan = migrate_legacy(load(args.legacy), args.base_commit)
             output = Path(args.output)
             write(output / "plan.json", canonical(plan)); write(output / "notes.md", notes(plan))
