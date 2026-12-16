@@ -43,6 +43,17 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertIn("make check-ci-public", github)
         self.assertNotIn("run: make check-ci\n", github)
 
+    def test_whitespace_uses_the_resolved_affected_range(self):
+        docs_job = (ROOT / ".aoneci/include/jobs/docs-check.yaml").read_text(encoding="utf-8")
+        base_line = next(line for line in docs_job.splitlines() if "WHITESPACE_BASE_SHA:" in line)
+        self.assertIn("? jobs.impact-selection?.outputs?.base_sha :", base_line)
+        self.assertIn("envs.CI_MODE == 'change'", base_line)
+        self.assertIn("envs.CI_MODE == 'certification'", base_line)
+        self.assertIn("params.whitespace_base_sha", base_line)
+        for entry in ("ci-change.yml", "ci-certify.yml"):
+            text = (ROOT / ".aoneci" / entry).read_text(encoding="utf-8")
+            self.assertIn("needs: [impact-selection]", text.split("  docs-check:\n", 1)[1].split("  docs-site-check:\n", 1)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

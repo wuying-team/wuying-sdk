@@ -47,6 +47,113 @@ function receipt(report) {
       unit: unit.unit, version: unit.version, channels: Object.fromEntries(unit.requiredChannels.map((channel) => [channel, { status: 'verified' }])) })) };
 }
 
+async function publishedV2(t, { cli = false } = {}) {
+  const root = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=离线测试', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', '固定来源');
+    return git('rev-parse', 'HEAD');
+  };
+  await fragment(root, 'initial', { 'js-sdk': 'none', ...(cli ? { cli: 'none' } : {}) });
+  await put(root, 'packages/js-sdk/src/index.ts', 'export const original = true;\n');
+  await put(root, '.tool-versions', 'nodejs 22.22.2\n');
+  const publishedSource = commit();
+  const first = await prepare(opts(root, '20261202.1', ['js-sdk', ...(cli ? ['cli'] : [])]));
+  const plan = { ...first.plan, schemaVersion: 2, source: { preparationBaseCommit: publishedSource },
+    packages: first.plan.packages.map((item) => ({ ...item, tag: (item.unit === 'js-sdk' ? 'js/v' : 'cli/v') + item.version })) };
+  const result = { schemaVersion: 2, batchId: plan.batchId, status: 'completed', planSha256: hash(encode(plan)),
+    source: { internalCommit: publishedSource, promotionCommit: SOURCE, publicCommit: 'b'.repeat(40), tree: 'c'.repeat(40) },
+    packages: plan.packages.map((item) => ({ unit: item.unit, version: item.version, tag: item.tag,
+      channels: Object.fromEntries(item.requiredChannels.map((channel) => [channel,
+        { status: 'verified', url: 'https://example.invalid/' + channel, sha256: 'd'.repeat(64) }])) })),
+    completedAt: '2026-12-15T14:30:56Z' };
+  await put(root, 'releases/20261202.1/plan.json', encode(plan));
+  await put(root, 'releases/20261202.1/result.json', encode(result));
+  await fragment(root, 'pending-major', { 'js-sdk': 'major', cli: 'patch' });
+  await fragment(root, 'pending-go', { 'go-mobile': 'minor' });
+  await put(root, '.changes/public-docs.md', renderFragment({ packages: { 'js-sdk': 'patch' }, category: 'docs',
+    breaking: false, summary: '更新安装说明及公开文档。' }));
+  await put(root, 'packages/js-sdk/README.md', '# 公共安装说明\n');
+  const source = commit();
+  return { root, git, commit, source, publishedSource, plan, result,
+    documentation: { baselineBatch: '20261202.1', fragmentId: 'public-docs' } };
+}
+
+test('v2 历史纳入版本和片段索引，完成 Result 允许下一次升级而非重复首发', async (t) => {
+  const { root, source } = await publishedV2(t);
+  const reads = [];
+  const index = await historyIndex(root, { ref: source, onRead: (file) => reads.push(file) });
+  assert.equal(index.consumed.has(key('initial', 'js-sdk')), true);
+  assert.equal(index.completed.get('20261202.1').status, 'completed');
+  assert.equal(new Set(reads).size, reads.length);
+  const normal = await prepare({ root, source, batch: '20261216.1', units: ['js-sdk'], historyRef: source });
+  assert.equal(normal.plan.packages[0].version, '2.0.0');
+  assert.equal(normal.plan.packages[0].firstRelease, false);
+  assert.equal(normal.plan.fragments.some((item) => item.id === 'initial'), false);
+});
+
+test('v2 Result 缺失、部分完成、摘要错误与 v1/v2 重复批次均不能视为已完成', async (t) => {
+  const { root, source, result, plan } = await publishedV2(t);
+  const options = { root, source, batch: '20261216.1', units: ['js-sdk'] };
+  await unlink(path.join(root, 'releases/20261202.1/result.json'));
+  await assert.rejects(prepare(options), /恢复原批次/);
+  const partial = structuredClone(result);
+  partial.status = 'partial'; partial.packages[0].channels.npm.status = 'failed';
+  await put(root, 'releases/20261202.1/result.json', encode(partial));
+  await assert.rejects(prepare(options), /恢复原批次/);
+  await put(root, 'releases/20261202.1/result.json', encode({ ...result, planSha256: '0'.repeat(64) }));
+  await assert.rejects(historyIndex(root));
+  await put(root, 'releases/20261202.1/result.json', encode(result));
+  const legacy = { ...plan, schemaVersion: 1, packages: plan.packages.map((item) => ({ ...item, tag: plan.releaseTag })) };
+  await put(root, 'releases/20261202.1.json', encode(legacy));
+  await assert.rejects(historyIndex(root), /多份计划/);
+});
+
+test('文档 patch 只纳入指定片段，保留待发 major 和 Go，已发布 CLI 也不隐式发布', async (t) => {
+  const { root, source, documentation } = await publishedV2(t, { cli: true });
+  const report = await prepare({ root, source, batch: '20261216.1', units: ['js-sdk'], historyRef: source, documentation });
+  assert.deepEqual(report.plan.packages.map((item) => [item.unit, item.previousVersion, item.version]), [['js-sdk', '1.0.0', '1.0.1']]);
+  assert.deepEqual(report.plan.fragments.map((item) => item.id), ['public-docs']);
+  assert.equal(report.plan.preparation.documentationEvidence.version, '1.0.0');
+  const normal = await discover({ root, source });
+  assert.deepEqual(normal.selectedUnits, ['js-sdk', 'cli', 'go-mobile']);
+  await apply(root, report);
+  const changed = report.files.map((item) => ({ path: item.path, status: item.beforeSha256 ? 'M' : 'A' }));
+  assert.equal(await validateGeneratedRequest({ root, base: source, changed }), true);
+  report.plan.preparation.documentationEvidence.sourceCommit = SOURCE;
+  await put(root, 'releases/20261216.1.json', encode(report.plan));
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed }), /生成文件不一致/);
+});
+
+test('文档 patch 拒绝代码、依赖、工具链、删除和重命名输入变化', async (t) => {
+  for (const file of ['packages/js-sdk/src/index.ts', 'packages/js-sdk/package-lock.json', '.tool-versions', 'packages/js-sdk/AGENTS.md']) {
+    const context = await publishedV2(t);
+    await put(context.root, file, '输入发生变化\n');
+    const source = context.commit();
+    await assert.rejects(prepare({ ...context, source, batch: '20261216.1', units: ['js-sdk'] }), /构建输入已改变/);
+  }
+  for (const rename of [false, true]) {
+    const context = await publishedV2(t);
+    await unlink(path.join(context.root, 'packages/js-sdk/src/index.ts'));
+    if (rename) await put(context.root, 'packages/js-sdk/src/renamed.ts', 'export const original = true;\n');
+    const source = context.commit();
+    await assert.rejects(prepare({ ...context, source, batch: '20261216.1', units: ['js-sdk'] }), /构建输入已改变/);
+  }
+});
+
+test('文档 patch 拒绝额外单元、非 docs 片段、无完成基线与伪造初版', async (t) => {
+  const context = await publishedV2(t);
+  const options = { ...context, batch: '20261216.1', units: ['js-sdk'] };
+  await assert.rejects(prepare({ ...options, units: ['js-sdk', 'cli'] }), /只选择 js-sdk/);
+  await assert.rejects(prepare({ ...options, initialVersions: { 'js-sdk': '9.0.0' } }), /不得指定初版/);
+  await assert.rejects(prepare({ ...options, documentation: { ...context.documentation, fragmentId: 'pending-major' } }), /docs\/js-sdk:patch/);
+  await assert.rejects(prepare({ ...options, documentation: { ...context.documentation, baselineBatch: '20261201.1' } }), /最近已完成/);
+  await unlink(path.join(context.root, 'releases/20261202.1/result.json'));
+  await assert.rejects(prepare(options), /最近已完成/);
+});
+
 test('正式版本最高级别仅升一次，0.x 的 major 不降级', () => {
   assert.equal(bumpVersion('0.2.4', 'major'), '1.0.0');
   assert.equal(bumpVersion('1.2.4', 'minor'), '1.3.0');

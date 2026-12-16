@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const UNITS = ['js-sdk', 'cli', 'java-sdk', 'go-mobile'];
 export const BATCH = /^\d{8}\.[1-9]\d*$/;
@@ -9,6 +10,7 @@ export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const SHA = /^[0-9a-f]{64}$/;
 export const COMMIT = /^(?!0{40}$)[0-9a-f]{40}$/;
 const REQUIRED_CHANNELS = { 'js-sdk': ['npm', 'githubRelease'], cli: ['githubRelease'], 'java-sdk': ['githubRelease'], 'go-mobile': ['githubRelease'] };
+const V2_VALIDATOR = fileURLToPath(new URL('./release-v2.py', import.meta.url));
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function requireValue(ok, message) { if (!ok) throw new Error(message); }
 export const key = (id, unit) => `${id}\0${unit}`;
@@ -86,6 +88,11 @@ export async function historyIndex(root, { ref, excludeBatch, onRead = () => {} 
       entries = [];
     }
     names = entries.map((name) => `releases/${name}`);
+    for (const batch of entries.filter((name) => BATCH.test(name))) {
+      for (const file of await readdir(path.join(root, 'releases', batch))) {
+        if (['plan.json', 'result.json'].includes(file)) names.push(`releases/${batch}/${file}`);
+      }
+    }
     const archiveRoot = path.join(root, 'releases/archive');
     try {
       for (const batch of await readdir(archiveRoot)) {
@@ -93,13 +100,33 @@ export async function historyIndex(root, { ref, excludeBatch, onRead = () => {} 
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  const plans = new Map(), consumed = new Map(), identities = new Map(), archives = new Map();
-  for (const name of names.filter((name) => /^releases\/\d{8}\.[1-9]\d*\.json$/.test(name)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
+  const plans = new Map(), consumed = new Map(), identities = new Map(), archives = new Map(), completed = new Map();
+  const batchOf = (name) => name.match(/^releases\/(\d{8}\.[1-9]\d*)/)[1];
+  const planNames = names.filter((name) => /^releases\/\d{8}\.[1-9]\d*(?:\.json|\/plan\.json)$/.test(name));
+  for (const name of planNames.sort((a, b) => batchOf(a).localeCompare(batchOf(b), 'en', { numeric: true }))) {
     const bytes = await read(name);
     const value = JSON.parse(bytes);
     if (value.status === 'draft') continue;
-    const plan = validateBatch(value, name);
-    plans.set(plan.batchId, { plan, sha256: hash(bytes), path: name });
+    let plan = value, result, resultSha256;
+    if (name.endsWith('/plan.json')) {
+      const resultPath = name.replace(/plan\.json$/, 'result.json');
+      if (names.includes(resultPath)) {
+        const resultBytes = await read(resultPath);
+        result = JSON.parse(resultBytes);
+        resultSha256 = hash(resultBytes);
+      }
+      try {
+        execFileSync('python3', [V2_VALIDATOR, 'verify-history-stdin'], {
+          input: JSON.stringify({ batchId: batchOf(name), planBase64: bytes.toString('base64'), result }),
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      } catch {
+        throw new Error(`v2 历史 Plan/Result 校验失败：${name}`);
+      }
+    } else plan = validateBatch(value, name);
+    requireValue(!plans.has(plan.batchId), `同一批次同时存在多份计划：${plan.batchId}`);
+    plans.set(plan.batchId, { plan, sha256: hash(bytes), path: name, result, resultSha256 });
+    if (result?.status === 'completed') completed.set(plan.batchId, result);
     for (const fragment of plan.fragments) {
       const old = identities.get(fragment.id);
       requireValue(!old || old === fragment.sha256, `旧片段摘要改变：${fragment.id}`);
@@ -133,7 +160,7 @@ export async function historyIndex(root, { ref, excludeBatch, onRead = () => {} 
       archives.set(fragment.id, { ...fragment, manifestPath: name });
     }
   }
-  return { plans, consumed, identities, archives };
+  return { plans, consumed, identities, archives, completed };
 }
 
 export async function fragmentBytes(root, fragment, index) {

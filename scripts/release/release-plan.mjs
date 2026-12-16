@@ -106,7 +106,7 @@ export async function packageMetadata(root, unit, config = CONFIG) {
   return { version, bytes, definition };
 }
 
-export async function prepare({ root, source, batch, units, initialVersions = {}, completed = [], verifyEvidence = verifyCompletion, historyRef, config = CONFIG, onRead }) {
+export async function prepare({ root, source, batch, units, initialVersions = {}, completed = [], verifyEvidence = verifyCompletion, historyRef, config = CONFIG, onRead, documentation, gitRoot = root }) {
   requireValue(COMMIT.test(source) && BATCH.test(batch), '来源或批次非法');
   requireValue(Array.isArray(units) && units.length && new Set(units).size === units.length
     && units.every((unit) => UNITS.includes(unit)), '选中单元非法或重复');
@@ -123,7 +123,8 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
     await verifyEvidence(receipt);
     completions.set(receipt.batchId, receipt);
   }
-  const selected = new Set(units), fragments = [];
+  const selected = new Set(units);
+  let fragments = [], documentationEvidence;
   for (const file of await listFragmentFiles(root)) {
     const relative = path.relative(root, file).split(path.sep).join('/');
     const bytes = await readSafe(root, relative);
@@ -134,10 +135,38 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
     requireValue(!index.identities.has(id) || index.identities.get(id) === sha256, `旧片段摘要改变：${id}`);
     fragments.push({ id, path: relative, sha256, parsed: checked.fragment });
   }
+  if (documentation !== undefined) {
+    requireValue(documentation && Object.keys(documentation).sort().join(',') === 'baselineBatch,fragmentId'
+      && BATCH.test(documentation.baselineBatch) && typeof documentation.fragmentId === 'string'
+      && units.length === 1 && units[0] === 'js-sdk' && !Object.keys(initialVersions).length,
+    '文档 patch 必须只选择 js-sdk、明确基线批次与片段，不得指定初版');
+    const baseline = index.plans.get(documentation.baselineBatch);
+    const latest = [...index.plans.values()].filter(({ plan }) => plan.packages.some((item) => item.unit === 'js-sdk' && item.publishRequired !== false)).at(-1);
+    const released = baseline?.result?.packages?.find((item) => item.unit === 'js-sdk');
+    requireValue(baseline && latest === baseline && baseline.result?.status === 'completed'
+      && released && baseline.plan.packages.find((item) => item.unit === 'js-sdk')?.version === released.version,
+    '文档 patch 必须引用最近已完成并归档 Result 的 JS 发布基线');
+    const fragment = fragments.find((item) => item.id === documentation.fragmentId);
+    requireValue(fragment?.parsed.category === 'docs' && fragment.parsed.breaking === false
+      && JSON.stringify(fragment.parsed.packages) === JSON.stringify({ 'js-sdk': 'patch' })
+      && !index.consumed.has(key(fragment.id, 'js-sdk')), '文档 patch 仅允许一个未消费的 docs/js-sdk:patch 片段');
+    const metadata = await packageMetadata(root, 'js-sdk', config);
+    requireValue(metadata.version === released.version, '文档 patch 源码版本与已发布基线不一致');
+    const publishedSource = baseline.result.source.internalCommit;
+    execFileSync('git', ['merge-base', '--is-ancestor', publishedSource, source], { cwd: gitRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+    const changedInputs = execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', publishedSource, source, '--',
+      'packages/js-sdk', '.tool-versions', '.ci/toolchains/toolchain-lock.json', 'package.json', 'package-lock.json'],
+    { cwd: gitRoot }).toString().split('\0').filter(Boolean);
+    requireValue(changedInputs.every((file) => ['packages/js-sdk/README.md', 'packages/js-sdk/CHANGELOG.md'].includes(file)),
+      '文档 patch 的 SDK 源码、依赖、工具链或构建输入已改变，必须走普通发布');
+    documentationEvidence = { baselineBatch: baseline.plan.batchId, version: released.version, sourceCommit: publishedSource,
+      planSha256: baseline.sha256, resultSha256: baseline.resultSha256 };
+    fragments = [fragment];
+  }
   const previous = (unit) => [...index.plans.values()].flatMap(({ plan }) => plan.packages).filter((item) => item.unit === unit);
   const pending = (unit) => fragments.filter((fragment) => Object.hasOwn(fragment.parsed.packages, unit) && !index.consumed.has(key(fragment.id, unit)));
   const nodePending = selected.has('js-sdk') && pending('js-sdk').some((fragment) => fragment.parsed.packages['js-sdk'] !== 'none');
-  const linkedCli = nodePending && previous('cli').length > 0;
+  const linkedCli = !documentation && nodePending && previous('cli').length > 0;
   if (linkedCli) selected.add('cli');
   const packages = [], changes = new Map(), included = new Map();
   const addChange = async (relative, after) => {
@@ -156,7 +185,8 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
         const relevant = plan.fragments.filter((item) => item.includedUnits.includes(unit)
           || (previousUnit.linkedFrom && item.includedUnits.includes(previousUnit.linkedFrom)));
         const archived = relevant.length > 0 && relevant.every((item) => index.archives.has(item.id));
-        const proof = completions.get(plan.batchId)?.units?.find((item) => item.unit === unit);
+        const proof = completions.get(plan.batchId)?.units?.find((item) => item.unit === unit)
+          ?? index.completed.get(plan.batchId)?.packages.find((item) => item.unit === unit);
         const channels = previousUnit.requiredChannels ?? CONFIG.units[unit].channels;
         requireValue(archived || (proof?.version === previousUnit.version
           && channels.every((channel) => proof.channels?.[channel]?.status === 'verified')), `${unit} 旧批次 ${plan.batchId} 尚未正式完成，应恢复原批次`);
@@ -228,7 +258,8 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
   requireValue(included.size > 0, '批次没有合法片段');
   requireValue(packages.some((item) => item.publishRequired), '所有选中单元均无需发布，不创建空批次');
   const plan = { schemaVersion: 1, batchId: batch, status: 'planned', initialRelease: false, repository: config.repository,
-    releaseTag: `release/${batch}`, preparation: { sourceCommit: source, selectedUnits: units, initialVersions, completed },
+    releaseTag: `release/${batch}`, preparation: { sourceCommit: source, selectedUnits: units, initialVersions, completed,
+      ...(documentation ? { documentation, documentationEvidence } : {}) },
     packages, fragments: [...included.values()], deferredUnits: UNITS.filter((unit) => !selected.has(unit)) };
   validateBatch(plan, `releases/${batch}.json`);
   await addChange(`releases/${batch}.json`, encode(plan));
@@ -373,7 +404,8 @@ export async function regenerate({ root, report, verifyEvidence = verifyCompleti
     if (report.operation === 'prepare') {
       const preparation = report.plan?.preparation;
       requireValue(preparation?.sourceCommit === report.sourceCommit, '报告来源与计划不一致');
-      return await prepare({ ...options, units: preparation.selectedUnits, initialVersions: preparation.initialVersions, completed: preparation.completed ?? [], verifyEvidence });
+      return await prepare({ ...options, units: preparation.selectedUnits, initialVersions: preparation.initialVersions, completed: preparation.completed ?? [], verifyEvidence,
+        documentation: preparation.documentation, gitRoot: root });
     }
     requireValue(report.operation === 'archive', '报告操作非法');
     const evidence = report.files.filter((item) => /^releases\/archive\/[^/]+\/evidence\/[a-f0-9]{64}\.json$/.test(item.path))
@@ -423,9 +455,11 @@ async function main() {
     source: { type: 'string' }, batch: { type: 'string' }, units: { type: 'string' },
     initial: { type: 'string', default: '{}' }, output: { type: 'string', default: '_output/release-preparation' },
     evidence: { type: 'string', multiple: true }, completed: { type: 'string', multiple: true }, base: { type: 'string' }, report: { type: 'string' },
+    'documentation-fragment': { type: 'string' }, 'baseline-batch': { type: 'string' },
   } });
   const mode = positionals[0];
   requireValue(positionals.length === 1 && ['discover', 'prepare', 'validate', 'archive', 'verify-report'].includes(mode), '用法：release-plan.mjs discover|prepare|validate|archive --source <完整 master SHA> --batch <批次>');
+  requireValue(mode === 'prepare' || (!values['documentation-fragment'] && !values['baseline-batch']), '文档 patch 选择参数仅用于 prepare');
   const root = process.cwd();
   if (mode === 'discover') {
     requireValue(COMMIT.test(values.source), '必须指定完整来源提交');
@@ -451,7 +485,9 @@ async function main() {
   if (mode === 'prepare') {
     const completed = [];
     for (const filename of values.completed ?? []) completed.push(JSON.parse(await readSafe(root, filename)));
-    report = await prepare({ ...options, units: values.units?.split(','), initialVersions: JSON.parse(values.initial), completed });
+    requireValue(Boolean(values['documentation-fragment']) === Boolean(values['baseline-batch']), '文档 patch 的片段与基线批次必须同时提供');
+    const documentation = values['documentation-fragment'] ? { fragmentId: values['documentation-fragment'], baselineBatch: values['baseline-batch'] } : undefined;
+    report = await prepare({ ...options, units: values.units?.split(','), initialVersions: JSON.parse(values.initial), completed, documentation });
   }
   else {
     const evidence = [];
