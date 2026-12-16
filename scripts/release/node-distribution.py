@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -454,8 +455,13 @@ def publish_and_verify(audit, archive, registry, save, internal=False, ancestor=
         after = registry.package(package)
         if version not in after["versions"]:
             raise ValueError("发布未确认且回读未发现版本；禁止自动重试") from None
-    after = registry.package(package)
-    require(version in after["versions"], "发布后精确版本不可见，需回读")
+    # npm 接受上传后可能延迟公开元数据；只重复回读，不重试上传。
+    for attempt in range(21):
+        after = registry.package(package)
+        if version in after["versions"]:
+            break
+        require(attempt < 20, "发布后精确版本不可见，需回读")
+        time.sleep(15)
     audit["status"] = "published"
     save(audit)
     verify(after["versions"][version])
