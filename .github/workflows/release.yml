@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       ci_run_id:
-        description: 同一 Q 的成功完整 CI（制品未过期）
+        description: 同一 Q 的成功 CI（计划所需制品齐全且未过期）
         required: true
         type: string
       batch:
@@ -224,7 +224,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --include=dev --prefix packages/js-sdk
-          python3 scripts/release/node-distribution.py verify-remote-npm --source _output/batch-release --audit .ci-results/batch-release/node-audit.json --commit "$SOURCE_SHA" --branch main
+          python3 scripts/release/node-distribution.py verify-remote-npm --source _output/batch-release --audit .ci-results/batch-release/node-audit.json --commit "$SOURCE_SHA" --branch main --check-public-copy
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-node-consumer-audit

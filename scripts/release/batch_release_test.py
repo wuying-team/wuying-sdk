@@ -59,6 +59,13 @@ class BatchTests(unittest.TestCase):
             suffix = '.tgz' if unit in ('node', 'cli') else '.tar.gz'
             filename = slot + '-1.0.0' + suffix
             data = ('真实制品替身-' + slot).encode()
+            if unit == 'node':
+                output = io.BytesIO()
+                with tarfile.open(fileobj=output, mode='w:gz') as archive:
+                    entry = tarfile.TarInfo('package/README.md')
+                    entry.size = len(data)
+                    archive.addfile(entry, io.BytesIO(data))
+                data = output.getvalue()
             (directory / filename).write_bytes(data)
             release_unit = {'node': 'js-sdk', 'go': 'go-mobile', 'android': 'go-mobile', 'ios': 'go-mobile'}.get(unit, unit + '-sdk' if unit == 'java' else unit)
             package = b.CONFIG['units'][release_unit]['name'] if unit not in ('android', 'ios') else 'wuying-' + unit + '-sdk-source'
@@ -245,7 +252,7 @@ class BatchTests(unittest.TestCase):
                 index = int(path.split('/')[-1])
                 return (directory / next(item['name'] for item in assets if item['id'] == index)).read_bytes()
             with patch.object(b.d, 'GitHub', return_value=API()), patch.object(b.d, 'command', side_effect=command), \
-                 patch.object(b.d, 'successful_run', return_value=({'head_branch': 'main', 'run_attempt': 1, 'run_started_at': '2026-12-03T00:00:00Z'}, [])), \
+                 patch.object(b.d, 'successful_run', return_value=({'head_branch': 'main', 'event': 'workflow_run', 'run_attempt': 1, 'run_started_at': '2026-12-03T00:00:00Z'}, [])), \
                  patch.object(b.d, 'require_jobs'), patch.object(b.d, 'github_gate', return_value=mapping):
                 self.assertEqual(b.completion(public)['status'], 'completed')
                 public['units'] = []

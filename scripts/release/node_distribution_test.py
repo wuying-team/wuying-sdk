@@ -185,6 +185,19 @@ class FakeGitHub:
 
 
 class DistributionTests(unittest.TestCase):
+    def test_java_and_go_release_gate_do_not_require_node(self):
+        for unit, prefixes in [('java-sdk', ('Java SDK /',)), ('go-mobile', ('Go SDK /', 'Android host /', 'iOS host /'))]:
+            with self.subTest(unit=unit):
+                api = FakeGitHub()
+                api.lists['actions/runs/100/attempts/1/jobs'] = [job for job in api.lists['actions/runs/100/attempts/1/jobs']
+                    if job['name'] in ('CI / Quality', 'Detect changed areas', 'Promotion eligibility') or job['name'].startswith(prefixes)]
+                api.lists['actions/runs/100/artifacts'] = []
+                mapping = d.github_gate(api, Q, '100', required_units={unit})
+                self.assertNotIn('artifactId', mapping)
+                api.lists['actions/runs/100/attempts/1/jobs'][-1]['conclusion'] = 'skipped'
+                with self.assertRaisesRegex(ValueError, '正式准备未完整运行'):
+                    d.github_gate(api, Q, '100', required_units={unit})
+
     def test_versions_stable_and_repeatable(self):
         self.assertEqual(d.preview_version("1.0.0", 123, S), d.preview_version("1.0.0", 123, S))
         self.assertEqual(d.preview_version("1.0.0", 123, S), "1.0.0-master.123.g" + S)

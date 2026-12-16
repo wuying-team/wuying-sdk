@@ -74,6 +74,11 @@ def artifact_slots(plan):
     return [slot for unit in plan['packages'] if unit['publishRequired'] for slot in SLOTS[unit['unit']]]
 
 
+def release_gate(api, commit, run_id, plan):
+    return d.github_gate(api, commit, run_id, required_units={
+        item['unit'] for item in plan['packages'] if item['publishRequired']})
+
+
 def download_sources(api, mapping, plan, destination):
     available = api.pages('actions/runs/' + mapping['sourceRunId'] + '/artifacts', 'artifacts')
     run = api.get('actions/runs/' + mapping['sourceRunId'])
@@ -103,6 +108,9 @@ def assemble(plan, mapping, sources, output):
             slot = d.artifacts.slot(unit, runtime)
             directory = sources[slot]['directory']
             row = d.artifacts.verify_directory(directory, unit, runtime, 'github', mapping['sourceRunId'], mapping['publicCommit'])
+            if unit == 'node':
+                import public_copy
+                public_copy.check_archive((directory / row['file']).read_bytes())
             require(row['internal_commit'] == mapping['internalCommit'] and row['version'] == definition['version'], '制品版本或内外提交不匹配')
             expected_name = definition['name'] if unit not in ('android', 'ios') else 'wuying-' + unit + '-sdk-source'
             require(row['package'] == expected_name, '制品包身份不匹配')
@@ -166,7 +174,7 @@ def validate_bundle(plan, mapping, directory):
 def verified_inputs(args):
     plan, digest = load_plan(args.batch)
     api = d.GitHub()
-    mapping = d.github_gate(api, args.commit, args.run_id)
+    mapping = release_gate(api, args.commit, args.run_id, plan)
     directory = Path(args.output).resolve()
     manifest = validate_bundle(plan, mapping, directory)
     require(manifest['planSha256'] == digest, '批次计划摘要改变')
@@ -186,7 +194,7 @@ def preflight(args):
             and not d.git('status', '--porcelain', '--untracked-files=no'), '批次 checkout 或公开仓身份错误')
     plan, digest = load_plan(args.batch)
     api = d.GitHub()
-    mapping = d.github_gate(api, args.commit, args.run_id)
+    mapping = release_gate(api, args.commit, args.run_id, plan)
     require(d.git('rev-parse', 'HEAD^{tree}') == mapping['publicTree'], '公开 tree 不一致')
     with tempfile.TemporaryDirectory(prefix='wuying-batch-inputs-') as temporary:
         sources = download_sources(api, mapping, plan, Path(temporary))
@@ -457,10 +465,10 @@ def completion(receipt):
         anpm_run = receipt['units'][0].get('channels', {}).get('anpm', {}).get('runId')
         return legacy_completion(receipt['publicRunId'], anpm_run)
     api = d.GitHub()
-    run, _ = d.successful_run(api, receipt['publicRunId'], receipt['publicCommit'], '.github/workflows/release.yml', 'workflow_dispatch')
-    require(run.get('head_branch') == 'main', '公开发布并非 main 来源')
+    run, _ = d.successful_run(api, receipt['publicRunId'], receipt['publicCommit'], '.github/workflows/release.yml')
+    require(run.get('head_branch') == 'main' and run.get('event') in ('workflow_run', 'workflow_dispatch'), '公开发布并非 main 来源')
     d.require_jobs(api.pages(f"actions/runs/{receipt['publicRunId']}/attempts/{run['run_attempt']}/jobs", 'jobs'),
-                   ['批次制品预检', '批次草稿与附件', '正式批次 Release'])
+                   ['解析审核批次', '批次制品预检', '正式批次 Release 与附件'])
     available = api.pages('actions/runs/' + str(receipt['publicRunId']) + '/artifacts', 'artifacts')
     found = [item for item in available if item.get('name') == 'batch-public-acceptance']
     require(len(found) == 1 and found[0].get('expired') is False
@@ -476,7 +484,7 @@ def completion(receipt):
     plan = json.loads(base64.b64decode(json.loads(plan_data)['content']))
     require(d.digest(base64.b64decode(json.loads(plan_data)['content'])) == public['planSha256'], '公开计划摘要不一致')
     validate_schema(plan, public['batchId'])
-    mapping = d.github_gate(api, public['publicCommit'], public['sourceRunId'])
+    mapping = release_gate(api, public['publicCommit'], public['sourceRunId'], plan)
     require(all(public.get(key) == value for key, value in mapping.items()), '正式验收 S/P/Q 映射不匹配')
     require(len(public.get('units', [])) == len(plan['packages'])
             and {item['unit'] for item in public['units']} == {item['unit'] for item in plan['packages']}, '验收单元不完整')

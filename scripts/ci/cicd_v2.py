@@ -118,16 +118,27 @@ def matches(path: str, pattern: str) -> bool:
     return fnmatch.fnmatchcase(path, pattern) or (pattern.startswith("**/") and fnmatch.fnmatchcase(path, pattern[3:]))
 
 
+def documentation_path(path: str, config: dict | None = None) -> bool:
+    config = config or load_tasks()
+    return (not any(matches(path, pattern) for pattern in config.get("functionalPaths", []))
+            and any(matches(path, pattern) for pattern in config.get("documentationPaths", [])))
+
+
 def impact(paths: list[str], config: dict | None = None) -> dict:
     config = config or load_tasks()
     changed = sorted(set(clean_path(path) for path in paths))
-    common = sorted(path for path in changed if any(matches(path, pattern) for pattern in config["commonPaths"]))
+    common = sorted(path for path in changed if not documentation_path(path, config)
+                    and (any(matches(path, pattern) for pattern in config["commonPaths"])
+                         or not any(matches(path, pattern) for task in config["tasks"].values()
+                                    for pattern in task["paths"])))
     selected = set()
     reasons: dict[str, list[str]] = {}
     for task_id, task in config["tasks"].items():
         if not task["change"]:
             continue
-        matched = changed if common else [path for path in changed if any(matches(path, pattern) for pattern in task["paths"])]
+        matched = changed if common else [path for path in changed
+                   if any(matches(path, pattern) for pattern in task["paths"])
+                   and (task["responsibility"] != "package" or not documentation_path(path, config))]
         if matched:
             selected.add(task_id)
             reasons[task_id] = sorted(set(common if common else matched))
@@ -149,7 +160,7 @@ def impact(paths: list[str], config: dict | None = None) -> dict:
     ordered = [task_id for task_id in config["tasks"] if task_id in selected]
     aone_parameters = sorted({task["aoneParam"] for task in config["tasks"].values() if task["aoneParam"]})
     selected_parameters = {config["tasks"][task_id]["aoneParam"] for task_id in selected}
-    return {
+    result = {
         "schemaVersion": 1,
         "mode": "all" if common else "affected",
         "changedPaths": changed,
@@ -161,14 +172,27 @@ def impact(paths: list[str], config: dict | None = None) -> dict:
         "skipped": [task_id for task_id, task in config["tasks"].items() if task["change"] and task_id not in selected],
         "aoneParams": {name: name in selected_parameters for name in aone_parameters},
     }
+    result["documentationOnly"] = bool(changed) and all(documentation_path(path, config) for path in changed)
+    result["github"] = {area: result["aoneParams"][parameter] for area, parameter in {
+        "node": "run_node", "go": "run_go", "java": "run_java", "cli": "run_cli",
+        "android": "run_android", "contracts": "run_contracts", "docs": "run_docs",
+        "docs_site": "run_docs_site", "release": "run_changelog"}.items()}
+    result["github"]["ios"] = result["github"]["go"] or any(
+        path.startswith("packages/ios-sdk/") and not documentation_path(path, config) for path in changed)
+    result["security"] = {language: bool(common) or any(
+        path.endswith(suffixes) for path in changed)
+        for language, suffixes in {"javascript-typescript": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "package.json", "package-lock.json"),
+                                   "go": (".go", "go.mod", "go.sum"),
+                                   "java-kotlin": (".java", ".kt", ".kts", "pom.xml", ".gradle")}.items()}
+    return result
 
 
 def git_paths(base: str, head: str) -> list[str]:
     require(is_hex(base, COMMIT_LENGTH) and is_hex(head, COMMIT_LENGTH), "Git diff 必须固定完整 SHA")
-    process = subprocess.run(["git", "diff", "--name-only", "--diff-filter=ACDMRTUXB", base, head, "--"],
-                             cwd=ROOT, text=True, capture_output=True, check=False)
+    process = subprocess.run(["git", "diff", "--no-renames", "--name-only", "-z", "--diff-filter=ACDMRTUXB", base, head, "--"],
+                             cwd=ROOT, capture_output=True, check=False)
     require(process.returncode == 0, "无法读取固定 Git 变更范围")
-    return [line for line in process.stdout.splitlines() if line]
+    return [path.decode("utf-8") for path in process.stdout.split(b"\0") if path]
 
 
 def doctor(results_dir: Path, selection: dict) -> dict:
@@ -247,6 +271,8 @@ def normalize_aone_bool(value: object) -> bool:
 
 
 def change_gate_from_environment(environment: dict[str, str]) -> dict:
+    require(environment.get("CHANGE_SELECTION_STATUS") == "SUCCESS", "影响分析任务未成功或缺失")
+    require(environment.get("CHANGE_SECURITY_STATUS") == "SUCCESS", "安全扫描未成功或缺失")
     config = load_tasks()
     tasks = {task_id: task for task_id, task in config["tasks"].items() if task["change"]}
     statuses = {
@@ -341,9 +367,29 @@ def collect_release_authorization(path: Path) -> dict:
     return {"sha256": verified["sha256"], "record": verified["authorization"]}
 
 
+def build_inputs_digest(commit: str) -> str:
+    require(is_hex(commit, COMMIT_LENGTH), "输入指纹提交非法")
+    result = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", commit],
+                            cwd=ROOT, capture_output=True)
+    require(result.returncode == 0, "无法读取认证输入 tree")
+    config = load_tasks()
+    entries = []
+    for entry in result.stdout.split(b"\0"):
+        if entry:
+            _, path = entry.split(b"\t", 1)
+            if not documentation_path(path.decode("utf-8"), config):
+                entries.append(entry)
+    return digest(b"\0".join(entries))
+
+
 def validate_certification(cert: object, *, source_commit: str | None = None, source_tree: str | None = None,
                            now: datetime | None = None, toolchain_lock: Path = TOOLCHAIN_LOCK) -> dict:
-    require(isinstance(cert, dict) and cert.get("schemaVersion") == 2, "Certification schema 非法")
+    require(isinstance(cert, dict) and cert.get("schemaVersion") in {2, 3}, "Certification schema 非法")
+    require(isinstance(cert.get("repository"), str) and bool(cert["repository"]), "Certification 仓库来源非法")
+    scope = cert.get("scope", "full")
+    require(scope in {"full", "documentation"} and (cert["schemaVersion"] == 3 or scope == "full"), "Certification 范围非法")
+    if cert["schemaVersion"] == 3:
+        require(is_hex(cert.get("buildInputsSha256"), SHA256_LENGTH), "Certification 输入指纹非法")
     source = cert.get("source")
     pipeline = cert.get("pipeline")
     require(isinstance(source, dict) and is_hex(source.get("commit"), COMMIT_LENGTH)
@@ -358,9 +404,32 @@ def validate_certification(cert: object, *, source_commit: str | None = None, so
     config = load_tasks()
     required = [task_id for task_id, task in config["tasks"].items() if task["certification"]]
     tasks = cert.get("tasks")
+    expected_passed = set(required)
+    if scope == "documentation":
+        baseline = cert.get("baseline")
+        require(isinstance(baseline, dict) and isinstance(baseline.get("certificate"), dict), "文档认证缺少成功全量基线")
+        anchor = baseline["certificate"]
+        require(anchor.get("scope", "full") == "full", "文档认证不能作为全量基线")
+        require(digest(canonical(anchor)) == baseline.get("sha256"), "基线证书摘要不一致")
+        validate_certification(anchor, now=now, toolchain_lock=toolchain_lock)
+        require(anchor["repository"] == cert.get("repository") and anchor["pipeline"]["runId"] == baseline.get("runId"), "基线运行来源不一致")
+        require(anchor["source"]["commit"] != source["commit"], "文档认证必须引用祖先基线")
+        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", anchor["source"]["commit"], source["commit"]], cwd=ROOT)
+        require(ancestor.returncode == 0, "全量基线不是当前提交祖先")
+        actual_tree = subprocess.run(["git", "rev-parse", source["commit"] + "^{tree}"], cwd=ROOT, text=True, capture_output=True)
+        require(actual_tree.returncode == 0 and actual_tree.stdout.strip() == source["tree"], "文档认证来源 tree 不匹配")
+        paths = git_paths(anchor["source"]["commit"], source["commit"])
+        require(paths and all(documentation_path(path, config) for path in paths), "全量基线之后存在未认证的代码、配置或发布计划变更")
+        fingerprint = build_inputs_digest(source["commit"])
+        require(fingerprint == build_inputs_digest(anchor["source"]["commit"]) == cert.get("buildInputsSha256"), "SDK 认证输入发生变化")
+        if anchor["schemaVersion"] == 3:
+            require(anchor.get("buildInputsSha256") == fingerprint, "全量基线输入指纹不一致")
+        require(cert.get("releaseAuthorization") is None and cert.get("artifacts") == [], "文档认证不能携带 SDK 制品或发布授权")
+        require(parse_time(cert["expiresAt"]) <= parse_time(anchor["expiresAt"]), "文档认证不能延长全量基线有效期")
+        expected_passed = {"docs-check", "docs-site-check", "changelog-check", "yy-sensitive-scan"}
     require(isinstance(tasks, list) and [item.get("task") for item in tasks] == required
-            and all(item.get("status") == "passed" for item in tasks), "Certification 必需任务不完整")
-    expected_slots = sorted({slot for task in config["tasks"].values() if task["certification"] for slot in task["artifactSlots"]})
+            and all(item.get("status") == ("passed" if item["task"] in expected_passed else "skipped") for item in tasks), "Certification 必需任务不完整")
+    expected_slots = sorted({slot for task in config["tasks"].values() if task["certification"] for slot in task["artifactSlots"]}) if scope == "full" else []
     artifacts = cert.get("artifacts")
     require(isinstance(artifacts, list) and [item.get("slot") for item in artifacts] == expected_slots, "Certification 制品格不完整")
     require(all(is_hex(item.get("sha256"), SHA256_LENGTH) and is_hex(item.get("manifestSha256"), SHA256_LENGTH)
@@ -385,17 +454,20 @@ def create_certification(args: argparse.Namespace) -> dict:
     require(isinstance(statuses, dict), "任务状态必须是对象")
     config = load_tasks()
     required = [task_id for task_id, task in config["tasks"].items() if task["certification"]]
-    require(set(statuses) == set(required) and all(statuses[task] == "passed" for task in required), "存在未通过或缺失的 Certification 任务")
-    artifacts = collect_artifacts(Path(args.artifacts), args.source_commit, args.run_id)
+    scope = getattr(args, "scope", "full")
+    require(set(statuses) == set(required) and all(statuses[task] in {"passed", "skipped"} for task in required), "存在未通过或缺失的 Certification 任务")
+    artifacts = collect_artifacts(Path(args.artifacts), args.source_commit, args.run_id) if scope == "full" else []
     created = parse_time(args.created_at) if args.created_at else utc_now()
     expires = parse_time(args.expires_at) if args.expires_at else created + timedelta(days=args.valid_days)
     toolchain_lock = Path(getattr(args, "toolchain_lock", TOOLCHAIN_LOCK))
     cert = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
+        "scope": scope,
+        "buildInputsSha256": build_inputs_digest(args.source_commit),
         "repository": args.repository,
         "source": {"commit": args.source_commit, "tree": args.source_tree, "branch": "master"},
         "pipeline": {"name": "ci-certify", "runId": args.run_id, "attempt": args.attempt},
-        "tasks": [{"task": task_id, "status": "passed", "owner": config["tasks"][task_id]["owner"]} for task_id in required],
+        "tasks": [{"task": task_id, "status": statuses[task_id], "owner": config["tasks"][task_id]["owner"]} for task_id in required],
         "toolchain": collect_toolchain(toolchain_lock),
         "artifacts": artifacts,
         "releaseAuthorization": (collect_release_authorization(Path(args.release_authorization))
@@ -404,6 +476,11 @@ def create_certification(args: argparse.Namespace) -> dict:
         "expiresAt": timestamp(expires),
         "eligibleForPromotion": True,
     }
+    if scope == "documentation":
+        baseline = load_json(Path(args.baseline))
+        require(digest(canonical(baseline)) == args.baseline_sha256, "全量基线未匹配受信摘要")
+        cert["baseline"] = {"certificate": baseline, "sha256": args.baseline_sha256, "runId": args.baseline_run_id}
+        cert["expiresAt"] = timestamp(min(expires, parse_time(baseline["expiresAt"])))
     return validate_certification(cert, toolchain_lock=toolchain_lock)
 
 
@@ -489,6 +566,8 @@ def approval_card(operation: dict, certification_path: str | None, plan_path: st
                                 for package in plan["packages"]]}
     if operation["operation"] in {"promote-public", "publish-release"}:
         require(certification_path, "公开晋级或发布审批必须绑定 Certification")
+        if operation["operation"] == "publish-release":
+            require(cert.get("scope", "full") == "full", "文档认证不可用于正式发布")
     if operation["operation"] in {"approve-release-plan", "publish-release"}:
         require(plan_path, "版本计划或正式发布审批必须绑定 Release Plan")
     labels = {"merge-internal": "合并内网开发 MR", "approve-release-plan": "批准准确版本、渠道和 Release Notes",
@@ -524,6 +603,8 @@ def parser() -> argparse.ArgumentParser:
     cert.add_argument("--artifacts", required=True); cert.add_argument("--created-at"); cert.add_argument("--expires-at")
     cert.add_argument("--toolchain-lock", default=str(TOOLCHAIN_LOCK))
     cert.add_argument("--release-authorization")
+    cert.add_argument("--scope", choices=["full", "documentation"], default="full")
+    cert.add_argument("--baseline"); cert.add_argument("--baseline-sha256"); cert.add_argument("--baseline-run-id")
     cert.add_argument("--valid-days", type=int, default=30); cert.add_argument("--output", default="-")
     verify = commands.add_parser("cert-verify")
     verify.add_argument("--file", required=True); verify.add_argument("--source-commit"); verify.add_argument("--source-tree")

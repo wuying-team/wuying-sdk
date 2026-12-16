@@ -14,27 +14,13 @@
 
 [流式消息接入指南 v1](docs/流式消息接入指南-v1.md) 给出 `streaming` / `onStreamEvent` 接入、顺序补拉、结束水位、限制和升级示例；它不改变业务 `sendMessageStream` 的语义。上述接入文档随 npm 安装包附带，交付 ZIP 时也应包含。
 
-## 安装首版包
-
-首版计划在公共 npm 发布 `@wuying-team/wuying-sdk@1.0.0`，并在 GitHub Release 提供同一公共 `.tgz`、`manifest.tsv` 与 `SHA256SUMS`。以下命令仅供发布后使用；目前处于发布准备阶段，不保证包或 Release 已上线。下载附件时先核验三份文件的摘要，文件名以 `npm pack --json` 与清单为准。
+## 安装
 
 ```bash
-npm install @wuying-team/wuying-sdk@1.0.0 --registry=https://registry.npmjs.org
-# 或校验同一 Release 附件后安装实际 .tgz
-npm install ./wuying-team-wuying-sdk-1.0.0.tgz
+npm install @wuying-team/wuying-sdk
 ```
 
-### 内网 anpm 安装（计划发布）
-
-内网由相同公共基线派生 `@ali/wuying-sdk`，不是公共包的同名替换。发布后内部使用者可执行：
-
-```bash
-tnpm install @ali/wuying-sdk@1.0.0 --registry=https://registry.anpm.alibaba-inc.com
-# master 预览版通过 next 安装，不把它当作正式 latest
-tnpm install @ali/wuying-sdk@next --registry=https://registry.anpm.alibaba-inc.com
-```
-
-内网导入使用 `import { Client } from '@ali/wuying-sdk'` 或 `require('@ali/wuying-sdk')`；公共导入保持下方路径。迁移渠道时显式卸载原依赖并修改 import，不在同一项目中将两者视为同名依赖互换。内网认证尚待官方非交互方案确认，真实发布入口保持关闭。
+也可以从 GitHub Release 下载同版本的 `.tgz`、`manifest.tsv` 与 `SHA256SUMS`，核验摘要后安装实际附件。
 
 支持 CommonJS、ES Modules 和 TypeScript 类型声明：
 

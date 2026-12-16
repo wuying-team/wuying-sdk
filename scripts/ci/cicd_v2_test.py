@@ -5,6 +5,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from argparse import Namespace
 from pathlib import Path
 
@@ -94,7 +95,7 @@ class CicdV2Tests(unittest.TestCase):
 
     def test_change_gate_environment_normalizes_statuses_and_strict_booleans(self):
         config = v2.load_tasks()
-        environment = {}
+        environment = {"CHANGE_SELECTION_STATUS": "SUCCESS", "CHANGE_SECURITY_STATUS": "SUCCESS"}
         for task_id, task in config["tasks"].items():
             if task["change"]:
                 environment["CHANGE_STATUS_" + task_id.replace("-", "_").upper()] = "SUCCESS"
@@ -137,13 +138,14 @@ class CicdV2Tests(unittest.TestCase):
         args = Namespace(source_commit=COMMIT, source_tree=TREE, repository="ytz/wuying-sdk", run_id="100",
                          attempt=1, statuses=str(root / "statuses.json"), artifacts=str(root / "artifacts"),
                          created_at=NOW, expires_at=EXPIRES, valid_days=30)
-        return v2.create_certification(args)
+        with patch.object(v2, 'build_inputs_digest', return_value='c' * 64):
+            return v2.create_certification(args)
 
     def test_certification_binds_all_tasks_artifacts_and_source(self):
         with tempfile.TemporaryDirectory() as directory:
             cert = self.certification_fixture(Path(directory))
             self.assertTrue(cert["eligibleForPromotion"])
-            self.assertEqual(cert["schemaVersion"], 2)
+            self.assertEqual(cert["schemaVersion"], 3)
             self.assertEqual(cert["toolchain"]["state"], "active")
             self.assertEqual(cert["toolchain"]["artifactStorageMode"], "registry-only")
             self.assertEqual(cert["toolchain"]["jobs"]["docs-site-check"]["externalRuntimeDownloads"],

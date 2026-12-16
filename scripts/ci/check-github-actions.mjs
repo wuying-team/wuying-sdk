@@ -112,7 +112,7 @@ for (const file of files) {
     if (!(setup >= 0 && setup < init && init < build && build < analyze)
         || !contents.includes("build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}")
         || !contents.includes('go-version: 1.24.3')
-        || !contents.includes("if: matrix.language == 'go'\n        working-directory: packages/go-sdk\n        env:\n          GOWORK: 'off'")) {
+        || !contents.includes("if: needs.changes.outputs[matrix.language] == 'true' && matrix.language == 'go'\n        working-directory: packages/go-sdk\n        env:\n          GOWORK: 'off'")) {
       violations.push(`${file}: Go CodeQL must use fixed Go, manual module build, then analyze; JS/Java remain none`);
     }
   }
@@ -165,14 +165,10 @@ for (const file of files) {
     }
   }
   if (file === 'ci.yml') {
-    // 发布工具、计划及片段进入独立契约检查，不能把每个业务片段升级成全语言 CI。
-    const release = contents.match(/^            release:\n((?:              - .*\n)+)/m)?.[1] ?? '';
-    for (const pattern of ['scripts/release/**', 'releases/**', '.changes/**']) {
-      if (!release.includes(`- '${pattern}'`)) violations.push(`${file}: release filter is missing ${pattern}`);
-    }
-    const common = contents.match(/^            common:\n((?:              - .*\n)+)/m)?.[1] ?? '';
-    if (['releases/**', '.changes/**'].some(pattern => common.includes(`- '${pattern}'`))) {
-      violations.push(`${file}: release records must not force every language job`);
+    const changes = job(contents, 'changes');
+    if (!changes.includes('run: python3 scripts/ci/select_ci.py') || !changes.includes('fetch-depth: 0')
+        || !changes.includes('name: ci-selection') || !changes.includes('include-hidden-files: true')) {
+      violations.push(`${file}: fixed complete diff selection and evidence required`);
     }
   }
 }
@@ -345,10 +341,33 @@ if (!docs.includes('inputs.whitespace_base_sha') || /HEAD\^|git show --check/.te
   violations.push('GitHub docs: explicit whitespace baseline required without guessed fallback');
 }
 const ci = await readFile(path.join(workflowDir, 'ci.yml'), 'utf8');
-const commonOutput = job(ci, 'changes').split('\n').find(line => line.trim().startsWith('common:')) ?? '';
-for (const expression of ["github.event_name == 'workflow_dispatch'", "github.event_name == 'push'",
-  "github.event_name == 'pull_request' && startsWith(github.head_ref, 'promote/')"]) {
-  if (!commonOutput.includes(expression)) violations.push('GitHub CI: promotion, main and manual validation must be full');
+const selectionJob = job(ci, 'changes');
+if (!selectionJob.includes("CI_FORCE_FULL: ${{ github.event_name == 'workflow_dispatch' }}")
+    || selectionJob.includes("startsWith(github.head_ref, 'promote/')")
+    || selectionJob.includes("github.event_name == 'push'")) {
+  violations.push('GitHub CI: only manual validation may force full selection');
+}
+for (const entry of ['ci-change.yml', 'ci-certify.yml']) {
+  const text = await aone(entry);
+  if (!job(text, 'impact-selection').includes('<<: !include jobs/impact-selection.yaml')) {
+    violations.push(`${entry}: impact selection job is required`);
+  }
+  for (const name of baseJobs) {
+    const selected = job(text, name);
+    if (!selected.includes('needs: [impact-selection]')
+        || !selected.includes("jobs.impact-selection.status == 'SUCCESS'")) {
+      violations.push(`${entry}: ${name} must require successful impact selection`);
+    }
+  }
+}
+if (!(await aone('ci-change.yml')).includes('branches-ignore: [master]')) {
+  violations.push('Aone Change CI: master must be excluded to avoid duplicate certification');
+}
+const changeGate = await aone('include/jobs/change-gate.yaml');
+if (!changeGate.includes('CHANGE_SELECTION_STATUS: "${{jobs.impact-selection.status}}"')
+    || !changeGate.includes('CHANGE_SECURITY_STATUS: "${{jobs.yy-sensitive-scan.status}}"')
+    || changeGate.includes('"${{params.run_')) {
+  violations.push('Aone Change gate: must validate actual selector/security status and selected outputs');
 }
 if (!job(ci, 'docs').includes("whitespace_base_sha: ${{ inputs.whitespace_base_sha || '' }}")) violations.push('GitHub CI: manual whitespace input must reach docs');
 const promotionPolicy = job(ci, 'promotion-policy');
@@ -375,7 +394,7 @@ for (const [name, area] of [['node', 'node'], ['go', 'go'], ['java', 'java'], ['
 }
 requireCommands('GitHub aggregate', aggregate, ['test "$CHANGES" = success',
   'for name in NODE GO JAVA CLI ANDROID IOS CONTRACTS RELEASE DOCS DOCS_SITE; do', 'case "${!selected}:${!name}" in',
-  'true:success|false:success|false:skipped) ;;']);
+  'true:success|false:skipped) ;;']);
 
 // Agent 授权仅代表当前任务；默认预演和写身份边界必须落实到实际步骤。
 for (const entry of ['import-github-pr.yml', 'publish-node-anpm.yml']) {
@@ -456,6 +475,9 @@ requireCommands('security dispatch', codeql, ['test "$GITHUB_REF" = refs/heads/m
   '[[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]', 'test "$GITHUB_SHA" = "$EXPECTED_SOURCE_SHA"',
   'test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"']);
 const release = withoutComments(await readFile(path.join(workflowDir, 'release.yml'), 'utf8'));
+if (!job(release, 'consumer').includes('--check-public-copy')) {
+  violations.push('Release consumer: public npm README readback must be checked');
+}
 const releaseResolve = job(release, 'resolve');
 const releasePreflight = job(release, 'preflight');
 const releaseFinish = job(release, 'finish');
