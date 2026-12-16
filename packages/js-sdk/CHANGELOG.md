@@ -1,4 +1,10 @@
-# Changelog
+# CHANGELOG
+
+## 1.0.1
+
+### docs
+
+更新安装说明及公开文档，统一展示公共 npm 安装与 GitHub Release 下载方式；不改变 SDK 接口和运行行为。
 
 本文件记录 `@wuying-team/wuying-sdk` 面向用户的正式版本变化。版本来源为 `package.json`，后续变化由 `.changes` 片段准备，不从公开 Git 历史重算。
 
