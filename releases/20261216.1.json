@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "batchId": "20261216.1",
+  "status": "planned",
+  "initialRelease": false,
+  "repository": "wuying-team/wuying-sdk",
+  "releaseTag": "release/20261216.1",
+  "preparation": {
+    "sourceCommit": "3b03ef76189090ddd129f827cade3d65b8ea5474",
+    "selectedUnits": [
+      "js-sdk"
+    ],
+    "initialVersions": {},
+    "completed": [],
+    "documentation": {
+      "fragmentId": "public-installation-docs",
+      "baselineBatch": "20261202.1"
+    },
+    "documentationEvidence": {
+      "baselineBatch": "20261202.1",
+      "version": "1.0.0",
+      "sourceCommit": "27a5089861d33d000ea8bc9cfa9e32e502b3afe1",
+      "planSha256": "57d5348b2d7bd3998a97568caa25e4e056c34e835c164a15daeb9f0f5c97f4e3",
+      "resultSha256": "3b83119b65cc72f4a7ee33df4b1dcf9893670c549b492818b1c248dca8a8d4c3"
+    }
+  },
+  "packages": [
+    {
+      "unit": "js-sdk",
+      "name": "@wuying-team/wuying-sdk",
+      "previousVersion": "1.0.0",
+      "version": "1.0.1",
+      "bump": "patch",
+      "firstRelease": false,
+      "publishRequired": true,
+      "tag": "release/20261216.1",
+      "changelog": "packages/js-sdk/CHANGELOG.md",
+      "requiredChannels": [
+        "npm",
+        "githubRelease"
+      ],
+      "distribution": {
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest",
+        "anpm": {
+          "name": "@ali/wuying-sdk",
+          "registry": "https://registry.anpm.alibaba-inc.com",
+          "stableVersion": "1.0.1",
+          "stableTag": "latest",
+          "previewTag": "next",
+          "enabled": false,
+          "authentication": "blocked-pending-official-noninteractive-auth"
+        }
+      },
+      "releaseNotes": "### docs\n\n更新安装说明及公开文档，统一展示公共 npm 安装与 GitHub Release 下载方式；不改变 SDK 接口和运行行为。"
+    }
+  ],
+  "fragments": [
+    {
+      "id": "public-installation-docs",
+      "path": ".changes/public-installation-docs.md",
+      "sha256": "29738e64ad83efe74617ecd0206343e2f1984a5f7571bc092e122b613306cf01",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "retained": true
+    }
+  ],
+  "deferredUnits": [
+    "cli",
+    "java-sdk",
+    "go-mobile"
+  ]
+}
