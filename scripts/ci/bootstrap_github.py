@@ -127,7 +127,7 @@ def b64url(value):
     return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
 
-def installation_token(env):
+def installation_token(env, *, permissions=None):
     # 私钥仅在内存和匿名管道中使用，不写文件，不通过命令行参数传递。
     app_id = env.get("GITHUB_APP_ID", "")
     installation = env.get("GITHUB_APP_INSTALLATION_ID", "")
@@ -152,9 +152,19 @@ def installation_token(env):
         if write_fd is not None:
             os.close(write_fd)
     api = GitHubAPI(unsigned + "." + b64url(result.stdout))
+    if permissions is not None:
+        expected = {"contents": "write", "pull_requests": "read", "workflows": "write"}
+        require(permissions == expected, "传输令牌权限集合不匹配")
+        app = api.request("GET", "/app")
+        actual = app.get("permissions", {})
+        require(app.get("slug") != "wuying-sdk-promotion"
+                and {k: v for k, v in actual.items() if k != "metadata"} == expected
+                and actual.get("metadata", "read") == "read",
+                "传输 App 必须独立且仅有 Contents/Workflows 写权限和 PR 读权限")
     response = api.request("POST", "/app/installations/" + installation + "/access_tokens", {
         "repositories": [REPOSITORY.split("/")[1]],
-        "permissions": {"contents": "write", "pull_requests": "write", "workflows": "write"}})
+        "permissions": permissions if permissions is not None else
+        {"contents": "write", "pull_requests": "write", "workflows": "write"}})
     token = response.get("token") if isinstance(response, dict) else None
     require(isinstance(token, str) and bool(token), "未取得 installation token")
     return token

@@ -697,3 +697,20 @@ it('invalidates both old and new conversation bindings on ownership movement, bu
  (p as any).groupReadinessChanged(client,{...state,controllerUserId:'machine-b',conversationId:'new-root',membershipGeneration:2});
  expect(invalidate.mock.calls).toEqual([[a.scope,['old-root']],[b.scope,['new-root']]]);
 });
+
+it('accepts authorized v2 recovery frames and fences reads until a complete covered baseline',async()=>{
+ const p=production();
+ vi.spyOn(p.authentication,'getIMCredentials').mockResolvedValue({token:'t',imUserId:'u',imWssEndpoint:'wss://example.test/relay/v1/ws',imApiEndpoint:'https://example.test'} as any);
+ vi.spyOn(p.authentication,'directory').mockResolvedValue({principal:{tenantId:'tenant',userId:'u'},machines:[{runtimeId:'runtime',target:'machine',name:'Local'}]});
+ const s=new Service(p,new IDBFactory(),crypto.randomUUID());all.push(s);
+ await s.query({}, {runtimeId:'runtime'},v=>v.agents);
+ const send=(seq:string,phase:string,extra:Record<string,unknown>={})=>mock.delivery({seq,deliveryClass:'durable',localOrigin:false,groupId:'agv_test',senderUserId:'machine',data:{type:'gateway.outbox.agmessage.v2.recovery',machineId:'machine',rootConversationId:'c',sourceGeneration:'source-generation',recoveryId:'r',recoverySequence:1,h:8,phase,...extra}});
+ await send('9','begin');expect((await s.replica.read('runtime')).projection.phase).toBe('initializing');
+ await send('10','page',{page:1,rows:[{version:8,dataType:'conversation',entityKey:'c',conversationId:'c',payload:row(8,{}).Payload}]});
+ await send('11','baseline_end',{totalPages:1});
+ expect((await s.replica.database.read(s.replica.scope('runtime'))).rows.filter(r=>r.table==='native_outbox')).toHaveLength(0);
+ await send('12','covered',{totalPages:1,k:8});
+ mock.messageStatus({link:'group_message',state:'ready'});
+ const result=await s.replica.read('runtime');expect(result.projection.phase).toBe('ready');expect(result.view.conversations.map(c=>c.conversationId)).toEqual(['c']);
+ await expect(send('13','begin',{machineId:'foreign'})).rejects.toMatchObject({code:'PROTOCOL_ERROR'});
+});

@@ -1,0 +1,60 @@
+name: Promote certified snapshot
+run-name: Promote ${{ inputs.candidate_ref || github.event.client_payload.candidate_ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_ref:
+        type: string
+        required: true
+      candidate_sha:
+        type: string
+        required: true
+      receipt:
+        type: string
+        required: true
+      signature:
+        type: string
+        required: true
+  repository_dispatch:
+    types: [wuying-sdk-promotion]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && vars.PROMOTION_BACKEND == 'github'
+    runs-on: ubuntu-latest
+    environment: promotion-bot
+    timeout-minutes: 20
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6
+        with:
+          python-version: '3.11'
+      - name: Verify admission and request protected auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTION_BACKEND: ${{ vars.PROMOTION_BACKEND }}
+          GITHUB_APP_ID: ${{ vars.WUYING_GITHUB_APP_ID }}
+          GITHUB_APP_INSTALLATION_ID: ${{ vars.WUYING_GITHUB_APP_INSTALLATION_ID }}
+          GITHUB_APP_PRIVATE_KEY: ${{ secrets.WUYING_GITHUB_APP_PRIVATE_KEY }}
+        run: python3 scripts/ci/github_promotion_writer.py
+      - name: Upload sanitized promotion mapping
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: github-promotion-mapping
+          path: .ci-results/promotion/mapping.json
+          retention-days: 90
+          include-hidden-files: true
+          if-no-files-found: error

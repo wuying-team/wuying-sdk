@@ -2,6 +2,17 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+# During the reviewed two-stage rollout, legacy remains the bootstrap backend.
+# Once selected, github never falls back to the old writer on an error.
+case "${PROMOTION_BACKEND:-legacy}" in
+  github)
+    if [[ "${EXECUTE_PROMOTION:-false}" == true ]]; then
+      exec python3 "$repo_root/scripts/ci/recover_github_promotion.py" transport-ci --run-url "$AONE_PIPELINE_URL"
+    fi
+    ;;
+  legacy) ;;
+  *) printf 'promotion error: unknown promotion backend\n' >&2; exit 1 ;;
+esac
 results_dir="$repo_root/.ci-results/promotion"
 mkdir -p "$results_dir"
 

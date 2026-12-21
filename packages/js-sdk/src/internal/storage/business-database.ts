@@ -201,6 +201,47 @@ export class Database {
       if (phase.kind === 'incremental') {
         if (meta.streams[batch.streamId] === batch.checkpoint) return false;
         if ((meta.streams[batch.streamId] ?? null) !== batch.predecessor) throw new BusinessError('PROTOCOL_ERROR', 'Store checkpoint gap');
+        if (batch.recoveryResetGroup !== undefined) {
+          if (!batch.recoveryResetGroup || batch.recoveryResetGroup.length > 256)
+            throw new BusinessError('PROTOCOL_ERROR','Invalid recovery staging reset');
+          const staged = new Set(['ag_recovery_fact','ag_recovery_delta','ag_recovery_page','ag_recovery_chunk']);
+          const existing = await result<StoredRow[]>(rows.index('partition').getAll(partition(id, meta.generation)));
+          for (const row of existing) if (staged.has(row.table) && row.data.group === batch.recoveryResetGroup) rows.delete(row.id);
+        }
+        if (batch.rootReplacement) {
+          const replacement = batch.rootReplacement;
+          int64(replacement.coveredThrough);
+          if (!replacement.root || !replacement.sourceGeneration || !replacement.storeStream.startsWith('agmsg:') || meta.snapshot)
+            throw new BusinessError('PROTOCOL_ERROR', 'Invalid recovery replacement');
+          const existing = await result<StoredRow[]>(rows.index('partition').getAll(partition(id, meta.generation)));
+          const candidates = new Map<string, ReplicaRow>();
+          const stageTables = new Set(['ag_recovery_fact','ag_recovery_delta','ag_recovery_page','ag_recovery_chunk']);
+          let bytes = 0;
+          for (const row of existing) {
+            if (!stageTables.has(row.table) || row.data.group !== replacement.staged.group || row.data.recovery !== replacement.staged.recovery) continue;
+            if (!row.deleted && (row.table === 'ag_recovery_fact' || row.table === 'ag_recovery_delta')) {
+              const incoming = row.data.row as ReplicaRow;
+              if (!incoming || incoming.table !== 'native_outbox' || incoming.data.Source !== 'store' || incoming.data.RootConversationID !== replacement.root || incoming.data.GroupID !== replacement.staged.group)
+                throw new BusinessError('PROTOCOL_ERROR','Invalid recovery staged row');
+              int64(incoming.version);
+              if (BigInt(incoming.version) > BigInt(replacement.coveredThrough)) throw new BusinessError('PROTOCOL_ERROR','Recovery exceeds coverage');
+              const prior = candidates.get(incoming.key);
+              if (!prior || BigInt(incoming.version) > BigInt(prior.version)) candidates.set(incoming.key,incoming);
+              else if (prior.version === incoming.version && prior.data.Payload !== incoming.data.Payload)
+                throw new BusinessError('PROTOCOL_ERROR','Conflicting recovery fact');
+              bytes += new TextEncoder().encode(canonical(incoming)).byteLength;
+              if (bytes > 67108864 || candidates.size > 100000) throw new BusinessError('STORAGE_UNAVAILABLE','Recovery baseline exceeds storage budget');
+            }
+            rows.delete(row.id);
+          }
+          for (const row of existing) if (row.table === 'native_outbox' && row.data.Source === 'store' && row.data.RootConversationID === replacement.root) rows.delete(row.id);
+          for (const row of candidates.values()) {
+            const committed = await this.change(rows,partition(id,meta.generation),{op:'upsert',row},true);
+            if (committed) accepted.push(committed);
+          }
+          // Only a validated covered(K) may install this source watermark.
+          meta.streams[replacement.storeStream] = replacement.coveredThrough;
+        }
         for (const change of batch.changes) {
           const row = await this.change(rows, partition(id, meta.generation), change, true);
           if (row) accepted.push(row);
@@ -208,6 +249,7 @@ export class Database {
           if (meta.snapshot) await this.change(rows, partition(id, meta.snapshot.generation), change, false);
         }
         meta.streams[batch.streamId] = batch.checkpoint; meta.commit++;
+        if (batch.rootReplacement) await this.rebuildBusinessTables(tx, batch.scope, meta);
       } else {
         if (phase.stage === 'begin') {
           if (meta.snapshot?.id === phase.id && meta.snapshot.cursor === batch.checkpoint) return false;

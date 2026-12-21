@@ -1,4 +1,5 @@
 import { ConversationHistoryReader } from '../../service/business/conversation-history';
+import { AGRecovery, recoveryType } from '../../service/business/agmessage-recovery';
 import { summarySidebar, summaryConversation } from '../../service/business/summary-sidebar';
 import { ConversationOwnerResolver } from '../../service/business/conversation-owner';
 import { scopedProjection } from '../../service/business/scoped-readiness';
@@ -26,6 +27,7 @@ const protocol = 'gateway.cascade.relay.v1', pushProtocol = 'gateway.outbox.rela
 interface Target { scope: Scope; target: string; name: string; session: string; agents: unknown[] }
 /** Uses the AG-owned native relay envelope. No direct/local Runtime fallback. */
 export class ProductionIntegration implements Integration {
+  private readonly recovery = new AGRecovery(() => this.sink);
   readonly scopedReadiness: boolean;
   private messageCompatibilityError=false;
   private scopeGenerations=new WeakMap<Target,string>();
@@ -155,11 +157,12 @@ export class ProductionIntegration implements Integration {
   private groupSyncTasks=new WeakMap<Target,{client:AgMessageClient;tasks:Map<string,Promise<GroupSyncState>>}>();
   private groupReadinessSignatures=new Map<string,{signature:string;controllerUserId:string;conversationId:string;membershipGeneration:number;state:string}>();
   scopedProjection(scope:Scope,base:import('../../../model/business').Projection,domain:'agents'|'models'|'conversation',conversationId?:string){
-    if(!this.scopedReadiness)return base;
+    if(!this.scopedReadiness)return this.recovery.recoveringScope(scope)?{...base,phase:'initializing' as const,coverage:'partial' as const}:base;
     const target=this.target(scope),facts=this.catalogFacts.get(target);
     if(this.messageCompatibilityError)return {...base,generation:base.readinessDomain?base.generation:canonical([this.scopeGeneration(scope),base.generation]),readinessDomain:domain,controlReady:false,phase:'unavailable' as const,coverage:'partial' as const};
     const binding=this.bindings.get(canonical([scope,conversationId]));
     const group=domain==='conversation'&&binding?this.messages?.getGroupSyncState(binding.groupId):undefined;
+    if (binding && this.recovery.recovering(binding.groupId)) return {...base,readinessDomain:domain,controlReady:this.controlReady,phase:'initializing' as const,coverage:'partial' as const};
     return scopedProjection({...base,generation:base.readinessDomain?base.generation:canonical([this.scopeGeneration(scope),base.generation])},domain,{control:this.controlReady,catalog:!!facts?.routes&&!!facts?.agents,models:!!facts?.models,
       groups:group&&group.controllerUserId===target.target&&group.conversationId===conversationId?[group]:[],binding,
       messageLink:domain==='conversation'?this.messages?.linkState('group_message'):undefined});
@@ -791,6 +794,7 @@ export class ProductionIntegration implements Integration {
   async initializeRuntime(scope: Scope) {
     const t = this.target(scope), sink = this.sink!;
     try {
+    await this.recovery.restore(scope);
     const streamId = 'directory', previous = await sink.checkpoint(t.scope, streamId), version = String(Date.now());
     await sink.store({ scope: t.scope, streamId, checkpoint: version, predecessor: previous, phase: { kind: 'incremental' }, changes: [
       { op: 'upsert', row: { table: 'agent_catalog', key: t.scope.runtimeId, version, data: { agents: t.agents } } },
@@ -862,6 +866,8 @@ export class ProductionIntegration implements Integration {
   /** 一个AG的首群Ready不能把其他AG的业务副本也标记为已恢复。 */
   private runtimeMessageReady(machineId:string):boolean {
     const client=this.messages;if(!client||client.linkState('group_message')!=='ready')return false;
+    const target=[...this.targets.values()].find(t=>t.target===machineId);
+    if(target&&this.recovery.recoveringScope(target.scope))return false;
     if(this.messageInitialSync?.waitForAllGroups)return true;
     const groups=client.listGroupSyncStates().filter(s=>s.controllerUserId===machineId);
     return groups.some(s=>s.state==='ready')||groups.length===0&&client.getInitialSyncProgress().discoveryComplete;
@@ -943,7 +949,7 @@ export class ProductionIntegration implements Integration {
     const envelope = object(delivery.data);
     // A selected AG sender must not be marked applied when its business wire
     // shape is unknown; that would irreversibly skip the row in agmsg's inbox.
-    if (envelope.type !== agOutboxType && envelope.type !== agOutboxType + '.chunk' && envelope.type !== agOutboxType + '.batch') {
+    if (envelope.type !== recoveryType && envelope.type !== agOutboxType && envelope.type !== agOutboxType + '.chunk' && envelope.type !== agOutboxType + '.batch') {
       if (this.targets.size && [...this.targets.values()].some(t => t.target === delivery.senderUserId)) throw new BusinessError('PROTOCOL_ERROR', 'Unknown AG outbox envelope');
       return;
     }
@@ -1073,10 +1079,14 @@ export class ProductionIntegration implements Integration {
       ? { conversationId, status: 'ready' }
       : await client.getGroup({ groupId: delivery.groupId });
     if (!group || group.status !== 'ready') throw new BusinessError('FORBIDDEN', 'Outbox group unavailable');
+    if (envelope.type === recoveryType) {
+      await this.recovery.receive(target.scope,delivery.groupId,group.conversationId,target.target,decimal(delivery.seq),envelope);
+      return;
+    }
     if (envelope.type === agOutboxType + '.chunk') {
       const chunk = parseOutboxChunk(envelope);
       if (chunk.rootConversationId !== group.conversationId) throw new BusinessError('FORBIDDEN', 'Outbox group scope mismatch');
-      await this.persistChunk(client, delivery.groupId, target, chunk);
+      await this.persistChunk(client, delivery.groupId, target, chunk,delivery.seq===undefined?undefined:decimal(delivery.seq));
       return;
     }
     if (envelope.type === agOutboxType + '.batch') {
@@ -1093,23 +1103,25 @@ export class ProductionIntegration implements Integration {
         prior = id; source = String(row.Source);
         rows.push(row);
       }
+      if (source === 'store' && this.recovery.recovering(delivery.groupId) && await this.recovery.delta(target.scope,delivery.groupId,decimal(delivery.seq),rows)) return;
       await this.persistOutboxRows(target, rows, 'agmsg:' + delivery.groupId + ':' + source, () => this.closed || client !== this.messages);
       return;
     }
-    await this.applyAGEnvelope(client, delivery.groupId, target, group.conversationId, envelope);
+    await this.applyAGEnvelope(client, delivery.groupId, target, group.conversationId, envelope,[],delivery.seq===undefined?undefined:decimal(delivery.seq));
   }
-  private async applyAGEnvelope(client: AgMessageClient, groupId: string, target: Target, conversationId: string, envelope: Record<string, any>, cleanup: Change[] = []) {
+  private async applyAGEnvelope(client: AgMessageClient, groupId: string, target: Target, conversationId: string, envelope: Record<string, any>, cleanup: Change[] = [],deliverySeq?:string) {
     if (envelope.type !== agOutboxType || envelope.machineId !== target.target || envelope.rootConversationId !== conversationId) throw new BusinessError('FORBIDDEN', 'Outbox group scope mismatch');
     const row = object(envelope.row);
     if (row.RootConversationID !== conversationId || (row.GroupID && row.GroupID !== groupId)) throw new BusinessError('FORBIDDEN', 'Outbox row scope mismatch');
+    if (row.Source==='store' && this.recovery.recovering(groupId) && await this.recovery.delta(target.scope,groupId,decimal(deliverySeq),[row],cleanup)) return;
     await this.persistOutbox(target, row, 'agmsg:' + groupId + ':' + row.Source, () => this.closed || client !== this.messages, cleanup);
   }
-  private async persistChunk(client: AgMessageClient, groupId: string, target: Target, chunk: OutboxChunk) {
+  private async persistChunk(client: AgMessageClient, groupId: string, target: Target, chunk: OutboxChunk,deliverySeq?:string) {
     if (!this.sink || client !== this.messages) throw new BusinessError('CLIENT_CLOSED', 'Receiver closed');
     // The business commit may have succeeded just before agmsg persisted its
     // appliedSeq. Replayed final fragments must acknowledge that committed row.
     const applied = await this.sink.checkpoint(target.scope, 'agmsg:' + groupId + ':' + chunk.source);
-    if (applied && BigInt(applied) >= BigInt(chunk.outboxId)) return;
+    if (!this.recovery.recovering(groupId) && applied && BigInt(applied) >= BigInt(chunk.outboxId)) return;
     const prefix = chunkPrefix(groupId, chunk), key = chunkKey(groupId, chunk);
     const existing = await this.sink.rows(target.scope, 'agmsg_chunk');
     const prior = existing.find(row => row.key === key);
@@ -1125,7 +1137,7 @@ export class ProductionIntegration implements Integration {
     const parts = rows.map(row => parseOutboxChunk(row.data));
     const envelope = assembleOutboxChunks(parts);
     const cleanup: Change[] = rows.map(row => ({ op: 'delete', table: 'agmsg_chunk', key: row.key, version: '2' }));
-    await this.applyAGEnvelope(client, groupId, target, chunk.rootConversationId, envelope, cleanup);
+    await this.applyAGEnvelope(client, groupId, target, chunk.rootConversationId, envelope, cleanup,deliverySeq);
   }
   private target(scope: Scope) { const t = this.targets.get(scope.runtimeId); if (!t || canonical(t.scope) !== canonical(scope)) throw new BusinessError('FORBIDDEN', 'Runtime scope mismatch'); return t; }
   private attachmentPorts(t: Target,conversationId?:string,deadlineAt?:number): AttachmentPorts & {hasEffects():boolean} {

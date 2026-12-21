@@ -8,6 +8,10 @@ export interface ReplicaRow { table: string; key: string; version: string; data:
 export type Change = { op: 'upsert'; row: ReplicaRow; coverage?: LiveCoverage[] } | { op: 'delete'; table: string; key: string; version: string };
 export interface StoreBatch {
   scope: Scope; streamId: string; checkpoint: string; predecessor: string | null;
+  /** Internal source-complete v2 Store baseline; never a user-supplied cursor. */
+  rootReplacement?: { root: string; sourceGeneration: string; storeStream: string; coveredThrough: string; staged: {group:string;recovery:string} };
+  /** Discard only superseded recovery staging inside the begin transaction. */
+  recoveryResetGroup?: string;
   phase: { kind: 'incremental' } | { kind: 'snapshot'; id: string; stage: 'begin' | 'chunk' | 'end'; cutoverCheckpoint?: string | null };
   changes: Change[];
 }

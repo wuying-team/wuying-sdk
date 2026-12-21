@@ -90,3 +90,5 @@ node scripts/build-delivery-bundle.mjs --output artifacts/nodejs-sdk-YYYYMMDD-re
 ### 对外 API 边界
 
 统一 Client 提供 AK/SK 管理员与用户态入口。CloudClient/doRPC、独立 getAuthCode 和 IM 凭据读取不作为对客 API；管理员票据从 `admin.getAuthCode` 获取，登录态自动续期由 SDK 内部管理。
+
+Internal AG v2 baseline recovery and diagnostic boundaries: [recovery compatibility](docs/AG-v2-recovery.md).
