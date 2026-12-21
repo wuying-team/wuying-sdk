@@ -306,7 +306,7 @@ requireCommands('Aone mobile source archives', goBuild, [
   'bash scripts/ci/package-artifacts.sh collect "$unit" --platform aone --run-id "${{pipeline.inst.id}}"',
 ]);
 for (const unit of ['android', 'ios']) {
-  if (!goBuild.includes(`name: ${unit}-sdk-source\n      path: _output/ci-artifacts/${unit}/**\n      retention-days: 30\n      if-no-files-found: error`)) {
+  if (!goBuild.includes(`name: ${unit}-sdk-source\n      workspace: "$AONE_CI_SOURCE/_output/ci-artifacts/${unit}"\n      path: "**"\n      retention-days: 30\n      if-no-files-found: error`)) {
     violations.push(`Aone: missing ${unit} source-only archive`);
   }
 }
@@ -341,6 +341,22 @@ if (!docs.includes('inputs.whitespace_base_sha') || /HEAD\^|git show --check/.te
   violations.push('GitHub docs: explicit whitespace baseline required without guessed fallback');
 }
 const ci = await readFile(path.join(workflowDir, 'ci.yml'), 'utf8');
+const promotionWorkflow = await readFile(path.join(workflowDir, 'promote.yml'), 'utf8');
+if (!promotionWorkflow.includes('  workflow_dispatch:')
+    || !promotionWorkflow.includes('  repository_dispatch:')
+    || !promotionWorkflow.includes('types: [wuying-sdk-promotion]')
+    || !promotionWorkflow.includes("if: github.ref == 'refs/heads/main' && vars.PROMOTION_BACKEND == 'github'")
+    || !promotionWorkflow.includes('environment: promotion-bot')
+    || !/^  group: github-promotion$/m.test(promotionWorkflow)
+    || !promotionWorkflow.includes('cancel-in-progress: false')
+    || !promotionWorkflow.includes('ref: ${{ github.sha }}')
+    || !promotionWorkflow.includes('persist-credentials: false')
+    || !promotionWorkflow.includes('python3 scripts/ci/github_promotion_writer.py')
+    || /^  (?:push|pull_request|pull_request_target):/m.test(promotionWorkflow)
+    || /ref:.*candidate/.test(promotionWorkflow)
+    || !promotionWorkflow.includes('  contents: read')) {
+  violations.push('promotion recovery: Bot writer must use protected main, signed candidates and one serial entry');
+}
 const selectionJob = job(ci, 'changes');
 if (!selectionJob.includes("CI_FORCE_FULL: ${{ github.event_name == 'workflow_dispatch' }}")
     || selectionJob.includes("startsWith(github.head_ref, 'promote/')")
@@ -432,7 +448,7 @@ if (/^triggers:/m.test(promotion) || !promotionCall.includes('needs: [certificat
     || !job(promotion, 'promotion-preflight').includes('needs: [promotion-plan]')
     || !promotionPlan.includes('run-id: "${{pipeline.inst.parent.id}}"')
     || !promotionPlan.includes('name: wuying-sdk-certification')
-    || !promotionPlan.includes('path: "."')
+    || !promotionPlan.includes('path: .ci-results/certification')
     || !promotionPlan.includes('cert=.ci-results/certification/certification.json')
     || !promotionPlan.includes('test "${{pipeline.inst.triggerMode}}" = USED')
     || promotionPlan.includes('promotion-v2/certification/certification.json')

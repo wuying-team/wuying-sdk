@@ -69,11 +69,11 @@ CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按�
 
 ## 流水线构建产物下载
 
-构建产物保存在 Aone CI 平台内置的制品存储中，由官方 `upload-artifact` 组件上传并登记，再由 Code 页面的「制品」入口展示供人下载；下载入口不会自动收集构建环境中的文件，因此仍需保留交付上传组件。不需要自建 OSS（Object Storage Service，对象存储服务）存储空间或密钥。这些包用于内部试用和联调，不代表 npm、Maven 或 Go 正式发布。npm（Node Package Manager，Node.js 包管理工具）安装需要标准 `.tgz` 包，不能只把 `dist` 目录当作交付。当前覆盖 Node、CLI（Command Line Interface，命令行工具）、Java、Go；Android/iOS 暂不生成下载包，也不修改包内版本或发布坐标。
+构建产物保存在 Aone CI 平台内置的制品存储中，由官方 `upload-artifact` 组件上传并登记，再由 Code 页面的「制品」入口展示供人下载；下载入口不会自动收集构建环境中的文件，因此仍需保留交付上传组件。不需要自建 OSS（Object Storage Service，对象存储服务）存储空间或密钥。这些包用于内部试用和联调，不代表 npm、Maven 或 Go 正式发布。npm（Node Package Manager，Node.js 包管理工具）安装需要标准 `.tgz` 包，不能只把 `dist` 目录当作交付。当前覆盖 Node、CLI（Command Line Interface，命令行工具）、Java、Go，以及 Android/iOS 源码包；不修改包内版本或发布坐标。
 
 ### 包在哪里，什么时候可以下载
 
-语言任务先完成构建、测试与独立项目消费验证，再调用 [包收集脚本](scripts/ci/package-artifacts.sh) 保存原生归档（流水线归档的文件集合）并上传；前序验证失败时不上传该语言的交付包。主流水线全部成功时，制品列表仅有下面五份交付包。
+语言任务先完成构建、测试与独立项目消费验证，再调用 [包收集脚本](scripts/ci/package-artifacts.sh) 保存原生归档（流水线归档的文件集合）并上传；前序验证失败时不上传该语言的交付包。全量检查的 SDK/CLI 交付包包括下列七份，选择记录、基线、认证及审计制品按对应任务另行提供。
 
 | 单元 | 本地输出目录（仓库根） | Aone 制品名 | 保留期 |
 | --- | --- | --- | --- |
@@ -81,12 +81,16 @@ CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按�
 | CLI | `_output/ci-artifacts/cli/` | `cli-package` | 30 天 |
 | Java | `_output/ci-artifacts/java-runtime-8/`、`java-runtime-11/` | `java-sdk-jar-runtime-8`、`java-sdk-jar-runtime-11` | 30 天 |
 | Go | `_output/ci-artifacts/go/` | `go-sdk-source` | 30 天 |
+| Android 源码 | `_output/ci-artifacts/android/` | `android-sdk-source` | 30 天 |
+| iOS 源码 | `_output/ci-artifacts/ios/` | `ios-sdk-source` | 30 天 |
 
-在 Code 仓库选择 CI 流水线、分支和对应构建记录，打开目标语言任务，点击「制品」后下载表中的条目。平台会加上外层 ZIP（压缩归档），需先解压并找到包含 `manifest.tsv` 的交付目录；失败日志与测试报告不是安装包。Java 的 8/11 两个包都是 JDK（Java Development Kit，Java 编译运行工具）11 编译的 Java 8 字节码，区别只在测试运行时，按需选择。制品保留 30 天后自动清理，旧构建不会因配置变更延长。GitHub 从当前运行页的 Artifacts 下载，也可使用 `gh run download <运行编号> -n <归档名>`；GitHub 侧保留期仍为 7 天。
+在 Code 仓库选择 CI 流水线、分支和对应构建记录，打开目标语言任务，点击「制品」后下载表中的条目。平台会加上外层 ZIP（压缩归档），解压后根目录直接包含主包、`manifest.tsv` 和 `SHA256SUMS`，不再套入 `_output/ci-artifacts/<单元>/`。原生 npm 包、JAR 集合和源码归档内部的标准目录结构保留；失败日志与测试报告不是安装包。Java 的 8/11 两个包都是 JDK（Java Development Kit，Java 编译运行工具）11 编译的 Java 8 字节码，区别只在测试运行时，按需选择。制品保留 30 天后自动清理，旧构建不会因配置变更延长。GitHub 从当前运行页的 Artifacts 下载，也可使用 `gh run download <运行编号> -n <归档名>`；GitHub 侧保留期仍为 7 天。
+
+日志、Certification、晋级与发布审计、空白基线和工具链证据也从各自内容根目录归档，不带 `.ci-results` 或 `_output` 前缀。多版本日志保留版本子目录，避免同名文件互相覆盖。这一规则仅适用于新生成的制品；历史运行仍保持原有 ZIP 结构。
 
 文字构建日志始终在任务详情查看；仅失败且未取消的任务额外上传本任务日志与已有测试报告，保留 7 天。Java XML 原始测试报告不等同于控制台日志，成功运行不再提供其文件下载。取消、Runner 丢失或硬超时不能保证归档完成。
 
-不再单独上传 Node 原始成品目录、CLI 构建身份和准入记录；CLI 的 `sdk-build.json` 仍校验并包含在安装包中，准入提交直接显示在任务日志。共享检查片段用于人工晋级时也采用此策略，但晋级和导入的提交映射审计继续保留，不属于主 CI 的五份交付包。历史运行制品不追溯删除。
+不再单独上传 Node 原始成品目录、CLI 构建身份和准入记录；CLI 的 `sdk-build.json` 仍校验并包含在安装包中，准入提交直接显示在任务日志。共享检查片段用于人工晋级时也采用此策略，但晋级和导入的提交映射审计继续保留，不属于 SDK/CLI 交付包。历史运行制品不追溯删除。
 
 ### 保存、校验与安装
 

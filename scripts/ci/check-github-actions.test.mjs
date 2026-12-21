@@ -100,6 +100,22 @@ for (const [dependency, version] of [['vite', '6.4.4'], ['vitest', '4.1.11']]) {
   });
 }
 
+for (const [before, after] of [
+  ['environment: promotion-bot', 'environment: unprotected'],
+  ['ref: ${{ github.sha }}', 'ref: ${{ inputs.candidate_sha }}'],
+  ['group: github-promotion', 'group: github-promotion-${{ github.run_id }}'],
+  ["if: github.ref == 'refs/heads/main' && vars.PROMOTION_BACKEND == 'github'", "if: always()"],
+]) {
+  test(`恢复入口拒绝保护漂移 ${before}`, async () => {
+    await fixture(async root => {
+      await editText(root, '.github/workflows/promote.yml', before, after);
+      const result = check(root);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /promotion recovery: Bot writer/);
+    });
+  });
+}
+
 for (const entry of ['pipeline-ci.yml', 'bootstrap-github.yml', 'publish-node-anpm.yml']) {
   const entryPath = ['pipeline-ci.yml', 'bootstrap-github.yml'].includes(entry)
     ? `docs/archive/cicd/legacy-aoneci/${entry}` : `.aoneci/${entry}`;

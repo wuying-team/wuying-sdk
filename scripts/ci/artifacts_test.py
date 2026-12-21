@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """包与流水线归档契约离线测试；不需要云身份，不访问网络。"""
 import csv
+import glob
 import importlib.util
 import io
+import json
 import os
 import re
 import subprocess
+import shutil
 import tarfile
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
 import package_artifacts as pkg
+import cicd_v2 as ci
 
 COMMIT = "a" * 40
 FAILURE_ONLY = "${{failure() && !cancelled()}}"
@@ -31,24 +36,42 @@ def validate_aone_retention(text):
             raise ValueError('Aone 托管制品保留期不受支持：' + value)
 
 
-def artifact_steps(text):
-    # 只提取本仓命名步骤中的上传契约；完整 YAML 语法仍交由 a1 lint 验证。
+def artifact_steps(text, component="upload-artifact@1.1.4"):
+    # 提取本仓上传/下载步骤的标量参数；完整 YAML 语法仍交由 a1 lint 验证。
     result = []
-    for match in re.finditer(r"(?m)^([ ]*)- name:[^\n]*\n((?:\1  [^\n]*\n|\n)*)", text):
-        body = match.group(2)
-        if "uses: upload-artifact@1.1.4" not in body:
+    for match in re.finditer(r"(?m)^([ ]*)- (?:name|uses|id):[^\n]*\n((?:\1  [^\n]*\n|\n)*)", text):
+        body = match.group(0)
+        if "uses: " + component not in body:
             continue
-        fields = dict(re.findall(r"(?m)^ +(name|when|retention-days|if-no-files-found): (.+)$", body))
+        fields = dict(re.findall(r"(?m)^ +(name|when|retention-days|if-no-files-found|workspace|path): (.+)$", body))
         result.append({"name": fields["name"].strip('"'), "when": fields.get("when"),
-                       "days": int(fields["retention-days"]), "missing": fields["if-no-files-found"],
+                       "days": int(fields.get("retention-days", 30)), "missing": fields.get("if-no-files-found", "warn"),
+                       "workspace": fields.get("workspace", "").strip('"'), "path": fields["path"].strip('"'),
                        "body": body})
     return result
 
 
-def candidate(path, unit="node", runtime="-", run_id="100"):
+def artifact_zip(upload, source):
+    # 使用官方组件的 workspace + glob 相对路径语义，离线生成真正的 ZIP。
+    workspace = Path(upload["workspace"].replace("$AONE_CI_SOURCE", str(source)))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for relative in sorted(glob.glob(upload["path"], root_dir=workspace, recursive=True)):
+            file = workspace / relative
+            if file.is_file():
+                archive.write(file, file.relative_to(workspace).as_posix())
+    return buffer.getvalue()
+
+
+def extract_artifact(data, destination):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        archive.extractall(destination)
+
+
+def candidate(path, unit="node", runtime="-", run_id="100", payload=b"package fixture"):
     path.mkdir(parents=True, exist_ok=True)
     name = "candidate.tgz" if unit in ("node", "cli") else "candidate.tar.gz"
-    (path / name).write_bytes(b"package fixture")
+    (path / name).write_bytes(payload)
     row = ["1", unit, runtime, "fixture", "1.0.0", COMMIT, "-", "aone", run_id, "linux", "x86_64",
            "passed", name, str((path / name).stat().st_size), pkg.sha(path / name)]
     with (path / "manifest.tsv").open("w", newline="") as stream:
@@ -67,10 +90,11 @@ class ArtifactsTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_only_six_public_yaml_entries_are_visible(self):
+    def test_only_active_yaml_entries_are_visible(self):
         expected = {
             "ci-change.yml", "ci-certify.yml", "promote-github.yml", "import-github-pr.yml",
             "publish-node-anpm.yml", "toolchain-sync.yml",
+            "promotion-admission.yml",
         }
         actual = {path.name for path in (pkg.ROOT / ".aoneci").glob("*.yml")}
         self.assertEqual(actual, expected)
@@ -301,7 +325,8 @@ class ArtifactsTests(unittest.TestCase):
                         self.assertIsNone(upload['when'])
                         self.assertEqual(upload['days'], 30)
                         self.assertEqual(upload['missing'], 'error')
-                        self.assertIn('_output/ci-artifacts/' + unit + '/**', upload['body'])
+                        self.assertEqual(upload['workspace'], '$AONE_CI_SOURCE/_output/ci-artifacts/' + unit)
+                        self.assertEqual(upload['path'], '**')
                 expected_log = (job + "-runtime-8" if job == "java-sdk-check"
                                 else "java-sdk-check-runtime-11" if job == "java-sdk-check-11"
                                 else job + "-logs")
@@ -312,20 +337,23 @@ class ArtifactsTests(unittest.TestCase):
                 log_path = (".ci-results/java-sdk-check-8/**" if job == "java-sdk-check"
                             else ".ci-results/java-sdk-check-11/**" if job == "java-sdk-check-11"
                             else ".ci-results/" + job + "/**")
-                self.assertIn(log_path, uploads[-1]["body"])
+                self.assertEqual(uploads[-1]["workspace"], "$AONE_CI_SOURCE/" + log_path.removesuffix('/**'))
+                self.assertEqual(uploads[-1]["path"], '**')
                 if job in packages:
                     name, path = packages[job]
                     self.assertEqual(uploads[0]["name"], name)
                     self.assertIsNone(uploads[0]["when"])
                     self.assertEqual(uploads[0]["days"], 30)
                     self.assertEqual(uploads[0]["missing"], "error")
-                    self.assertIn("path: " + path, uploads[0]["body"])
+                    self.assertEqual(uploads[0]["workspace"], "$AONE_CI_SOURCE/" + path.removesuffix('/**'))
+                    self.assertEqual(uploads[0]["path"], '**')
                 if job == 'docs-check':
                     self.assertEqual(uploads[0]['name'], 'whitespace-baseline')
                     self.assertEqual(uploads[0]['when'], "${{success() && pipeline.inst.triggerMode != 'PIPELINE_RUN'}}")
                     self.assertEqual(uploads[0]['days'], 7)
                     self.assertEqual(uploads[0]['missing'], 'error')
-                    self.assertIn('path: .ci-results/docs-check/whitespace-baseline.json', uploads[0]['body'])
+                    self.assertEqual(uploads[0]['workspace'], '$AONE_CI_SOURCE/.ci-results/docs-check')
+                    self.assertEqual(uploads[0]['path'], 'whitespace-baseline.json')
                     self.assertIn('run-id: "${{pipeline.inst.parent?.id ?: \'\'}}"', text)
                     self.assertIn('--from-record .ci-results/whitespace-upstream/whitespace-baseline.json', text)
                     self.assertIn('--run-id "$WHITESPACE_PARENT_RUN_ID"', text)
@@ -333,6 +361,143 @@ class ArtifactsTests(unittest.TestCase):
                     self.assertNotIn("packages/java-sdk/target/", uploads[-1]["body"])
                 if job == "cli-check":
                     self.assertIn("test -s packages/cli/src/sdk-build.json", text)
+
+    def test_all_active_aone_uploads_use_payload_roots(self):
+        count = 0
+        for file in sorted((pkg.ROOT / '.aoneci').rglob('*.y*ml')):
+            text = file.read_text()
+            uploads = artifact_steps(text)
+            self.assertEqual(len(uploads), text.count('uses: upload-artifact@'), str(file))
+            for upload in uploads:
+                with self.subTest(file=file.name, artifact=upload['name']):
+                    self.assertRegex(upload['workspace'], r'^\$AONE_CI_SOURCE/(?:_output|\.ci-results)(?:/[a-zA-Z0-9._-]+)*$')
+                    self.assertFalse(upload['path'].startswith(('_output/', '.ci-results/', '/')))
+                    self.assertNotIn('..', upload['path'].split('/'))
+                    self.assertNotIn('compress: false', upload['body'])
+            count += len(uploads)
+        self.assertGreater(count, 25)
+
+    def test_sdk_zip_roots_round_trip_into_certification(self):
+        source, downloaded = self.root / 'source', self.root / 'downloaded'
+        uploads = {upload['name']: upload for file in (pkg.ROOT / '.aoneci/include/jobs').glob('*.yaml')
+                   for upload in artifact_steps(file.read_text())}
+        units = [('node', '-', 'node-sdk-package'), ('cli', '-', 'cli-package'),
+                 ('go', '-', 'go-sdk-source'), ('android', '-', 'android-sdk-source'),
+                 ('ios', '-', 'ios-sdk-source'), ('java', '8', 'java-sdk-jar-runtime-8'),
+                 ('java', '11', 'java-sdk-jar-runtime-11')]
+        for unit, runtime, name in units:
+            with self.subTest(artifact=name):
+                upload = uploads[name]
+                directory = Path(upload['workspace'].replace('$AONE_CI_SOURCE', str(source)))
+                candidate(directory, unit, runtime)
+                data = artifact_zip(upload, source)
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    self.assertEqual(set(archive.namelist()), {file.name for file in directory.iterdir()})
+                target = downloaded / pkg.slot(unit, runtime)
+                extract_artifact(data, target)
+                pkg.verify_directory(target, unit, runtime, 'aone', '100', COMMIT)
+        flat = ci.collect_artifacts(downloaded, COMMIT, '100')
+        self.assertEqual(len(flat), 7)
+        legacy = self.root / 'legacy'
+        for directory in downloaded.iterdir():
+            shutil.copytree(directory, legacy / directory.name / '_output/ci-artifacts' / directory.name)
+        self.assertEqual(ci.collect_artifacts(legacy, COMMIT, '100'), flat)
+
+    def test_anpm_downloads_preserve_original_candidate_and_audit(self):
+        source, target = self.root / 'source', self.root / 'target'
+        node_upload = artifact_steps((pkg.ROOT / '.aoneci/include/jobs/node-sdk-check.yaml').read_text())[0]
+        prepare = (pkg.ROOT / '.aoneci/include/jobs/publish-node-anpm.yaml').read_text()
+        candidate_upload = next(item for item in artifact_steps(prepare) if item['name'] == 'node-anpm-candidate')
+        entry = (pkg.ROOT / '.aoneci/publish-node-anpm.yml').read_text()
+        audit_upload = next(item for item in artifact_steps(entry) if item['name'] == 'node-anpm-publication-audit')
+        original = candidate(source / '_output/ci-artifacts/node')
+        derived = candidate(source / '_output/node-anpm-candidate', payload=b'derived package fixture')
+        (derived / 'candidate.json').write_text(json.dumps({'status': 'prepared'}))
+        original_zip, candidate_zip = artifact_zip(node_upload, source), artifact_zip(candidate_upload, source)
+        (derived / 'candidate.json').write_text(json.dumps({'status': 'published'}))
+        audit_zip = artifact_zip(audit_upload, source)
+        with zipfile.ZipFile(io.BytesIO(audit_zip)) as archive:
+            self.assertEqual(archive.namelist(), ['candidate.json'])
+        archives = {'node-sdk-package': original_zip, 'node-anpm-candidate': candidate_zip,
+                    'node-anpm-publication-audit': audit_zip}
+        for download in artifact_steps(entry, 'download-artifact@0.1.7'):
+            extract_artifact(archives[download['name']], target / download['path'])
+        self.assertEqual((target / '_output/node-anpm-candidate/candidate.tgz').read_bytes(), (derived / 'candidate.tgz').read_bytes())
+        self.assertEqual(json.loads((target / '_output/node-anpm-candidate/candidate.json').read_text()), {'status': 'published'})
+        self.assertEqual((target / '_output/ci-artifacts/node/manifest.tsv').read_bytes(), (original / 'manifest.tsv').read_bytes())
+        self.assertFalse((target / '_output/ci-artifacts/node/candidate.json').exists())
+
+    def test_multi_version_logs_keep_distinct_payload_paths(self):
+        source = self.root / 'source'
+        upload = artifact_steps((pkg.ROOT / '.aoneci/include/jobs/node-sdk-compatibility.yaml').read_text())[0]
+        expected = {}
+        for version in ('22.12.0', '24.23.0'):
+            name = f'node-sdk-compatibility-{version}/check.log'
+            file = source / '.ci-results' / name
+            file.parent.mkdir(parents=True)
+            file.write_text(version)
+            expected[name] = version.encode()
+        with zipfile.ZipFile(io.BytesIO(artifact_zip(upload, source))) as archive:
+            self.assertEqual({name: archive.read(name) for name in archive.namelist()}, expected)
+
+    def test_single_file_metadata_archives_only_include_the_selected_file(self):
+        for job, artifact, filename in [('impact-selection', 'ci-selection', 'selection.json'),
+                                        ('docs-check', 'whitespace-baseline', 'whitespace-baseline.json')]:
+            with self.subTest(artifact=artifact):
+                upload = next(item for item in artifact_steps((pkg.ROOT / f'.aoneci/include/jobs/{job}.yaml').read_text())
+                              if item['name'] == artifact)
+                source = self.root / job
+                directory = Path(upload['workspace'].replace('$AONE_CI_SOURCE', str(source)))
+                directory.mkdir(parents=True)
+                (directory / filename).write_text('{}')
+                (directory / 'unrelated.json').write_text('{}')
+                with zipfile.ZipFile(io.BytesIO(artifact_zip(upload, source))) as archive:
+                    self.assertEqual(archive.namelist(), [filename])
+
+    def test_certification_checksum_and_promotion_download_use_payload_root(self):
+        environment = os.environ.copy()
+        if not shutil.which('sha256sum'):
+            if not shutil.which('shasum'):
+                self.skipTest('sha256sum or shasum is required for checksum verification')
+            # macOS 自带 shasum；仅为离线测试提供等价的 sha256sum 命令名。
+            binary = self.root / 'bin'
+            binary.mkdir()
+            checksum_command = binary / 'sha256sum'
+            checksum_command.write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
+            checksum_command.chmod(0o755)
+            environment['PATH'] = str(binary) + os.pathsep + environment['PATH']
+        source, target = self.root / 'source', self.root / 'target'
+        directory = source / '.ci-results/certification'
+        directory.mkdir(parents=True)
+        (directory / 'certification.json').write_text('{}')
+        job = (pkg.ROOT / '.aoneci/include/jobs/certification.yaml').read_text()
+        checksum = next(line.strip() for line in job.splitlines() if line.strip().startswith('(cd '))
+        subprocess.run(['bash', '-ec', checksum], cwd=source, env=environment, check=True, capture_output=True)
+        upload = artifact_steps(job)[0]
+        entry = (pkg.ROOT / '.aoneci/promote-github.yml').read_text()
+        download = artifact_steps(entry, 'download-artifact@0.1.7')[0]
+        extract_artifact(artifact_zip(upload, source), target / download['path'])
+        certificate = target / '.ci-results/certification/certification.json'
+        self.assertEqual(certificate.read_bytes(), (directory / 'certification.json').read_bytes())
+        subprocess.run(['sha256sum', '-c', 'SHA256SUMS'], cwd=certificate.parent, env=environment, check=True, capture_output=True)
+
+    def test_old_and_new_certification_baselines_resolve_uniquely(self):
+        job = (pkg.ROOT / '.aoneci/include/jobs/certification.yaml').read_text()
+        selection = next(line.strip() for line in job.splitlines() if 'mapfile -t baseline_files' in line)
+        find = re.search(r'\(find ([^)]+)\)', selection).group(1).split()
+        self.assertIn('test "${#baseline_files[@]}" -eq 1', job)
+        for layout in ('certification.json', '.ci-results/certification/certification.json'):
+            with self.subTest(layout=layout):
+                root = self.root / ('flat' if layout == 'certification.json' else 'legacy')
+                baseline = root / '.ci-results/baseline' / layout
+                baseline.parent.mkdir(parents=True)
+                baseline.write_text('{}')
+                found = subprocess.check_output(['find', *find], cwd=root, text=True).splitlines()
+                self.assertEqual(found, [str(baseline.relative_to(root))])
+                duplicate = root / '.ci-results/baseline/duplicate/certification.json'
+                duplicate.parent.mkdir()
+                duplicate.write_text('{}')
+                self.assertEqual(len(subprocess.check_output(['find', *find], cwd=root, text=True).splitlines()), 2)
 
     def test_admission_gate_keeps_commit_and_dependencies(self):
         gate = (pkg.ROOT / ".aoneci/include/jobs/admission-gate.yaml").read_text()
@@ -417,10 +582,12 @@ class ArtifactsTests(unittest.TestCase):
             self.assertIn("${{jobs." + job + ".status}}", prepare)
         self.assertIn("download-artifact@0.1.7", prepare)
         self.assertIn('run-id: "${{pipeline.inst.id}}"', prepare)
-        self.assertEqual(prepare.count('path: "."'), 1)
-        self.assertEqual(entry.count('path: "."'), 4)
-        self.assertNotIn("path: _output/ci-artifacts/node\n          run-id:", entry)
-        self.assertNotIn("path: _output/node-anpm-candidate\n          run-id:", entry)
+        self.assertNotIn('path: "."', prepare + entry)
+        downloads = artifact_steps(prepare + entry, 'download-artifact@0.1.7')
+        self.assertEqual(len(downloads), 5)
+        for download in downloads:
+            expected = '_output/ci-artifacts/node' if download['name'] == 'node-sdk-package' else '_output/node-anpm-candidate'
+            self.assertEqual(download['path'], expected)
         self.assertIn("--audit _output/node-anpm-candidate/candidate.json", entry)
         self.assertNotIn("_output/node-anpm-audit", entry)
         self.assertNotIn("tnpm login", entry + prepare)
@@ -713,7 +880,7 @@ class ArtifactsTests(unittest.TestCase):
         self.assertNotIn("upload-oss", expanded)
         uploads = artifact_steps(expanded)
         audits = [item for item in uploads if item["when"] == "${{always()}}"]
-        self.assertEqual({item["name"] for item in audits}, {"node-anpm-preparation-audit", "node-anpm-publication-audit"})
+        self.assertEqual({item["name"] for item in audits}, {"node-anpm-preparation-audit", "node-anpm-publication-audit", "node-anpm-consumer-audit"})
         self.assertTrue(all(item["days"] == 90 for item in audits))
         self.assertIn("node-anpm-candidate", {item["name"] for item in uploads})
 
@@ -765,7 +932,8 @@ class ArtifactsTests(unittest.TestCase):
                 self.assertEqual({upload["name"] for upload in logs}, expected_logs)
                 self.assertEqual(len(logs), 12)
                 node_logs = next(upload for upload in logs if upload['name'] == 'node-sdk-compatibility-logs')
-                self.assertIn('path: ".ci-results/node-sdk-compatibility-*/**"', node_logs['body'])
+                self.assertEqual(node_logs['workspace'], '$AONE_CI_SOURCE/.ci-results')
+                self.assertEqual(node_logs['path'], 'node-sdk-compatibility-*/**')
                 self.assertEqual(node_logs['days'], 7)
                 audit = [upload for upload in resolved if upload["when"] not in (None, FAILURE_ONLY)
                          and upload['name'] != 'whitespace-baseline']
@@ -775,7 +943,8 @@ class ArtifactsTests(unittest.TestCase):
                     for item in audit:
                         self.assertEqual(item['when'], '${{always()}}')
                         self.assertEqual(item['days'], 90)
-                        self.assertIn('path: .ci-results/' + ('bootstrap' if bootstrap else 'promotion') + '/**', item['body'])
+                        self.assertEqual(item['workspace'], '$AONE_CI_SOURCE/.ci-results/' + ('bootstrap' if bootstrap else 'promotion'))
+                        self.assertEqual(item['path'], '**')
                 else:
                     self.assertEqual(audit, [])
 

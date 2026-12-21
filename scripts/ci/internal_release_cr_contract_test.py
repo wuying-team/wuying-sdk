@@ -10,9 +10,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class InternalReleaseCrContracts(unittest.TestCase):
+    def test_recovery_skill_is_internal_and_routes_only_explicit_recovery(self):
+        skill_path = ".aoneci/skills/wuying-sdk-promotion-recovery/SKILL.md"
+        skill = (ROOT / skill_path).read_text()
+        agents = (ROOT / "AGENTS.md").read_text()
+        self.assertIn(skill_path, agents)
+        self.assertIn("完整内网检出", agents)
+        for command in ("inspect --run-url", "resume --run-url", "status --run-url"):
+            self.assertIn(command, skill)
+        self.assertIn("does not authorize changing source", skill)
+        self.assertIn("No additional routine confirmation", skill)
+        self.assertIn("delete the journal", skill)
+        self.assertIn(".aoneci/", (ROOT / "config/github-public-excludes.txt").read_text().splitlines())
+        admission = (ROOT / ".aoneci/promotion-admission.yml").read_text()
+        self.assertIn('runs-on: ["self-hosted", "wuying-promotion-signing"]', admission)
+        self.assertNotIn("secrets.", admission)
+        self.assertNotIn("GITHUB_APP_PRIVATE_KEY", admission)
+        self.assertIn("retention-days: 30", admission)
+
     def test_agentic_pipeline_and_skill_remain_internal_and_fail_closed(self):
         agentic = (ROOT / ".aoneci/agentic/release-prep.md").read_text(encoding="utf-8")
-        skill = (ROOT / ".aoneci/skills/wuying-sdk-release/SKILL.md").read_text(encoding="utf-8")
+        skill_directory = ".aoneci/skills/wuying-sdk-release"
+        skill_path = skill_directory + "/SKILL.md"
+        skill = (ROOT / skill_path).read_text(encoding="utf-8")
+        frontmatter, body = agentic.removeprefix("---\n").split("\n---\n", 1)
+        includes, excludes = frontmatter.split("  includes:\n", 1)[1].split("  excludes:\n", 1)
         package = json.loads(
             (ROOT / ".aoneci/skills/wuying-sdk-release/package.json").read_text(encoding="utf-8")
         )
@@ -20,7 +42,18 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertIn("triggers:", agentic)
         self.assertIn("type: cr", agentic)
         self.assertIn("optional: true", agentic)
-        self.assertIn("liangxinyi-lxy-wuying-sdk-release", agentic)
+        self.assertNotRegex(frontmatter, r"(?m)^skills:")
+        self.assertIn(f"    - {skill_directory}\n", includes)
+        self.assertNotIn(f"    - {skill_directory}\n", excludes)
+        self.assertNotIn("    - .aoneci\n", includes)
+        self.assertLess(body.index(f"cat {skill_path}"), body.index("`discover`"))
+        self.assertIn("当前触发提交", body)
+        self.assertIn("若文件缺失、不可读或未能完整加载，立即停止", body)
+        self.assertIn("不产生 CR 或其他写操作", body)
+        for excluded in ("demos/agentshell-web-demo", "integrations/deepseek-harness", "node_modules", ".git"):
+            self.assertIn(f"    - {excluded}\n", excludes)
+        public_excludes = (ROOT / "config/github-public-excludes.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn(".aoneci/", public_excludes)
         self.assertNotIn("github.com", agentic.split("network:", 1)[0])
         self.assertNotIn("secrets.", agentic)
         self.assertIn("release-plan.mjs discover", skill)

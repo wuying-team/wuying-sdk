@@ -85,6 +85,7 @@ export class Replica {
     for (const change of batch.changes) if (change.op === 'upsert') s.previews.delete(change.row.key);
     if (!visible) return;
     s.storeVersion++;
+    if (batch.rootReplacement) s.cached = undefined;
     // Advance the preview baseline from the database's accepted commit receipt.
     // Rejected/stale writes are absent; no second persistence/version policy.
     const cached = s.cached;
@@ -141,7 +142,7 @@ export class Replica {
   }
   private notifyCommitted(s:State,batch:StoreBatch,rows:CommittedRow[]){
     // 快照切换可改变整个账号物化视图，继续使用全域失效；增量才使用提交回执里的新旧归属。
-    if(batch.phase.kind==='snapshot'||!rows.length||rows.some(row=>!row.affected)){
+    if(batch.rootReplacement||batch.phase.kind==='snapshot'||!rows.length||rows.some(row=>!row.affected)){
       for(const state of this.states.values())if(state!==s){state.cached=undefined;state.storeVersion++;state.liveVersion++;}
       this.bus.emit();return;
     }
