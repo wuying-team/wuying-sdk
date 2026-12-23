@@ -40,11 +40,13 @@ allow_initial_import="${ALLOW_INITIAL_IMPORT:-false}"
 github_repository="${GITHUB_REPOSITORY:-}"
 pipeline_url="${AONE_PIPELINE_URL:-unknown}"
 pipeline_run_id="${AONE_PIPELINE_RUN_ID:-local}"
+promotion_actor="${PROMOTION_ACTOR:-wuying-sdk-promotion[bot]}"
 
 fail() {
   printf 'promotion error: %s\n' "$*" >&2
   exit 1
 }
+[[ "$promotion_actor" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\[bot\]$ ]] || fail "PROMOTION_ACTOR must be a configured GitHub App Bot"
 
 write_mapping() {
   jq -n --arg internalCommit "$source_sha" --arg internalTree "$internal_tree" \
@@ -172,9 +174,13 @@ api_base="https://api.github.com"
 api_version="2022-11-28"
 token_response="$work_dir/token.json"
 # 即使 App 将来安装到更多仓库，本次 token 也只覆盖目标仓库和晋级所需权限。
-# 快照包含 .github/workflows，推送工作流文件必须额外具备 workflows 写权限。
-token_request="$(jq -nc --arg repo "${github_repository#*/}" \
-  '{repositories:[$repo],permissions:{contents:"write",pull_requests:"write",workflows:"write"}}')"
+# 共享 App 不授 Workflows；需要更新工作流时继续使用保留的 SDK 专用维护路径。
+token_permissions='{"contents":"write","pull_requests":"write"}'
+if [[ "$promotion_actor" == "wuying-sdk-promotion[bot]" ]]; then
+  token_permissions='{"contents":"write","pull_requests":"write","workflows":"write"}'
+fi
+token_request="$(jq -nc --arg repo "${github_repository#*/}" --argjson permissions "$token_permissions" \
+  '{repositories:[$repo],permissions:$permissions}')"
 curl --fail --silent --show-error \
   -X POST \
   -H "Accept: application/vnd.github+json" \
@@ -226,8 +232,8 @@ git -C "$work_dir" init --quiet "$public_dir"
 git -C "$public_dir" remote add origin "$remote_url"
 readonly_fetch "公开 main" "$public_dir" --quiet --no-tags origin "refs/heads/main:refs/remotes/origin/main" \
   || fail "公开 main 拉取失败，已停止；未写入远端"
-git -C "$public_dir" config user.name "wuying-sdk-promotion[bot]"
-git -C "$public_dir" config user.email "wuying-sdk-promotion[bot]@users.noreply.github.com"
+git -C "$public_dir" config user.name "$promotion_actor"
+git -C "$public_dir" config user.email "$promotion_actor@users.noreply.github.com"
 
 default_branch="main"
 has_public_main=false
@@ -243,6 +249,9 @@ short_sha="${source_sha:0:12}"
 safe_run_id="$(printf '%s' "$pipeline_run_id" | tr -cd '0-9')"
 [[ -n "$safe_run_id" ]] || safe_run_id="manual"
 promotion_branch="promote/$short_sha-$safe_run_id"
+if [[ "$promotion_actor" != "wuying-sdk-promotion[bot]" ]]; then
+  promotion_branch="promote/pending-$safe_run_id"
+fi
 
 if [[ "$has_public_main" == "true" ]]; then
   [[ "$allow_initial_import" == "false" ]] || fail "常规晋级禁止首次导入旁路"
@@ -260,17 +269,6 @@ if [[ "$has_public_main" == "true" ]]; then
     --policy "$last_internal" > "$previous_projection" || fail "无法重建上一公开投影"
   [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
     || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
-  # 开放 PR 回读与唯一性检查只服务于写入前并发控制；dry-run 不写、不调用 API，保持无凭据预检。
-  if [[ "$dry_run" == false ]]; then
-    open_prs="$work_dir/open-promotion-prs.json"
-    readonly_api_json "开放晋级 PR" "$open_prs" \
-      "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
-      || fail "开放晋级 PR 无法完整回读，停止"
-    [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
-    if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
-      fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
-    fi
-  fi
   git -C "$public_dir" switch --quiet --create "$promotion_branch" "origin/$default_branch"
   git -C "$public_dir" rm -r -f --ignore-unmatch . >/dev/null
 else
@@ -300,6 +298,21 @@ GIT_AUTHOR_DATE="@$commit_time +0000" GIT_COMMITTER_DATE="@$commit_time +0000" g
   -m "Projection-Policy: sha256:$projection_policy_sha256" \
   -m "Aone-Pipeline: $pipeline_url"
 public_commit="$(git -C "$public_dir" rev-parse HEAD)"
+if [[ "$promotion_actor" != "wuying-sdk-promotion[bot]" ]]; then
+  promotion_branch="promote/$public_commit"
+  git -C "$public_dir" branch --move "$promotion_branch"
+fi
+# 开放 PR 回读与唯一性检查只服务于写入前并发控制；dry-run 不写、不调用 API，保持无凭据预检。
+if [[ "$dry_run" == false ]]; then
+  open_prs="$work_dir/open-promotion-prs.json"
+  readonly_api_json "开放晋级 PR" "$open_prs" \
+    "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
+    || fail "开放晋级 PR 无法完整回读，停止"
+  [[ "$(jq length "$open_prs")" -lt 100 ]] || fail "开放申请分页无法完整证明，停止"
+  if jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" 'any(.[]; .head.repo.full_name == $repo and (.head.ref | startswith("promote/")) and .head.ref != $branch)' "$open_prs" >/dev/null; then
+    fail "another promotion PR is still open; merge or close it before promoting a newer snapshot"
+  fi
+fi
 
 phase=candidate-verified
 write_mapping

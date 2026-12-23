@@ -392,11 +392,10 @@ if (!promotionPolicy.includes("name: Promotion eligibility")
     || !promotionPolicy.includes('[[ "$HEAD_BRANCH" == promote/* ]] || exit 1')
     || !promotionPolicy.includes("test \"$BASE_BRANCH\" = main")
     || !promotionPolicy.includes("PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR || 'wuying-sdk-promotion[bot]' }}")
-    || !promotionPolicy.includes("'wuying-sdk-promotion[bot]'|'wuying-oss-publisher[bot]') ;;")
-    || !promotionPolicy.includes('*) exit 1 ;;')
     || !promotionPolicy.includes('test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"')
     || !promotionPolicy.includes('HEAD_SHA: ${{ github.event.pull_request.head.sha }}')
-    || !promotionPolicy.includes(`if [[ "$AUTHOR_LOGIN" == 'wuying-oss-publisher[bot]' ]]; then
+    || !promotionPolicy.includes(`if [[ "$PROMOTION_ACTOR" != 'wuying-sdk-promotion[bot]' ]]; then
+            [[ "$PROMOTION_ACTOR" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\\[bot\\]$ ]] || exit 1
             [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
             test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
           fi`)

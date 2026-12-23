@@ -75,15 +75,12 @@ jobs:
           [[ "$HEAD_BRANCH" == promote/* ]] || exit 1
           test "$BASE_BRANCH" = main
           test "$AUTHOR_TYPE" = "Bot"
-          case "$PROMOTION_ACTOR" in
-            'wuying-sdk-promotion[bot]'|'wuying-oss-publisher[bot]') ;;
-            *) exit 1 ;;
-          esac
-          test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"
-          if [[ "$AUTHOR_LOGIN" == 'wuying-oss-publisher[bot]' ]]; then
+          if [[ "$PROMOTION_ACTOR" != 'wuying-sdk-promotion[bot]' ]]; then
+            [[ "$PROMOTION_ACTOR" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\[bot\]$ ]] || exit 1
             [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
             test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
           fi
+          test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"
       - name: Checkout promotion commit
         if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
