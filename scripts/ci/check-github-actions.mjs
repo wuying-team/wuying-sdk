@@ -389,8 +389,17 @@ if (!job(ci, 'docs').includes("whitespace_base_sha: ${{ inputs.whitespace_base_s
 const promotionPolicy = job(ci, 'promotion-policy');
 if (!promotionPolicy.includes("name: Promotion eligibility")
     || /^    if:/m.test(promotionPolicy)
+    || !promotionPolicy.includes('[[ "$HEAD_BRANCH" == promote/* ]] || exit 1')
     || !promotionPolicy.includes("test \"$BASE_BRANCH\" = main")
-    || !promotionPolicy.includes("test \"$AUTHOR_LOGIN\" = 'wuying-sdk-promotion[bot]'")
+    || !promotionPolicy.includes("PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR || 'wuying-sdk-promotion[bot]' }}")
+    || !promotionPolicy.includes("'wuying-sdk-promotion[bot]'|'wuying-oss-publisher[bot]') ;;")
+    || !promotionPolicy.includes('*) exit 1 ;;')
+    || !promotionPolicy.includes('test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"')
+    || !promotionPolicy.includes('HEAD_SHA: ${{ github.event.pull_request.head.sha }}')
+    || !promotionPolicy.includes(`if [[ "$AUTHOR_LOGIN" == 'wuying-oss-publisher[bot]' ]]; then
+            [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
+          fi`)
     || !promotionPolicy.includes('for marker in Internal-Commit Internal-Tree Public-Tree Projection-Policy Aone-Pipeline; do')
     || !promotionPolicy.includes("test \"$(git rev-parse 'HEAD^{tree}')\" = \"$public_tree\"")) {
   violations.push('GitHub CI: promotion eligibility must be independent from ordinary PR quality');

@@ -64,16 +64,26 @@ jobs:
         env:
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR || 'wuying-sdk-promotion[bot]' }}
         run: |
           set -euo pipefail
           test "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY"
-          [[ "$HEAD_BRANCH" == promote/* ]]
+          [[ "$HEAD_BRANCH" == promote/* ]] || exit 1
           test "$BASE_BRANCH" = main
           test "$AUTHOR_TYPE" = "Bot"
-          test "$AUTHOR_LOGIN" = 'wuying-sdk-promotion[bot]'
+          case "$PROMOTION_ACTOR" in
+            'wuying-sdk-promotion[bot]'|'wuying-oss-publisher[bot]') ;;
+            *) exit 1 ;;
+          esac
+          test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"
+          if [[ "$AUTHOR_LOGIN" == 'wuying-oss-publisher[bot]' ]]; then
+            [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
+          fi
       - name: Checkout promotion commit
         if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
