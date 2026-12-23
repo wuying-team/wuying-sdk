@@ -250,6 +250,24 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
         self.assertEqual(self.git('-C', str(self.work), 'rev-parse', 'HEAD'), self.source)
 
+    def test_shared_app_uses_full_sha_branch_without_workflows_permission(self):
+        actor = 'wuying-team-publisher[bot]'
+        preflight = self.run_promotion(PROMOTION_ACTOR=actor)
+        self.assertEqual(preflight.returncode, 0, preflight.stderr)
+        self.assertEqual(self.mapping['publicBranch'], 'promote/' + self.mapping['publicCommit'])
+        self.assertEqual(self.writes.read_text(), '')
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
+        self.assertEqual(self.mapping['publicBranch'], 'promote/' + self.mapping['publicCommit'])
+        request = json.loads(self.token_trace.read_text())
+        self.assertEqual(request['permissions'], {'contents': 'write', 'pull_requests': 'write'})
+        candidate = self.mapping['publicCommit']
+        self.assertEqual(self.git('-C', str(self.public_bare), 'show', '-s', '--format=%an', candidate), actor)
+        pr = json.loads(self.prs.read_text())[0]
+        self.assertEqual(pr['head']['ref'], 'promote/' + candidate)
+        self.assertEqual(pr['head']['sha'], candidate)
+
     def test_policy_change_is_not_mistaken_for_external_public_changes(self):
         # 策略收紧排除既有公开文件时，上一投影必须按当时策略重建，否则误报公开侧外部变更。
         (self.work / 'config/github-public-excludes.txt').write_text('private/\nsample.txt\n')
@@ -304,7 +322,8 @@ class PromotionTests(unittest.TestCase):
     def test_authorization_source_and_untrusted_events_are_rejected(self):
         for extra in [{'AGENT_TASK_APPROVED': 'true'}, {'AGENT_TASK_APPROVED': 'TRUE'},
                       {'EXPECTED_SOURCE_SHA': ''}, {'EXPECTED_SOURCE_SHA': '0' * 40},
-                      {'AONE_TRIGGER_MODE': 'PUSH'}, {'AONE_TRIGGER_MODE': 'PIPELINE_RUN'}, {'SOURCE_SHA': self.old}]:
+                      {'AONE_TRIGGER_MODE': 'PUSH'}, {'AONE_TRIGGER_MODE': 'PIPELINE_RUN'}, {'SOURCE_SHA': self.old},
+                      {'PROMOTION_ACTOR': 'not-a-bot'}]:
             with self.subTest(extra=extra):
                 self.assertNotEqual(self.run_promotion(**extra).returncode, 0)
                 self.assertTrue(self.mapping['status'].startswith('failed-'))

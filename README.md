@@ -74,7 +74,7 @@ make check-docs
 ## 文档与 AI 入口
 
 - [文档站源码](docs-site/INTERNAL-README.md)：完整 Mintlify 工程、来源清单与本地预览步骤；在线文档：<https://wuying-sdk.mintlify.app/>，公开文档工程：<https://github.com/wuying-team/wuying-sdk>。SDK 新提交不会自动更新站点快照。
-- [文档导航](docs/README.md)：按语言与场景找到现行指南。
+- [文档导航](docs-site/docs/index.mdx)：按语言与场景找到现行指南。
 - [当前架构](docs/architecture.md)：Node/Go、移动端、Java 与 CLI 的依赖和生成关系。
 - [AGENTS.md](AGENTS.md)：给 AI 编码助手的工作边界、命令及历史提交路径例外。
 - [llms.txt](llms.txt)：LLM（Large Language Model，大语言模型）友好的分组链接索引；[llms-full.txt](llms-full.txt) 是自动生成的关键文档合集。
