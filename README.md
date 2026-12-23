@@ -77,7 +77,7 @@ make check-docs
 - [文档导航](docs-site/docs/index.mdx)：按语言与场景找到现行指南。
 - [当前架构](docs/architecture.md)：Node/Go、移动端、Java 与 CLI 的依赖和生成关系。
 - [AGENTS.md](AGENTS.md)：给 AI 编码助手的工作边界、命令及历史提交路径例外。
-- [llms.txt](llms.txt)：LLM（Large Language Model，大语言模型）友好的分组链接索引；[llms-full.txt](llms-full.txt) 是自动生成的关键文档合集。
+- [llms.txt](llms.txt)：LLM（Large Language Model，大语言模型）友好的分组链接索引；`llms-full.txt` 是内网自动生成的关键文档合集，不随公开快照发布。
 - [历史报告索引](docs/archive/README.md)与[旧版设计](docs/design/README.md)：仅用于了解演进，不作为当前 API 合同。
 
 更新关键文档后运行 `make llms`，提交前运行 `make check-docs`；合集不包含历史设计、旧版报告或完整运行时源码。
