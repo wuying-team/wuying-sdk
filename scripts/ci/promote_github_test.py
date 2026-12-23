@@ -79,9 +79,11 @@ if '/access_tokens' in url:
     with open(os.environ['TOKEN_TRACE'], 'a') as stream: stream.write(body + '\n')
     print(json.dumps({'token': 'offline-installation-token'}))
 elif url.endswith('/graphql'):
+    graphql_payload = json.loads(Path(args[args.index('--data-binary') + 1][1:]).read_text())
+    with open(os.environ['GRAPHQL_TRACE'], 'a') as stream: stream.write(json.dumps(graphql_payload) + '\n')
     auto_attempt = Path(os.environ['WRITES']).read_text().splitlines().count('auto-merge') + 1
     with open(os.environ['WRITES'], 'a') as stream: stream.write('auto-merge\n')
-    no_apply = (os.environ.get('NO_APPLY_AUTO') == 'true' or
+    no_apply = (os.environ.get('NO_APPLY_AUTO') == 'true' or os.environ.get('AUTO_MERGE_ERROR') == 'true' or
                 auto_attempt <= int(os.environ.get('NO_APPLY_AUTO_ATTEMPTS', '0')))
     if not no_apply:
         prs[0]['auto_merge'] = {'merge_method': 'merge'}
@@ -98,7 +100,12 @@ elif url.endswith('/graphql'):
         prs[0]['body'] = '并发修改后的申请'
     state_file.write_text(json.dumps(prs))
     if os.environ.get('TIMEOUT_AUTO') == 'true': raise SystemExit(28)
-    print('{}')
+    graphql_response = {'errors': [{'type': 'FORBIDDEN'}]} if os.environ.get('AUTO_MERGE_ERROR') == 'true' else {}
+    if '--output' in args:
+        Path(args[args.index('--output') + 1]).write_text(json.dumps(graphql_response))
+    else:
+        print(json.dumps(graphql_response))
+    if '--write-out' in args: print('200', end='')
 elif '/git/commits/' in url:
     attempt = trace_read('commit')
     if attempt <= int(os.environ.get('COMMIT_READ_FAILURES', '0')): raise SystemExit(28)
@@ -208,6 +215,9 @@ class PromotionTests(unittest.TestCase):
         self.token_trace = self.root / 'token-requests.jsonl'
         self.token_trace.write_text('')
         self.env['TOKEN_TRACE'] = str(self.token_trace)
+        self.graphql_trace = self.root / 'graphql-requests.jsonl'
+        self.graphql_trace.write_text('')
+        self.env['GRAPHQL_TRACE'] = str(self.graphql_trace)
         self.prs.write_text('[]'); self.writes.write_text('')
         protection = f.FakeGitHub()
         protection.objects['branches/main']['commit']['sha'] = self.base
@@ -267,6 +277,21 @@ class PromotionTests(unittest.TestCase):
         pr = json.loads(self.prs.read_text())[0]
         self.assertEqual(pr['head']['ref'], 'promote/' + candidate)
         self.assertEqual(pr['head']['sha'], candidate)
+
+    def test_shared_app_auto_merge_binds_head_and_reports_safe_errors(self):
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR='wuying-team-publisher[bot]', AUTO_MERGE_ERROR='true',
+                                    ENABLE_AUTO_MERGE='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.mapping['status'], 'failed-auto-merge-requested')
+        requests = [json.loads(line) for line in self.graphql_trace.read_text().splitlines()]
+        self.assertEqual(len(requests), 3)
+        for request in requests:
+            self.assertIn('expectedHeadOid:$head', request['query'])
+            self.assertEqual(request['variables']['head'], self.mapping['publicCommit'])
+        self.assertEqual(result.stderr.count('auto-merge HTTP 状态：200'), 3)
+        self.assertEqual(result.stderr.count('auto-merge 错误类型：FORBIDDEN'), 3)
+        self.assertNotIn('offline-installation-token', result.stderr)
+        self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', 'main'), self.base)
 
     def test_policy_change_is_not_mistaken_for_external_public_changes(self):
         # 策略收紧排除既有公开文件时，上一投影必须按当时策略重建，否则误报公开侧外部变更。
