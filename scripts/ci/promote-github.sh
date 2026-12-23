@@ -403,9 +403,10 @@ fi
 # Release 的人工决策已在内网 Release CR 完成，这里不复制第三个人工审批点。
 graphql_payload="$work_dir/auto-merge.json"
 jq -n \
-  --arg query 'mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE}){pullRequest{number}}}' \
+  --arg query 'mutation($id:ID!,$head:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE,expectedHeadOid:$head}){pullRequest{number}}}' \
   --arg id "$pr_node_id" \
-  '{query:$query,variables:{id:$id}}' \
+  --arg head "$public_commit" \
+  '{query:$query,variables:{id:$id,head:$head}}' \
   > "$graphql_payload"
 graphql_response="$work_dir/auto-merge-response.json"
 confirm_merged_pr() {
@@ -435,13 +436,16 @@ for auto_merge_attempt in 1 2 3; do
   phase=auto-merge-requested
   write_mapping
   printf '请求原生 auto-merge（%s/3）\n' "$auto_merge_attempt" >&2
-  curl --fail --silent --show-error \
+  graphql_http_status="$(curl --fail --silent --show-error \
     -X POST \
-    -H "Authorization: Bearer $installation_token" \
+    "${api_headers[@]}" \
     -H "Content-Type: application/json" \
     "$api_base/graphql" \
     --data-binary "@$graphql_payload" \
-    > "$graphql_response" || true
+    --output "$graphql_response" \
+    --write-out '%{http_code}' || true)"
+  printf 'auto-merge HTTP 状态：%s\n' "$graphql_http_status" >&2
+  jq -r '.errors[]? | "auto-merge 错误类型：\(.type // "UNKNOWN")"' "$graphql_response" >&2 2>/dev/null || true
   read_pr
   if jq -e '.[0].state == "closed" and .[0].merged_at != null' "$work_dir/exact-prs.json" >/dev/null; then
     confirm_merged_pr
