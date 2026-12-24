@@ -520,10 +520,19 @@ requireCommands('Release consumer', releaseConsumer, [
 requireCommands('Release finish', releaseFinish, [
   'gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-consumer-audit --dir .ci-results/batch-consumer',
 ]);
-if (!releaseConsumer.includes('--audit .ci-results/batch-publication/node-audit.json')
-    || !releaseConsumer.includes('path: .ci-results/batch-publication/node-audit.json')
-    || !releaseFinish.includes('--node-audit .ci-results/batch-consumer/node-audit.json')) {
+if (!releaseConsumer.includes('--node-audit .ci-results/batch-publication/node-audit.json')
+    || !releaseConsumer.includes('--cli-audit .ci-results/batch-publication/cli-audit.json')
+    || !releaseConsumer.includes('path: .ci-results/batch-publication/*-audit.json')
+    || !releaseFinish.includes('--node-audit .ci-results/batch-consumer/node-audit.json')
+    || !releaseFinish.includes('--cli-audit .ci-results/batch-consumer/cli-audit.json')) {
   violations.push('release.yml: prepared, published and consumed audits must use distinct paths');
+}
+if (!releasePreflight.includes("'npm' in item['requiredChannels']")
+    || !job(release, 'publish-node').includes("if: needs.preflight.outputs.has_npm == 'true'")
+    || !releaseFinish.includes("needs.preflight.outputs.has_npm != 'true'")
+    || !job(release, 'publish-node').includes('path: .ci-results/batch-release/*-audit.json')
+    || !releaseConsumer.includes('batch-release.py verify-npm')) {
+  violations.push('release.yml: every selected npm unit must publish and pass consumer verification before Release');
 }
 for (const name of ['publish-node', 'finish']) {
   if (!job(release, name).includes('BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}')) {

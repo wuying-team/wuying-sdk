@@ -103,7 +103,7 @@ jobs:
       BATCH: ${{ needs.resolve.outputs.batch }}
       BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
     outputs:
-      has_node: ${{ steps.plan.outputs.has_node }}
+      has_npm: ${{ steps.plan.outputs.has_npm }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -131,23 +131,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .release-control/scripts/release/batch-release.py preflight --release-root "$GITHUB_WORKSPACE" --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
       - id: plan
-        name: 读取已验证的 Node 发布选择
+        name: 读取已验证的 npm 发布选择
         run: |
           python3 - <<'PY'
           import json, os
           plan = json.load(open('releases/' + os.environ['BATCH'] + '.json'))
-          selected = any(item['unit'] == 'js-sdk' and item['publishRequired'] for item in plan['packages'])
+          selected = any('npm' in item['requiredChannels'] and item['publishRequired'] for item in plan['packages'])
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write('has_node=' + str(selected).lower() + '\n')
+              output.write('has_npm=' + str(selected).lower() + '\n')
           PY
       - name: 已审核批次必须启用对应渠道
         env:
-          HAS_NODE: ${{ steps.plan.outputs.has_node }}
+          HAS_NPM: ${{ steps.plan.outputs.has_npm }}
           NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
         run: |
           set -euo pipefail
           test "$BATCH_RELEASE_ENABLED" = true
-          if [ "$HAS_NODE" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
+          if [ "$HAS_NPM" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-release-inputs
@@ -161,7 +161,7 @@ jobs:
   publish-node:
     name: 公共 npm 发布
     needs: [resolve, preflight]
-    if: needs.preflight.outputs.has_node == 'true'
+    if: needs.preflight.outputs.has_npm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: npm-production
@@ -206,7 +206,7 @@ jobs:
         if: always()
         with:
           name: batch-node-publication-audit
-          path: .ci-results/batch-release/node-audit.json
+          path: .ci-results/batch-release/*-audit.json
           include-hidden-files: true
           retention-days: 90
           if-no-files-found: error
@@ -224,6 +224,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: 读取本次 main 的发布控制脚本
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -243,14 +244,22 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-publication-audit --dir .ci-results/batch-publication
       - name: 安装锁定消费工具并验证远端精确版本
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 pkg-config libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev libpixman-1-dev
+          export NODE_GYP_FORCE_PYTHON="$(command -v python3)"
+          node_prefix="$(dirname "$(dirname "$(command -v node)")")"
+          test -f "$node_prefix/include/node/common.gypi"
+          export npm_config_nodedir="$node_prefix"
           npm ci --include=dev --prefix packages/js-sdk
-          python3 .release-control/scripts/release/node-distribution.py verify-remote-npm --release-root "$GITHUB_WORKSPACE" --source _output/batch-release --audit .ci-results/batch-publication/node-audit.json --commit "$SOURCE_SHA" --branch main --check-public-copy
+          python3 .release-control/scripts/release/batch-release.py verify-npm --release-root "$GITHUB_WORKSPACE" --node-audit .ci-results/batch-publication/node-audit.json --cli-audit .ci-results/batch-publication/cli-audit.json --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --check-public-copy
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-node-consumer-audit
-          path: .ci-results/batch-publication/node-audit.json
+          path: .ci-results/batch-publication/*-audit.json
           include-hidden-files: true
           retention-days: 90
           if-no-files-found: error
@@ -260,7 +269,7 @@ jobs:
     needs: [resolve, preflight, publish-node, consumer]
     if: >-
       always() && !cancelled() && needs.preflight.result == 'success' &&
-      (needs.preflight.outputs.has_node != 'true' ||
+      (needs.preflight.outputs.has_npm != 'true' ||
        (needs.publish-node.result == 'success' && needs.consumer.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -294,15 +303,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-release-inputs --dir .
-      - name: 读取无写身份的 Node 消费验收
-        if: needs.preflight.outputs.has_node == 'true'
+      - name: 读取无写身份的 npm 消费验收
+        if: needs.preflight.outputs.has_npm == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name batch-node-consumer-audit --dir .ci-results/batch-consumer
       - name: 回读所有渠道后一次性创建正式 Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .release-control/scripts/release/batch-release.py finish --release-root "$GITHUB_WORKSPACE" --node-audit .ci-results/batch-consumer/node-audit.json --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
+        run: python3 .release-control/scripts/release/batch-release.py finish --release-root "$GITHUB_WORKSPACE" --node-audit .ci-results/batch-consumer/node-audit.json --cli-audit .ci-results/batch-consumer/cli-audit.json --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: batch-public-acceptance

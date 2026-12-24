@@ -26,20 +26,29 @@ on an authorized Wuying remote desktop. It uses the public `@wuying-team/wuying-
 entry. It does not provide direct screenshots, mouse control, keyboard injection,
 or a local shell executor.
 
-## Install from this repository
+## Install
 
-This first release is distributed as a tarball supplied by the SDK delivery team;
-there is no public npm/download listing yet. Customers who receive
-`wuying-team-wuying-cli-0.1.0.tgz` can install it with `npm install -g ./wuying-team-wuying-cli-0.1.0.tgz`.
-The source-build instructions below are for maintainers with this repository.
+Use an exact CLI version confirmed by the delivery team. After that version has
+completed npm publication, install it with
+`npm install -g @wuying-team/wuying-cli@<version> --registry=https://registry.npmjs.org`.
+The separate `@wuying-team/wuying-sdk` package does not install the `wuying` command.
+If the CLI version is not on npm yet, use the team's verified tarball or the formal
+GitHub Release asset: check its package identity and SHA256SUMS before running
+`npm install -g ./<cli-package.tgz>`. A successful CI build alone does not mean npm
+publication has completed. Keep install scripts enabled for the bundled compatibility patches.
+
+If the global npm prefix is not writable, install into a user-owned directory with
+`npm install --prefix ./wuying-tools ./<cli-package.tgz>` and run
+`node ./wuying-tools/node_modules/@wuying-team/wuying-cli/bin/wuying.mjs --help`.
+The source-build instructions below are for maintainers with the complete repository.
 
 Node **22.18+ on the 22 line, or 24.11+** is required. The storage dependencies may
 require native build tools if no prebuilt binary exists for your platform.
 
 ```sh
-cd wuying-sdk-cli
-npm install --prefix ../js-sdk
-npm ci
+cd packages/cli
+npm ci --include=dev --prefix ../js-sdk
+npm ci --include=dev --install-links
 npm run build:sdk
 npm test
 npm link
@@ -455,11 +464,12 @@ wuying codex install
 wuying codex install --scope project --project-dir /absolute/project
 ```
 
-This installs both bundled Skills in `~/.agents/skills` or the chosen project's
+This installs all three bundled Skills in `~/.agents/skills` or the chosen project's
 `.agents/skills`, including their supporting references and an absolute CLI fallback:
 
 | Skill | Use |
 |---|---|
+| `wuying-cli` | Install/build/authorize the CLI, create and continue conversations, read results and recover interrupted tasks |
 | `wuying-cloud-resources` | Create/manage desktops, interpret acceptance and reset receipts, obtain an AuthCode with administrator credentials |
 | `wuying-remote-desktop` | Select an authorized Runtime/Agent, delegate a task, recover results and handle pending interactions |
 
@@ -469,17 +479,22 @@ Runtime. A new chat may be needed for discovery. Installation does not configure
 credentials or grant resource permissions. It does not change permissions, models,
 config.toml or MCP settings.
 
-Both destinations are checked before updating either Skill. Re-running the command
+All destinations are checked before updating any Skill. Re-running the command
 updates CLI-managed copies and preserves unrelated files; an unmanaged directory or
 linked managed file causes a conflict instead of being overwritten. The JSON result
-lists both installed Skill paths. To upgrade, install the matching new CLI package,
+lists all three installed Skill paths; the legacy singular `skillPath` still points
+to `wuying-remote-desktop`. To upgrade, install the matching new CLI package,
 then re-run the command. No credentials or machine paths are shipped in the Skill source.
 
 Other Skill-capable Agent hosts can load the complete directories under `skills/`
 using their own installation mechanism. Install the CLI in the Agent's execution
 environment and check its `--help`; only the Codex installer is automated here.
 
-The remote-desktop Skill also includes its cloud-operations reference for browser ASP, OAuth, desktop management and administrator scripts. Resource commands skip the Agent/IM discovery preflight. Both Skills are installed together, including all referenced instruction files.
+The remote-desktop Skill also includes its cloud-operations reference for browser ASP, OAuth, desktop management and administrator scripts. Resource commands skip the Agent/IM discovery preflight. All three Skills are installed together, including all referenced instruction files.
+
+The general `wuying-cli` Skill is maintained in this CLI package under
+`packages/cli/skills/wuying-cli/` and included in npm/tgz releases. Other hosts can
+copy that complete directory from the installed package; Gateway is not a second source.
 
 See [official local Skill discovery](https://learn.chatgpt.com/docs/build-skills).
 

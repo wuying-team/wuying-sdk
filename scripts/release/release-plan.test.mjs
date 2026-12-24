@@ -161,6 +161,43 @@ test('正式版本最高级别仅升一次，0.x 的 major 不降级', () => {
   assert.throws(() => bumpVersion('01.0.0', 'patch'));
   assert.throws(() => bumpVersion('1.0.9007199254740991', 'patch'), /安全范围/);
 });
+test('单元说明排除 none 正文，保留片段台账并明确本批范围与历史背景', async (t) => {
+  const root = await fixture(t);
+  const old = renderFragment({ packages: { 'js-sdk': 'patch', cli: 'none' }, category: 'changed', breaking: false,
+    summary: '历史上 CLI 不发包，仅人工发布；此项无需发布 CLI。' });
+  await put(root, '.changes/a-old-node.md', old);
+  await put(root, '.changes/b-cli-feature.md', renderFragment({ packages: { cli: 'minor' }, category: 'added', breaking: false,
+    summary: '新增客户安装和会话 Skill，随 CLI 正式分发。' }));
+  await put(root, '.changes/c-cli-runtime.md', renderFragment({ packages: { cli: 'patch' }, category: 'changed', breaking: false,
+    summary: '更新运行时支持；当前尚未发布，由后续计划决定。' }));
+  const report = await prepare(opts(root, '20261224.1', ['cli']));
+  const unit = report.plan.packages[0];
+  assert.equal(unit.version, '0.1.0');
+  assert.equal(unit.bump, 'minor');
+  assert.deepEqual(unit.requiredChannels, ['npm', 'githubRelease']);
+  assert.match(unit.releaseNotes, /^### 本批发布范围\n\n本批计划发布 @wuying-team\/wuying-cli 0\.1\.0/);
+  assert.doesNotMatch(unit.releaseNotes, /历史上 CLI 不发包/);
+  assert.match(unit.releaseNotes, /新增客户安装和会话 Skill/);
+  assert.ok(unit.releaseNotes.indexOf('时间限定属于片段编写时背景') < unit.releaseNotes.indexOf('当前尚未发布'));
+  assert.equal(report.plan.fragments.find(item => item.id === 'a-old-node').sha256, hash(Buffer.from(old)));
+  assert.equal(report.plan.fragments.length, 3);
+  await apply(root, report);
+  assert.doesNotMatch(await readFile(path.join(root, 'packages/cli/CHANGELOG.md'), 'utf8'), /历史上 CLI 不发包/);
+  assert.equal(await readFile(path.join(root, '.changes/a-old-node.md'), 'utf8'), old);
+  const index = await historyIndex(root);
+  assert.equal(index.consumed.has(key('a-old-node', 'cli')), true);
+  assert.equal(index.consumed.has(key('a-old-node', 'js-sdk')), false);
+});
+test('仅 none 片段的首次交付仍有准确说明，不伪造功能变更', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial', { cli: 'none' });
+  const report = await prepare(opts(root, '20261224.1', ['cli']));
+  assert.equal(report.plan.packages[0].firstRelease, true);
+  assert.equal(report.plan.packages[0].publishRequired, true);
+  assert.match(report.plan.packages[0].releaseNotes, /本批计划发布 @wuying-team\/wuying-cli 0\.1\.0；正式渠道：npm、githubRelease/);
+  assert.doesNotMatch(report.plan.packages[0].releaseNotes, /更新会话查询能力/);
+  assert.equal(report.plan.fragments.length, 1);
+});
 test('首次沿用审核基线，日志保留，Java 去除 SNAPSHOT，Go 必须输入初版', async (t) => {
   const root = await fixture(t);
   await fragment(root, 'initial', { cli: 'minor', 'java-sdk': 'patch', 'go-mobile': 'major' });
@@ -168,6 +205,10 @@ test('首次沿用审核基线，日志保留，Java 去除 SNAPSHOT，Go 必须
   await assert.rejects(prepare(opts(root, '20261203.1', ['go-mobile'])), /缺少版本基线/);
   const report = await prepare(opts(root, '20261203.1', ['cli', 'java-sdk', 'go-mobile'], { initialVersions: { 'go-mobile': '0.1.0' } }));
   assert.deepEqual(report.plan.packages.map((unit) => unit.version), ['0.1.0', '0.1.0', '0.1.0']);
+  assert.deepEqual(report.plan.packages[0].requiredChannels, ['npm', 'githubRelease']);
+  assert.deepEqual(report.plan.packages[0].distribution, {
+    githubRelease: true, npm: true, npmRegistry: 'https://registry.npmjs.org', npmTag: 'latest',
+  });
   await apply(root, report);
   assert.match(await readFile(path.join(root, 'packages/cli/CHANGELOG.md'), 'utf8'), /已有审核说明/);
   assert.doesNotMatch(await readFile(path.join(root, 'packages/java-sdk/pom.xml'), 'utf8'), /SNAPSHOT/);

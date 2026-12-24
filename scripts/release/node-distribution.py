@@ -23,6 +23,7 @@ sys.path.insert(0, str(CONTROL_ROOT / "scripts/ci"))
 import package_artifacts as artifacts
 
 PUBLIC_NAME = "@wuying-team/wuying-sdk"
+PUBLIC_CLI_NAME = "@wuying-team/wuying-cli"
 INTERNAL_NAME = "@ali/wuying-sdk"
 PUBLIC_REGISTRY = "https://registry.npmjs.org"
 INTERNAL_REGISTRY = "https://registry.anpm.alibaba-inc.com"
@@ -141,8 +142,21 @@ def file_index(files):
     return {name: digest(data) for name, data in sorted(files.items())}
 
 
-def metadata(files):
+def metadata(files, unit="node"):
     value = json.loads(files["package.json"])
+    require(unit in ("node", "cli"), "未知 npm 消费单元")
+    if unit == "cli":
+        require(value.get("name") == PUBLIC_CLI_NAME and value.get("bin") == {"wuying": "bin/wuying.mjs"},
+                "CLI 包名或命令入口不匹配")
+        require(value.get("repository", {}).get("url") == "https://github.com/" + REPOSITORY,
+                "CLI repository.url 不匹配 OIDC 发布仓库")
+        require(bool(files.get("bin/wuying.mjs")) and bool(files.get("src/sdk-build.json")), "CLI 缺少命令或构建身份")
+        require("@wuying-team/wuying-sdk" in value.get("bundleDependencies", []), "CLI 未声明内嵌 SDK")
+        bundled = {name.removeprefix("node_modules/@wuying-team/wuying-sdk/"): data
+                   for name, data in files.items() if name.startswith("node_modules/@wuying-team/wuying-sdk/")}
+        require("package.json" in bundled, "CLI 缺少内嵌 SDK")
+        require(metadata(bundled).get("name") == PUBLIC_NAME, "CLI 内嵌 SDK 身份不匹配")
+        return value
     require(value.get("exports") and set(value["exports"]) == {"."}, "包公开导出不匹配")
     for name in ("dist/index.js", "dist/index.mjs", "dist/index.d.ts", "dist-browser/index.mjs"):
         require(bool(files.get(name)), "缺少编译输出：" + name)
@@ -346,7 +360,7 @@ def verify_candidate(directory, audit):
     files = archive_files((Path(directory) / audit["candidateFilename"]).read_bytes())
     require(artifacts.sha(Path(directory) / audit["candidateFilename"]) == audit["candidateSha256"], "候选摘要改变")
     require(file_index(files) == audit["candidateFiles"] and audit["consumer"] == "passed", "候选内容或消费状态错误")
-    package = metadata(files)
+    package = metadata(files, audit.get("unit", "node"))
     require(package["name"] == audit["package"] and package["version"] == audit["version"], "候选包身份错误")
     return files
 
@@ -355,7 +369,8 @@ def publication_request(audit, branch, execute, approved, enabled):
     expected_branch = "master" if audit["registry"] == INTERNAL_REGISTRY else "main"
     require(branch == expected_branch, "发布分支错误")
     require(audit["registry"] in (INTERNAL_REGISTRY, PUBLIC_REGISTRY), "registry 不在白名单")
-    require(audit["package"] == (INTERNAL_NAME if branch == "master" else PUBLIC_NAME), "registry 与包名错配")
+    public_name = PUBLIC_CLI_NAME if audit.get("unit", "node") == "cli" else PUBLIC_NAME
+    require(audit["package"] == (INTERNAL_NAME if branch == "master" else public_name), "registry 与包名错配")
     if execute:
         require(approved and enabled, "缺少发布批准或平台启用条件")
     return execute
@@ -756,17 +771,18 @@ def verify_remote_npm(args):
     publication_request(audit, args.branch, False, False, False)
     verify_candidate(args.source, audit)
     registry = Registry(PUBLIC_REGISTRY)
-    package = registry.package(PUBLIC_NAME)
+    package = registry.package(audit["package"])
     require(package["dist-tags"].get("latest") == audit["version"], "远端 latest 已改变")
     data = registry.download(package["versions"][audit["version"]])
     require(digest(data) == audit["candidateSha256"] == audit["remoteSha256"], "远端摘要不一致")
-    if getattr(args, "check_public_copy", False):
+    unit = audit.get("unit", "node")
+    if getattr(args, "check_public_copy", False) and unit == "node":
         import public_copy
         audit["publicReadmeSha256"] = public_copy.check_published_readme(package.get("readme"), data)
     with tempfile.TemporaryDirectory(prefix="wuying-remote-consumer-") as temporary:
         archive = Path(temporary) / audit["candidateFilename"]
         archive.write_bytes(data)
-        artifacts.npm_consumer("node", archive, metadata(archive_files(data)),
+        artifacts.npm_consumer(unit, archive, metadata(archive_files(data), unit),
                                ROOT / "packages/js-sdk/node_modules/typescript/bin/tsc")
     audit.update(status="verified-consumer", remoteConsumer="passed")
     write_json(args.audit, audit)

@@ -9,6 +9,9 @@ const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 const skills = [
   { name: 'wuying-remote-desktop', files: ['SKILL.md', 'references/installation.md', 'references/cloud-operations.md'] },
   { name: 'wuying-cloud-resources', files: ['SKILL.md', 'references/installation.md', 'references/desktop-operations.md'] },
+  { name: 'wuying-cli', files: ['SKILL.md', 'agents/openai.yaml', 'references/installation.md',
+    'references/setup.md', 'references/conversations.md', 'references/capabilities.md',
+    'references/troubleshooting.md', 'references/compatibility.md', 'references/distribution.json'] },
 ];
 const conflict = () => new CliError('CONFLICT', 'The skill destination contains an unrelated directory or a symbolic link.');
 
@@ -37,7 +40,7 @@ export async function installCodex({ scope = 'user', projectDir }, home = homedi
   if (scope === 'project' && !projectDir) throw new CliError('INVALID_ARGUMENT', '--project-dir is required for project scope.');
   const parent = scope === 'user' ? join(home, '.agents', 'skills') : join(resolve(projectDir), '.agents', 'skills');
   await mkdir(parent, { recursive: true });
-  // Check every destination before updating either Skill; never overwrite an unrelated installation.
+  // Check every destination before updating any Skill; never overwrite an unrelated installation.
   for (const skill of skills) await preflight(join(parent, skill.name), skill.files);
   const installed = [];
   for (const skill of skills) {

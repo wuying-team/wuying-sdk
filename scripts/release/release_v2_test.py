@@ -25,6 +25,16 @@ def legacy():
 
 
 class ReleaseV2Tests(unittest.TestCase):
+    def test_cli_requires_npm_and_release_in_plan_and_result(self):
+        original = legacy()
+        original['packages'][0].update(unit='cli', name='@wuying-team/wuying-cli')
+        original['fragments'][0]['includedUnits'] = ['cli']
+        plan = v2.migrate_legacy(original, COMMIT)
+        self.assertEqual(plan['packages'][0]['requiredChannels'], ['npm', 'githubRelease'])
+        plan['packages'][0]['requiredChannels'] = ['githubRelease']
+        with self.assertRaisesRegex(v2.ReleaseError, '渠道非法'):
+            v2.validate_plan(plan)
+
     def test_migration_creates_package_tag_and_non_self_referential_source(self):
         plan = v2.migrate_legacy(legacy(), COMMIT)
         self.assertEqual(plan["source"], {"preparationBaseCommit": COMMIT})

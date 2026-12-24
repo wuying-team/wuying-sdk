@@ -3,13 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 export const UNITS = ['js-sdk', 'cli', 'java-sdk', 'go-mobile'];
 export const BATCH = /^\d{8}\.[1-9]\d*$/;
 export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const SHA = /^[0-9a-f]{64}$/;
 export const COMMIT = /^(?!0{40}$)[0-9a-f]{40}$/;
-const REQUIRED_CHANNELS = { 'js-sdk': ['npm', 'githubRelease'], cli: ['githubRelease'], 'java-sdk': ['githubRelease'], 'go-mobile': ['githubRelease'] };
+const CONFIG = JSON.parse(readFileSync(new URL('./release-units.json', import.meta.url)));
+const REQUIRED_CHANNELS = Object.fromEntries(Object.entries(CONFIG.units).map(([unit, value]) => [unit, value.channels]));
 const V2_VALIDATOR = fileURLToPath(new URL('./release-v2.py', import.meta.url));
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function requireValue(ok, message) { if (!ok) throw new Error(message); }

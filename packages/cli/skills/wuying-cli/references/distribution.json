@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "packageName": "@wuying-team/wuying-cli",
+  "version": "0.1.0",
+  "packageUrl": "https://fengyu-test-01.oss-cn-hangzhou.aliyuncs.com/wuying-cli/0.1.0/20261212-ba167573-35309488d274/wuying-team-wuying-cli-0.1.0.tgz",
+  "sha256": "35309488d2741fcf006d08a69d00e8b706f96218e6366f1df886445428e681fd",
+  "sizeBytes": 3402817,
+  "sourceRevision": "ba16757305e027449ea208885550dcfc939d9fba",
+  "nodeRange": "^22.18.0 || >=24.11.0",
+  "publishedDate": "2026-12-12",
+  "channel": "temporary-oss",
+  "npm": {
+    "packageName": "@wuying-team/wuying-cli",
+    "registry": "https://registry.npmjs.org",
+    "available": false,
+    "checkedDate": "2026-12-24"
+  }
+}

@@ -15,7 +15,7 @@
       "kind": "npm",
       "directory": "packages/cli",
       "versionFile": "packages/cli/package.json",
-      "channels": ["githubRelease"],
+      "channels": ["npm", "githubRelease"],
       "initialVersion": "0.1.0"
     },
     "java-sdk": {

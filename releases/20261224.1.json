@@ -1,0 +1,605 @@
+{
+  "schemaVersion": 1,
+  "batchId": "20261224.1",
+  "status": "planned",
+  "initialRelease": false,
+  "repository": "wuying-team/wuying-sdk",
+  "releaseTag": "release/20261224.1",
+  "preparation": {
+    "sourceCommit": "7bcc3c81a04f18ea59c56439072ee128ee2c40ce",
+    "selectedUnits": [
+      "cli"
+    ],
+    "initialVersions": {},
+    "completed": []
+  },
+  "packages": [
+    {
+      "unit": "cli",
+      "name": "@wuying-team/wuying-cli",
+      "previousVersion": "0.1.0",
+      "version": "0.1.0",
+      "bump": "minor",
+      "firstRelease": true,
+      "publishRequired": true,
+      "tag": "release/20261224.1",
+      "changelog": "packages/cli/CHANGELOG.md",
+      "requiredChannels": [
+        "npm",
+        "githubRelease"
+      ],
+      "distribution": {
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest"
+      },
+      "releaseNotes": "### 本批发布范围\n\n本批计划发布 @wuying-team/wuying-cli 0.1.0；正式渠道：npm、githubRelease。\n\n以下为本批选中变更片段的历史记录；文中的“当前”“暂时”等时间限定属于片段编写时背景，不替代本批的包、版本、渠道和发布授权。\n\n### added (cli-bundled-customer-skill)\n\nCLI 包内提供统一的 wuying-cli 客户 Agent Skill，覆盖安装、构建、授权与会话创建、续聊、结果读取和恢复；技能随 CLI 的 npm/tgz 包分发，与命令版本一起维护。\n\n`wuying codex install` 同时安装该技能及原有两个专项技能，并保留原 skillPath 结果、目录冲突与符号链接保护。其他宿主可以复制包内的完整技能目录；不改变授权和会话执行语义。\n\n### added (cli-npm-publication)\n\n为 CLI 增加公共 npm 正式发布渠道，支持 CLI 单独发布或与 SDK 同批发布。发布直接使用已认证的固定 CI 原包，逐包核对精确版本、摘要和独立安装结果，所有必需渠道完成后才创建正式 GitHub Release。\n\nCLI 新包需由 scope owner 完成一次性首发和 Trusted Publisher 配置，之后沿用现有 OIDC 自动发布。安装说明区分 CLI 与 SDK，并保留校验后的 tgz 安装方式；不改变命令、授权、会话或内嵌 SDK 的运行行为。\n\n### changed (node22-support)\n\nJS SDK 的最低 Node.js 运行版本改为 `22.12.0`，不再承诺支持 Node 18/20；CLI 随内嵌 SDK 更新，保留自身更严格的 Node 运行范围。消息业务接口、协议、连接与重连实现不改变，浏览器输出与 CJS/ESM 格式保留。\n\n构建基线继续使用 `22.22.2`，GitHub 兼容检查覆盖 `22.12.0`、`22.22.2` 和 Node 24；更新 Vitest、Vite 及受影响的开发依赖。原生 WebSocket 使用本地回环服务专项回归，保留内置 Node 适配器的原有覆盖。\n\n## Migration\n\n使用新版 SDK 前，将应用运行时升级到 Node `>=22.12.0`，并重新安装依赖；本地与 CI 构建建议固定 `22.22.2`。CLI 仍要求 `^22.18.0 || >=24.11.0`，不能用 SDK 的最低版本放宽 CLI 要求。升级 Node 不会提供持久化 IndexedDB，应用仍须满足现有存储与服务端能力前提。\n\n该片段记录后续发布准备所需的兼容性变更；当前不改包版本、不发布、不覆盖已发布的 `1.0.0`，也不修改旧首发批次或迁移证据。新版本与新批次需另行确认后准备。"
+    }
+  ],
+  "fragments": [
+    {
+      "id": "ai-first-release-cr",
+      "path": ".changes/ai-first-release-cr.md",
+      "sha256": "4bb10555349302a79ab6e86ca9d73a4b04679462f39cd672f62b2d1bb645f445",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ai-first-reliable-promotion",
+      "path": ".changes/ai-first-reliable-promotion.md",
+      "sha256": "b336af44c5889df8b1a45f42bae4eb176d10132c8dddc699345bf7c11a491141",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "aone-artifact-payload-roots",
+      "path": ".changes/aone-artifact-payload-roots.md",
+      "sha256": "9cba94954137688a2bd02820d874066c462ea27671941bc693968ccd2966daf1",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "aone-java-gate-race",
+      "path": ".changes/aone-java-gate-race.md",
+      "sha256": "f6d3e0ddfcf69681a561fa6891c026258a3705391a743bbfdf3bda2d0e30880e",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "aone-shared-app-secret-selection",
+      "path": ".changes/aone-shared-app-secret-selection.md",
+      "sha256": "b29a9a4c6d56a182a242e19523c55ebd4c8119b21c357ffd4f31590b379d9e30",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "aoneci-entry-consolidation",
+      "path": ".changes/aoneci-entry-consolidation.md",
+      "sha256": "94b2b2f0308d60ff2e05274282b18f4cbee5797bb4652116f405a55a4e80d72a",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "archive-legacy-aoneci",
+      "path": ".changes/archive-legacy-aoneci.md",
+      "sha256": "2decb05fafab0034f85aefee93517c36bce4e45432a3d07527b2f86d6d195f71",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "batch-release-environment",
+      "path": ".changes/batch-release-environment.md",
+      "sha256": "5a12235de69600ac6fda06f4108c319a5b4fbe17c9b30e8e92701b743307c5fc",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "batch-release-recovery",
+      "path": ".changes/batch-release-recovery.md",
+      "sha256": "57052e85f3dd158be1af3a13ce8b787b14e1eea1aacd1b5cf4fee27d16c6381a",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "bootstrap-agent-handshake",
+      "path": ".changes/bootstrap-agent-handshake.md",
+      "sha256": "10d5046f598ebe823ab47ff4ab95bceed0091c9bfaf348133dfbaf10223d4e56",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "certification-legacy-release",
+      "path": ".changes/certification-legacy-release.md",
+      "sha256": "e414965ddb96b35b18c3c9c00ae1303724b25c8c762fc1353d199222fed6deb5",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "changelog-release-mvp",
+      "path": ".changes/changelog-release-mvp.md",
+      "sha256": "fe53a7910666fd84791b0f5cee4db3318f4a41a662a3508507a2f021f86db567",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-agent-task-authorization",
+      "path": ".changes/ci-agent-task-authorization.md",
+      "sha256": "15c09944eb577ae50872cd08b977e35f198be0fef485d0016615eaaa5ed29b77",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-artifact-download",
+      "path": ".changes/ci-artifact-download.md",
+      "sha256": "004b81fd8edd05e9863ec96e04b6b62563ea77c8580ab18df53ee5ee5e702091",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-docs-framework-version",
+      "path": ".changes/ci-docs-framework-version.md",
+      "sha256": "43c62e712c89f78daf16ba022ed444f68c3840c96c8d6d0b383ff12af2d46df3",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-local-package-artifacts",
+      "path": ".changes/ci-local-package-artifacts.md",
+      "sha256": "02bd2ec0d37201789294a05b95747bfd7ca9a95e6976ca1be91d1b4b44328c8e",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-platform-alignment",
+      "path": ".changes/ci-platform-alignment.md",
+      "sha256": "25abfd3ba083efe1fd6e071c7c023d135b9165401cc241f8c0f76ec3e0624e44",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-promotion-artifact-network",
+      "path": ".changes/ci-promotion-artifact-network.md",
+      "sha256": "bd871e93bdbad95815416041864d69d0cbb805d5351e2c5a399e9f117a04434f",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-toolchain-acceptance",
+      "path": ".changes/ci-toolchain-acceptance.md",
+      "sha256": "f0ba18f1fb9c29899ec5dbc91ecf04b9368fc5a68348865a61298468c81030ff",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-toolchain-archive-layout",
+      "path": ".changes/ci-toolchain-archive-layout.md",
+      "sha256": "f0663cc24ce7a6711e0f535f3aff47f79ec55d7c1a115ae89cdde13f8a883e6e",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-toolchain-curl-compat",
+      "path": ".changes/ci-toolchain-curl-compat.md",
+      "sha256": "eed7e4356c2fe6b6b325c16ce177e1419a567dbdb081b98ef3d63132ccd25106",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "ci-toolchain-registry-activation",
+      "path": ".changes/ci-toolchain-registry-activation.md",
+      "sha256": "b1008431aa573aee11d42873495fd99b5ddbc88a7033bb69be159b248e550fbe",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cicd-v2-foundation",
+      "path": ".changes/cicd-v2-foundation.md",
+      "sha256": "6f3a03913140e9f00a024390fe409368a00ba6219539c3beaacdc75462ca4e25",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cli-bundled-customer-skill",
+      "path": ".changes/cli-bundled-customer-skill.md",
+      "sha256": "74aa3f9e3819cae2888c8f3ef6b07e7526df3d1fab7003195855808fdc0bea0d",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cli-npm-publication",
+      "path": ".changes/cli-npm-publication.md",
+      "sha256": "76fdc27efaa570615a97597e0778ccb7f2152389ae415798107857521797744a",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "docs-patch-release-planning",
+      "path": ".changes/docs-patch-release-planning.md",
+      "sha256": "e554bbd6dcce99db0285dcf13dbc954bcc4f4dee045e9791f050932a20f3f6d2",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "docs-site-ci-check",
+      "path": ".changes/docs-site-ci-check.md",
+      "sha256": "0c07ff13c4e37e9925db09780d207977eb77192b1d8fcb15855d8d0f6ad0c9a7",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-bootstrap-checks",
+      "path": ".changes/github-bootstrap-checks.md",
+      "sha256": "c4f9f1e8897d57be689ec719931609ef3aaf6863749267cf9a331b503e6ac535",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-bootstrap-diagnostics",
+      "path": ".changes/github-bootstrap-diagnostics.md",
+      "sha256": "775c6c8a80ee48eff913dada38b357c9b3968c1db7ee989f3871b9f8bf0c833d",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-bootstrap-official-proxy",
+      "path": ".changes/github-bootstrap-official-proxy.md",
+      "sha256": "e1060b857e036e2ad2cb12406999c4fd82ee28a57a5259629605d36626b864fd",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-cli-gcc-toolset",
+      "path": ".changes/github-cli-gcc-toolset.md",
+      "sha256": "1407d78d1d559903baed6c22a04849198073a08c2cae44a2e4951867480b0476",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-cli-safe-directory",
+      "path": ".changes/github-cli-safe-directory.md",
+      "sha256": "3cccd8aaadab03d5cd951bfb21a21f718bee51dcca4023654b945273c8d6f719",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-native-python-go-sync",
+      "path": ".changes/github-native-python-go-sync.md",
+      "sha256": "c6be248586af429aa47c709cc84922f7cae25835fe4266ff6dbabd5315bb1b07",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-promotion-repository",
+      "path": ".changes/github-promotion-repository.md",
+      "sha256": "ef7d3a692d527e368f6b7aee72fbd20f4744c56cc2ba7412bdc96af51702905d",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "github-public-projection",
+      "path": ".changes/github-public-projection.md",
+      "sha256": "d50439593744764737eec8cd35f6434d3dec66686198ac63a73a98bc49ecff9c",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "go-mobile-conversation-scene-key",
+      "path": ".changes/go-mobile-conversation-scene-key.md",
+      "sha256": "54c79a3cc4263f0200bf5c23635286e63cb9040db1750816b1a29353f16133a9",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "go-race-test-stability",
+      "path": ".changes/go-race-test-stability.md",
+      "sha256": "24950b94ebc2ff85145ce897a8e0c53993a6abf6aa0bc3aaf6bf47c316574b12",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "local-promotion-recovery",
+      "path": ".changes/local-promotion-recovery.md",
+      "sha256": "8bada1b60c7dc3e64a37384206098b322fbc2d3971b33bbd4ff0bb9167786dca",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "multilanguage-release-preparation",
+      "path": ".changes/multilanguage-release-preparation.md",
+      "sha256": "6ca392dd9b8d127905b41f7dffa50bf23e9d25320660bb149d57332963ed66e0",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-artifact-source-mapping",
+      "path": ".changes/node-artifact-source-mapping.md",
+      "sha256": "c9b8fc80b9c6cc5f6618d9bc0ea7e41df8c00f3f76402e1c800378a568a07a3c",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-first-release-current-main",
+      "path": ".changes/node-first-release-current-main.md",
+      "sha256": "b79284d5a2fa4b57258dc03309b86cb1b9b70ef107169967fb550f61b7075e64",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-first-release",
+      "path": ".changes/node-first-release.md",
+      "sha256": "6546faf2c3fcd4b554c5487357c0bc34dff9f2a65713d59af5826b26eca43028",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-recovery-test-budget",
+      "path": ".changes/node-recovery-test-budget.md",
+      "sha256": "01f8d7457611390bf42bc828712226d3b95d41bed20b6967e4f1a85cf642eeed",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-release-draft-lookup",
+      "path": ".changes/node-release-draft-lookup.md",
+      "sha256": "df0740c150b763e3157e17c8835c5f391db27c2688da4398e3fe8672286775ca",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-release-draft-read-identity",
+      "path": ".changes/node-release-draft-read-identity.md",
+      "sha256": "f1d9e8d9b26097b41d69a5e7ffe67db248a27476b96f8b1fd1644bc2071c078f",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-release-human-merge-approval",
+      "path": ".changes/node-release-human-merge-approval.md",
+      "sha256": "7db054a278f3516ff17e900badfe9583e12098c1b25f1e3d1d11b8f3a07c03ea",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-release-pr-run-identity",
+      "path": ".changes/node-release-pr-run-identity.md",
+      "sha256": "8f6c35d31161329191196ffc787c8078a265a22cef88e7dcb5e0343b0a4522dd",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-release-preflight-job-names",
+      "path": ".changes/node-release-preflight-job-names.md",
+      "sha256": "09e53d8bd3e51f706a8cd88fd65dd3ad2c4337776946c0dbc253acabe5a4b00d",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node22-support",
+      "path": ".changes/node22-support.md",
+      "sha256": "a2b26316062a82506574c1d71fa207f6aa0eea8f27c1265d59854cf85f0fb588",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "npm-release-control-worktree",
+      "path": ".changes/npm-release-control-worktree.md",
+      "sha256": "5dd96e3299dcf7b59c2f66ec33a7df8767278e8ab82c79f28ed59a78908dfeeb",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "promote-certification-artifact-path",
+      "path": ".changes/promote-certification-artifact-path.md",
+      "sha256": "0ea6cf00237470e3ab6ce98ed34ef00d49c4881b8bbe0001a3578d969d655054",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "promotion-read-retries",
+      "path": ".changes/promotion-read-retries.md",
+      "sha256": "6af8596404c773b8ffdc7e233b9b4af12f58f8e6614da7240273e989e0b6ec87",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "public-doc-navigation-link",
+      "path": ".changes/public-doc-navigation-link.md",
+      "sha256": "f5d7909ac3bb168bdbde8993d7586b4655f4d7bc06de9615fc864b914def88d5",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "public-llms-index-link",
+      "path": ".changes/public-llms-index-link.md",
+      "sha256": "7ad95e7c40086a628506d9abd27394cc934a4fb0fd991f50dbb4ccc8ea81dec0",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "public-projection-ci-recovery",
+      "path": ".changes/public-projection-ci-recovery.md",
+      "sha256": "ec6c47e9d0499be9bd22f585a16aeac0b439112d64c051f9ca145cd9f3d21250",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "release-notes-unit-scope",
+      "path": ".changes/release-notes-unit-scope.md",
+      "sha256": "eef0be5e513771329c558598a278126aafefc5c727e04251898d997bc56fc972",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "release-publish-agent-entry",
+      "path": ".changes/release-publish-agent-entry.md",
+      "sha256": "c93afe42d93bac59d6427de4b24c91c8fabe8fc22e8a0c36ee2fced58467000c",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "release-publish-artifact-paths",
+      "path": ".changes/release-publish-artifact-paths.md",
+      "sha256": "fd783603edc57476074ab333f5ea2cc48029cadba40e42e411bce84400fd1d47",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "remove-candidate-workflow",
+      "path": ".changes/remove-candidate-workflow.md",
+      "sha256": "2adae88a87d1247728cd75adfffe25dd600a37feed6305f3c6ea8b039f96b118",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "repository-release-skill",
+      "path": ".changes/repository-release-skill.md",
+      "sha256": "b85f217614111a174dad66bafecdce5b45e31e204f1fb9cf7307f734d527532a",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "shared-app-auto-merge",
+      "path": ".changes/shared-app-auto-merge.md",
+      "sha256": "60dc6e79b9e71aef5fa8ca60432c2c2c3cc66f356fcceed7536801cb1046e373",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "shared-app-promotion-check",
+      "path": ".changes/shared-app-promotion-check.md",
+      "sha256": "00aa20f498fb19eaa0a2a9a86984e19326ee6ec15015797d5075f3c6f6c7244f",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    }
+  ],
+  "deferredUnits": [
+    "js-sdk",
+    "java-sdk",
+    "go-mobile"
+  ]
+}

@@ -46,6 +46,18 @@ def zipped(value, filename='public-acceptance.json'):
 
 
 class BatchTests(unittest.TestCase):
+    def npm_audits(self, args, plan, mapping, manifest, consumed=False):
+        for selected in b.npm_units(plan):
+            row = next(item for item in manifest['artifacts'] if item['releaseUnit'] == selected['unit'])
+            data = (Path(args.output) / row['file']).read_bytes()
+            audit = {**mapping, 'unit': row['unit'], 'planSha256': manifest['planSha256'],
+                     'registry': b.d.PUBLIC_REGISTRY, 'package': selected['name'], 'version': selected['version'],
+                     'tag': 'latest', 'candidateFilename': row['file'], 'candidateSha256': row['sha256'],
+                     'candidateFiles': b.d.file_index(b.d.archive_files(data)), 'consumer': 'passed'}
+            if consumed:
+                audit.update(status='verified-consumer', remoteConsumer='passed', remoteSha256=row['sha256'])
+            b.d.write_json(b.npm_audit_path(args, selected['unit']), audit)
+
     def bundle(self, root, units=('js-sdk', 'cli', 'java-sdk', 'go-mobile')):
         root = root.resolve()
         plan, mapping = plan_fixture(units), mapping_fixture()
@@ -60,12 +72,22 @@ class BatchTests(unittest.TestCase):
             suffix = '.tgz' if unit in ('node', 'cli') else '.tar.gz'
             filename = slot + '-1.0.0' + suffix
             data = ('真实制品替身-' + slot).encode()
-            if unit == 'node':
+            if unit in ('node', 'cli'):
+                sdk = {'package.json': b.json_bytes({'name': b.d.PUBLIC_NAME, 'version': '1.0.0', 'exports': {'.': './dist/index.mjs'}}),
+                       **{name: b'compiled fixture' for name in ('dist/index.js', 'dist/index.mjs', 'dist/index.d.ts', 'dist-browser/index.mjs')}}
+                files = {**sdk, 'README.md': data}
+                if unit == 'cli':
+                    files = {'package.json': b.json_bytes({'name': b.d.PUBLIC_CLI_NAME, 'version': '1.0.0',
+                                'repository': {'type': 'git', 'url': 'https://github.com/' + b.d.REPOSITORY},
+                                'bin': {'wuying': 'bin/wuying.mjs'}, 'bundleDependencies': [b.d.PUBLIC_NAME]}),
+                             'bin/wuying.mjs': b'// CLI fixture', 'src/sdk-build.json': b.json_bytes({'revision': Q}),
+                             **{'node_modules/@wuying-team/wuying-sdk/' + name: value for name, value in sdk.items()}}
                 output = io.BytesIO()
                 with tarfile.open(fileobj=output, mode='w:gz') as archive:
-                    entry = tarfile.TarInfo('package/README.md')
-                    entry.size = len(data)
-                    archive.addfile(entry, io.BytesIO(data))
+                    for path, value in files.items():
+                        entry = tarfile.TarInfo('package/' + path)
+                        entry.size = len(value)
+                        archive.addfile(entry, io.BytesIO(value))
                 data = output.getvalue()
             (directory / filename).write_bytes(data)
             release_unit = {'node': 'js-sdk', 'go': 'go-mobile', 'android': 'go-mobile', 'ios': 'go-mobile'}.get(unit, unit + '-sdk' if unit == 'java' else unit)
@@ -194,7 +216,7 @@ class BatchTests(unittest.TestCase):
 
     def test_finish_creates_one_formal_release_without_draft(self):
         with tempfile.TemporaryDirectory() as temporary:
-            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('cli',))
+            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('java-sdk',))
             args = SimpleNamespace(commit=Q, batch=BATCH, output=str(directory), audit=Path(temporary) / 'receipt.json')
             release = {'id': 12, 'draft': False, 'prerelease': False, 'html_url': 'https://fixture.invalid/release'}
             state = {'release': None}
@@ -223,7 +245,8 @@ class BatchTests(unittest.TestCase):
             audit = {**mapping, 'planSha256': digest, 'registry': b.d.PUBLIC_REGISTRY, 'package': b.d.PUBLIC_NAME,
                      'version': '1.0.0', 'tag': 'latest', 'candidateFilename': row['file'],
                      'candidateSha256': row['sha256'], 'consumer': 'passed'}
-            args = SimpleNamespace(output=str(directory), node_audit=root / 'node-audit.json', commit=Q)
+            args = SimpleNamespace(output=str(directory), node_audit=root / 'node-audit.json', cli_audit=root / 'cli-audit.json', commit=Q)
+            self.npm_audits(args, plan, mapping, manifest)
             env = {'NPM_PUBLISH_ENABLED': 'true', 'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://fixture.invalid',
                    'ACTIONS_ID_TOKEN_REQUEST_TOKEN': '测试临时身份'}
             with patch.dict(os.environ, env, clear=True), patch.object(b, 'write_gate'), \
@@ -232,7 +255,7 @@ class BatchTests(unittest.TestCase):
                  patch.object(b.d, 'command', return_value=b'11.5.2') as command, patch.object(b.d, 'publish_and_verify') as publish:
                 b.d.write_json(args.node_audit, audit)
                 b.publish_node(args)
-                self.assertEqual(publish.call_count, 1)
+                self.assertEqual(publish.call_count, 2)
                 for changed in [{'package': b.CONFIG['units']['cli']['name'], 'candidateFilename': cli['file'], 'candidateSha256': cli['sha256']},
                                 {'registry': b.d.INTERNAL_REGISTRY}, {'version': '2.0.0'}, {'tag': 'next'},
                                 {'sourceRunAttempt': 2}, {'planSha256': '0' * 64}, {'candidateSha256': '0' * 64}]:
@@ -271,6 +294,85 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(set(result['units'][0]['channels']), {'npm', 'githubRelease'})
                 command.assert_not_called()
 
+    def test_cli_only_and_combined_npm_publication_consumer_and_finish(self):
+        for units in [('cli',), ('js-sdk', 'cli')]:
+            with self.subTest(units=units), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                plan, mapping, manifest, directory = self.bundle(root, units)
+                args = SimpleNamespace(output=str(directory), node_audit=root / 'node-audit.json', cli_audit=root / 'cli-audit.json',
+                                       audit=root / 'receipt.json', commit=Q, batch=BATCH, branch='main', check_public_copy=False)
+                self.npm_audits(args, plan, mapping, manifest)
+                remote_data = {row['package']: (directory / row['file']).read_bytes() for row in manifest['artifacts']}
+                state = {'package': None}
+                class Registry:
+                    def package(self, name):
+                        state['package'] = name
+                        return {'dist-tags': {'latest': '1.0.0'}, 'versions': {'1.0.0': {}}}
+                    def download(self, value): return remote_data[state['package']]
+                def publish(audit, archive, registry, save):
+                    self.assertEqual(archive.read_bytes(), remote_data[audit['package']])
+                    audit.update(status='verified', remoteSha256=b.d.digest(archive.read_bytes()))
+                    save(audit)
+                env = {'NPM_PUBLISH_ENABLED': 'true', 'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://fixture.invalid',
+                       'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'synthetic'}
+                with patch.dict(os.environ, env, clear=True), patch.object(b, 'write_gate'), \
+                     patch.object(b, 'verified_inputs', return_value=(plan, manifest['planSha256'], mapping)), \
+                     patch.object(b.d, 'Registry', return_value=Registry()), patch.object(b.d, 'command', return_value=b'11.5.2'), \
+                     patch.object(b.d, 'publish_and_verify', side_effect=publish) as upload, \
+                     patch.object(b.d.artifacts, 'npm_consumer') as consumer, patch.object(b.d, 'GitHub'), \
+                     patch.object(b, 'optional', return_value={'id': 12}), \
+                     patch.object(b, 'verify_release', return_value={'id': 12, 'html_url': 'https://fixture.invalid/release'}) as release:
+                    b.publish_node(args)
+                    self.assertEqual(upload.call_count, len(units))
+                    with self.assertRaises(ValueError): b.finish(args)
+                    release.assert_not_called()
+                    b.verify_npm(args)
+                    self.assertEqual([call.args[0] for call in consumer.call_args_list],
+                                     [b.SLOTS[unit][0][0] for unit in units])
+                    b.finish(args)
+                    receipt = b.d.read_json(args.audit)
+                    self.assertEqual({item['unit'] for item in receipt['units']}, set(units))
+                    self.assertTrue(all(set(item['channels']) == {'npm', 'githubRelease'} for item in receipt['units']))
+                    # A failed CLI consumer blocks the entire formal Release, even when SDK succeeded.
+                    cli_audit = b.d.read_json(args.cli_audit)
+                    b.d.write_json(args.cli_audit, {**cli_audit, 'remoteConsumer': 'failed'})
+                    release.reset_mock()
+                    with self.assertRaises(ValueError): b.finish(args)
+                    release.assert_not_called()
+
+    def test_cli_preflight_uses_fixed_ci_package_and_rejects_missing_bundled_sdk(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            plan, mapping, manifest, directory = self.bundle(root, ('cli',))
+            plan['packages'][0]['distribution'] = {'npm': True, 'githubRelease': True,
+                                                  'npmRegistry': b.d.PUBLIC_REGISTRY, 'npmTag': 'latest'}
+            (root / 'releases' / (BATCH + '.json')).write_bytes(b.json_bytes(plan))
+            sources = {'cli': {'id': 1, 'name': 'cli-package', 'directory': root / 'inputs/cli'}}
+            args = SimpleNamespace(output=root / 'prepared', cli_audit=root / 'cli-audit.json', audit=root / 'audit.json',
+                                   branch='main', batch=BATCH, run_id='100', commit=Q)
+            def git(*args):
+                if args[0] == 'status': return ''
+                return mapping['publicTree'] if args[-1] == 'HEAD^{tree}' else Q
+            with patch.dict(os.environ, {'GITHUB_REPOSITORY': b.d.REPOSITORY}, clear=True), \
+                 patch.object(b, 'ROOT', root), patch.object(b.d, 'git', side_effect=git), \
+                 patch.object(b, 'load_plan', return_value=(plan, b.d.digest(b.json_bytes(plan)))), \
+                 patch.object(b, 'release_gate', return_value=mapping), patch.object(b.d, 'GitHub'), \
+                 patch.object(b, 'download_sources', return_value=sources):
+                b.preflight(args)
+            audit = b.d.read_json(args.cli_audit)
+            self.assertEqual(audit['package'], b.d.PUBLIC_CLI_NAME)
+            self.assertEqual(audit['unit'], 'cli')
+            self.assertEqual(audit['candidateSha256'], manifest['artifacts'][0]['sha256'])
+            files = b.d.archive_files((args.output / audit['candidateFilename']).read_bytes())
+            self.assertEqual(b.d.metadata(files, 'cli')['bin'], {'wuying': 'bin/wuying.mjs'})
+            changed = dict(files)
+            package = json.loads(changed['package.json'])
+            package['repository']['url'] = 'https://github.com/other/repository'
+            changed['package.json'] = b.json_bytes(package)
+            with self.assertRaisesRegex(ValueError, 'OIDC 发布仓库'): b.d.metadata(changed, 'cli')
+            files.pop('node_modules/@wuying-team/wuying-sdk/dist/index.mjs')
+            with self.assertRaises(ValueError): b.d.metadata(files, 'cli')
+
     def test_completion_rechecks_authoritative_release_and_rejects_missing_units(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -278,7 +380,9 @@ class BatchTests(unittest.TestCase):
             public = {'schemaVersion': 1, 'status': 'public-verified', 'batchId': BATCH, **mapping,
                       'publicRunId': '200', 'releaseId': 12, 'planSha256': manifest['planSha256'],
                       'manifestSha256': b.d.artifacts.sha(directory / 'release-manifest.json'),
-                      'units': [{'unit': 'cli', 'version': '1.0.0', 'channels': {'githubRelease': {'status': 'verified', 'releaseId': 12}}}]}
+                      'units': [{'unit': 'cli', 'version': '1.0.0', 'channels': {
+                          'githubRelease': {'status': 'verified', 'releaseId': 12},
+                          'npm': {'status': 'verified', 'consumer': 'passed', 'sha256': manifest['artifacts'][0]['sha256']}}}]}
             assets = [{'name': file.name, 'id': index} for index, file in enumerate(directory.iterdir())]
             release = {'id': 12, 'tag_name': plan['releaseTag'], 'name': 'Wuying SDK ' + BATCH,
                        'body': b.release_notes(plan), 'draft': False, 'prerelease': False, 'assets': assets}
@@ -299,8 +403,12 @@ class BatchTests(unittest.TestCase):
                 return (directory / next(item['name'] for item in assets if item['id'] == index)).read_bytes()
             with patch.object(b.d, 'GitHub', return_value=API()), patch.object(b.d, 'command', side_effect=command), \
                  patch.object(b.d, 'successful_run', return_value=({'head_branch': 'main', 'event': 'workflow_run', 'run_attempt': 1, 'run_started_at': '2026-12-03T00:00:00Z'}, [])) as successful, \
-                 patch.object(b.d, 'require_jobs'), patch.object(b.d, 'github_gate', return_value=mapping):
+                 patch.object(b.d, 'require_jobs'), patch.object(b.d, 'github_gate', return_value=mapping), \
+                 patch.object(b.d, 'Registry') as registry:
+                registry.return_value.package.return_value = {'versions': {'1.0.0': {}}}
+                registry.return_value.download.return_value = (directory / manifest['artifacts'][0]['file']).read_bytes()
                 self.assertEqual(b.completion(public)['status'], 'completed')
+                registry.return_value.package.assert_called_with(b.d.PUBLIC_CLI_NAME)
                 self.assertEqual(successful.call_args.args[2], Q)
                 public['controlCommit'] = 'f' * 40
                 self.assertEqual(b.completion(public)['status'], 'completed')
