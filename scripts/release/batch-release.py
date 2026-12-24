@@ -83,6 +83,15 @@ def artifact_slots(plan):
     return [slot for unit in plan['packages'] if unit['publishRequired'] for slot in SLOTS[unit['unit']]]
 
 
+def npm_units(plan):
+    return [item for item in plan['packages'] if item['publishRequired'] and 'npm' in item['requiredChannels']]
+
+
+def npm_audit_path(args, unit):
+    require(unit in ('js-sdk', 'cli'), '未知 npm 发布单元')
+    return args.node_audit if unit == 'js-sdk' else args.cli_audit
+
+
 def release_gate(api, commit, run_id, plan):
     return d.github_gate(api, commit, run_id, required_units={
         item['unit'] for item in plan['packages'] if item['publishRequired']})
@@ -208,11 +217,22 @@ def preflight(args):
     with tempfile.TemporaryDirectory(prefix='wuying-batch-inputs-') as temporary:
         sources = download_sources(api, mapping, plan, Path(temporary))
         manifest = assemble(plan, mapping, sources, Path(args.output))
-        if any(item['unit'] == 'js-sdk' and item['publishRequired'] for item in plan['packages']):
-            source = sources['node']['directory']
-            row, files = d.source_bundle(source, 'github', args.run_id, args.commit)
-            d.distribution_plan(ROOT / 'releases' / (args.batch + '.json'), row['version'], args.batch)
-            d.write_json(args.node_audit, {'schemaVersion': 1, **mapping, 'registry': d.PUBLIC_REGISTRY, 'package': d.PUBLIC_NAME,
+        for selected in npm_units(plan):
+            unit = selected['unit']
+            slot = SLOTS[unit][0][0]
+            source = sources[slot]['directory']
+            row = d.artifacts.verify_directory(source, slot, '-', 'github', args.run_id, args.commit)
+            files = d.archive_files((source / row['file']).read_bytes())
+            package = d.metadata(files, slot)
+            require(package['name'] == selected['name'] and package['version'] == selected['version'], 'npm 原包身份不匹配')
+            distribution = selected.get('distribution', {})
+            require(distribution.get('npm') is True and distribution.get('githubRelease') is True
+                    and distribution.get('npmRegistry') == d.PUBLIC_REGISTRY and distribution.get('npmTag') == 'latest',
+                    'npm 分发配置不匹配')
+            if unit == 'js-sdk':
+                d.distribution_plan(ROOT / 'releases' / (args.batch + '.json'), row['version'], args.batch)
+            d.write_json(npm_audit_path(args, unit), {'schemaVersion': 1, **mapping, 'unit': slot,
+                'registry': d.PUBLIC_REGISTRY, 'package': selected['name'],
                 'version': row['version'], 'tag': 'latest', 'batchId': args.batch, 'planSha256': digest,
                 'candidateFilename': row['file'], 'candidateSha256': row['sha256'], 'candidateFiles': d.file_index(files),
                 'consumer': 'passed', 'status': 'prepared'})
@@ -269,17 +289,17 @@ def write_gate(args, environment='release-production'):
                 '固定发布源码不是控制提交的 main 祖先')
 
 
-def verify_node_audit(args, plan, digest, mapping):
-    node = next((item for item in plan['packages'] if item['unit'] == 'js-sdk' and item['publishRequired']), None)
-    require(node is not None, '本批次不包含需要发布的 Node 单元')
+def verify_npm_audit(args, plan, digest, mapping, selected):
+    slot = SLOTS[selected['unit']][0][0]
     manifest = d.read_json(Path(args.output) / 'release-manifest.json')
-    row = next(item for item in manifest['artifacts'] if item['unit'] == 'node')
-    audit = d.read_json(args.node_audit)
+    row = next(item for item in manifest['artifacts'] if item['unit'] == slot)
+    audit = d.read_json(npm_audit_path(args, selected['unit']))
     require(all(audit.get(key) == value for key, value in mapping.items()) and audit.get('planSha256') == digest
-            and audit.get('registry') == d.PUBLIC_REGISTRY and audit.get('package') == d.PUBLIC_NAME
-            and audit.get('version') == node['version'] and audit.get('tag') == 'latest'
+            and audit.get('registry') == d.PUBLIC_REGISTRY and audit.get('package') == selected['name']
+            and audit.get('unit', 'node') == slot
+            and audit.get('version') == selected['version'] and audit.get('tag') == 'latest'
             and audit.get('candidateFilename') == row['file'] and audit.get('candidateSha256') == row['sha256']
-            and audit.get('consumer') == 'passed', 'npm 审计不对应本批 Node 的固定原制品')
+            and audit.get('consumer') == 'passed', 'npm 审计不对应本批单元的固定原制品')
     d.verify_candidate(args.output, audit)
     return audit
 
@@ -288,11 +308,25 @@ def publish_node(args):
     write_gate(args, 'npm-production')
     require(os.environ.get('NPM_PUBLISH_ENABLED') == 'true', '公共 npm 尚未启用')
     plan, digest, mapping = verified_inputs(args)
-    audit = verify_node_audit(args, plan, digest, mapping)
+    selected = npm_units(plan)
+    require(selected, '本批次不包含 npm 发布单元')
+    audits = [(item, verify_npm_audit(args, plan, digest, mapping, item)) for item in selected]
     require(d.command(['npm', '--version']).decode().strip() == '11.5.2', 'npm 发布工具链不匹配')
     require(not os.environ.get('NODE_AUTH_TOKEN') and not os.environ.get('NPM_TOKEN')
             and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL') and os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN'), 'OIDC 缺失或混入长期凭据')
-    d.publish_and_verify(audit, Path(args.output) / audit['candidateFilename'], d.Registry(d.PUBLIC_REGISTRY), lambda value: d.write_json(args.node_audit, value))
+    for item, audit in audits:
+        path = npm_audit_path(args, item['unit'])
+        d.publish_and_verify(audit, Path(args.output) / audit['candidateFilename'], d.Registry(d.PUBLIC_REGISTRY),
+                             lambda value: d.write_json(path, value))
+
+
+def verify_npm(args):
+    require(not os.environ.get('NODE_AUTH_TOKEN') and not os.environ.get('NPM_TOKEN'), '消费者不得持有写凭据')
+    plan, digest, mapping = verified_inputs(args)
+    for item in npm_units(plan):
+        verify_npm_audit(args, plan, digest, mapping, item)
+        d.verify_remote_npm(argparse.Namespace(source=args.output, audit=npm_audit_path(args, item['unit']),
+            commit=args.commit, branch=args.branch, check_public_copy=args.check_public_copy))
 
 
 def finish(args):
@@ -301,15 +335,16 @@ def finish(args):
     directory, api = Path(args.output), d.GitHub()
     manifest = d.read_json(directory / 'release-manifest.json')
     require(manifest['planSha256'] == digest and all(manifest.get(key) == value for key, value in mapping.items()), '批次来源或计划改变')
-    node = next((item for item in plan['packages'] if item['unit'] == 'js-sdk' and item['publishRequired']), None)
-    if node:
-        audit = verify_node_audit(args, plan, digest, mapping)
+    audits = {}
+    for selected in npm_units(plan):
+        audit = verify_npm_audit(args, plan, digest, mapping, selected)
         require(audit.get('status') == 'verified-consumer' and audit.get('remoteConsumer') == 'passed'
-                and audit.get('publicCommit') == args.commit and audit.get('planSha256') == digest, 'Node 尚未安装验收')
+                and audit.get('publicCommit') == args.commit and audit.get('planSha256') == digest, 'npm 单元尚未安装验收')
         remote = d.Registry(d.PUBLIC_REGISTRY)
-        package = remote.package(d.PUBLIC_NAME)
-        require(package['dist-tags'].get('latest') == node['version']
-                and d.digest(remote.download(package['versions'][node['version']])) == audit['candidateSha256'], 'npm 精确版本回读不一致')
+        package = remote.package(selected['name'])
+        require(package['dist-tags'].get('latest') == selected['version']
+                and d.digest(remote.download(package['versions'][selected['version']])) == audit['candidateSha256'], 'npm 精确版本回读不一致')
+        audits[selected['unit']] = audit
     release = optional(api, 'releases/tags/' + plan['releaseTag'])
     if release is None:
         existing = optional(api, 'git/ref/tags/' + plan['releaseTag'])
@@ -327,8 +362,8 @@ def finish(args):
     units = []
     for unit in plan['packages']:
         channels = {'githubRelease': {'status': 'verified', 'releaseId': release['id']}} if unit['publishRequired'] else {}
-        if unit['unit'] == 'js-sdk' and unit['publishRequired']:
-            channels['npm'] = {'status': 'verified', 'sha256': audit['remoteSha256'], 'consumer': 'passed'}
+        if unit['unit'] in audits:
+            channels['npm'] = {'status': 'verified', 'sha256': audits[unit['unit']]['remoteSha256'], 'consumer': 'passed'}
         units.append({'unit': unit['unit'], 'version': unit['version'], 'channels': channels})
     receipt = {'schemaVersion': 1, 'status': 'public-verified', 'batchId': args.batch, **mapping, 'planSha256': digest,
                'controlCommit': d.full_sha(os.environ.get('GITHUB_SHA') or args.commit),
@@ -534,11 +569,11 @@ def completion(receipt):
             require(unit['channels'].get('githubRelease') == {'status': 'verified', 'releaseId': public['releaseId']}, 'Release 渠道记录不匹配')
         if 'npm' in definition['requiredChannels']:
             registry = d.Registry(d.PUBLIC_REGISTRY)
-            remote = registry.package(d.PUBLIC_NAME)
-            expected_node = next(row for row in manifest['artifacts'] if row['unit'] == 'node')
+            remote = registry.package(definition['name'])
+            expected_package = next(row for row in manifest['artifacts'] if row['releaseUnit'] == unit['unit'])
             require(unit['channels']['npm'].get('consumer') == 'passed'
                     and unit['version'] in remote['versions']
-                    and d.digest(registry.download(remote['versions'][unit['version']])) == unit['channels']['npm']['sha256'] == expected_node['sha256'], 'npm 正式版本摘要改变')
+                    and d.digest(registry.download(remote['versions'][unit['version']])) == unit['channels']['npm']['sha256'] == expected_package['sha256'], 'npm 正式版本摘要改变')
         require(all(unit['channels'].get(channel, {}).get('status') == 'verified' for channel in definition['requiredChannels']), '正式渠道不完整')
     return result
 
@@ -563,11 +598,13 @@ def fetch_completion(public_run_id, anpm_run_id=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['preflight', 'publish-node', 'finish', 'complete', 'verify-completion', 'fetch-completion'])
+    parser.add_argument('mode', choices=['preflight', 'publish-node', 'verify-npm', 'finish', 'complete', 'verify-completion', 'fetch-completion'])
     parser.add_argument('--batch'); parser.add_argument('--commit'); parser.add_argument('--run-id')
     parser.add_argument('--branch', default='main'); parser.add_argument('--output', default='_output/batch-release')
     parser.add_argument('--audit', default='.ci-results/batch-release/public-acceptance.json')
     parser.add_argument('--node-audit', default='.ci-results/batch-release/node-audit.json')
+    parser.add_argument('--cli-audit', default='.ci-results/batch-release/cli-audit.json')
+    parser.add_argument('--check-public-copy', action='store_true')
     parser.add_argument('--receipt-stdin', action='store_true')
     parser.add_argument('--public-run-id'); parser.add_argument('--anpm-run-id')
     parser.add_argument('--release-root')
@@ -590,6 +627,7 @@ def main():
         return
     if args.mode == 'preflight': preflight(args)
     elif args.mode == 'publish-node': publish_node(args)
+    elif args.mode == 'verify-npm': verify_npm(args)
     else: finish(args)
 
 

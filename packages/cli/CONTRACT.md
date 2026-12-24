@@ -221,13 +221,17 @@ Real cloud provisioning and production collection/SLS still need separate accept
 
 ## Customer Skills
 
-The CLI package ships `wuying-remote-desktop` and `wuying-cloud-resources`, including
-the references each entrypoint links to. `codex install` installs both into the chosen
+The CLI package owns and ships `wuying-cli`, `wuying-remote-desktop` and
+`wuying-cloud-resources`, including the references and metadata each entrypoint uses.
+`wuying-cli` covers installation, authorization and conversation workflows; its source
+is `packages/cli/skills/wuying-cli/`, released with the CLI rather than maintained in Gateway.
+`codex install` installs all three into the chosen
 user/project Skill directory, with a machine-local executable fallback. It preflights
-both destinations and only replaces files in CLI-managed directories; it refuses
+all destinations and only replaces files in CLI-managed directories; it refuses
 unmanaged destinations and symbolic links in managed paths. Extra customer files are
 preserved. The legacy singular `skillPath` result remains the remote-desktop entry;
-the additive `skills` array reports both entries.
+the additive `skills` array reports all installed entries, preserving the original two
+entries and appending `wuying-cli`.
 
 Skills are instructions for the existing public CLI. They do not grant credentials,
 change permission policy or resource state ownership, or implement a second transport.

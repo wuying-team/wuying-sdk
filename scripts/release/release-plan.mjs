@@ -203,8 +203,10 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
     const version = firstRelease ? (initialVersions[unit] ?? metadata.definition.initialVersion ?? baseline) : bumpVersion(baseline, bump);
     versionParts(version);
     const publishRequired = firstRelease || bump !== 'none';
-    const distribution = { githubRelease: publishRequired, npm: unit === 'js-sdk' && publishRequired };
-    if (unit === 'js-sdk') Object.assign(distribution, { npmRegistry: 'https://registry.npmjs.org', npmTag: 'latest', anpm: {
+    const npm = metadata.definition.channels.includes('npm') && publishRequired;
+    const distribution = { githubRelease: publishRequired, npm };
+    if (npm) Object.assign(distribution, { npmRegistry: 'https://registry.npmjs.org', npmTag: 'latest' });
+    if (unit === 'js-sdk') Object.assign(distribution, { anpm: {
       name: '@ali/wuying-sdk', registry: 'https://registry.anpm.alibaba-inc.com', stableVersion: version,
       stableTag: 'latest', previewTag: 'next', enabled: false, authentication: 'blocked-pending-official-noninteractive-auth',
     } });
@@ -223,8 +225,16 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
     } else if (metadata.definition.kind === 'maven') {
       await addChange(metadata.definition.versionFile, Buffer.from(metadata.bytes.toString().replace(`<version>${metadata.value}</version>`, `<version>${version}</version>`)));
     } else await addChange(metadata.definition.versionFile, Buffer.from(version + '\n'));
-    const notes = items.map((fragment) => `### ${fragment.parsed.category}\n\n${fragment.parsed.body}`);
+    const notes = items.filter((fragment) => fragment.parsed.packages[unit] !== 'none')
+      .map((fragment) => `### ${fragment.parsed.category} (${fragment.id})\n\n${fragment.parsed.body}`);
     if (unit === 'cli' && linkedCli) notes.push('### changed\n\n更新内嵌 Node SDK，命令行能力及本地 SDK 引用规则保持不变。');
+    const scope = publishRequired
+      ? `本批计划发布 ${metadata.definition.name} ${version}；正式渠道：${packages.at(-1).requiredChannels.join('、')}。`
+      : '本单元没有需要单独发布的变更，本批不发布新版本。';
+    const context = notes.length
+      ? '\n\n以下为本批选中变更片段的历史记录；文中的“当前”“暂时”等时间限定属于片段编写时背景，不替代本批的包、版本、渠道和发布授权。'
+      : '';
+    notes.unshift(`### 本批发布范围\n\n${scope}${context}`);
     packages.at(-1).releaseNotes = notes.join('\n\n');
     if (publishRequired) {
       const logPath = `${metadata.definition.directory}/CHANGELOG.md`;

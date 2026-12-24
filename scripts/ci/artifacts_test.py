@@ -620,7 +620,10 @@ class ArtifactsTests(unittest.TestCase):
         self.assertNotIn("WUYING_NPM_INITIAL_TOKEN", github)
         consumer = github.split("  consumer:\n", 1)[1].split("  finish:\n", 1)[0]
         self.assertNotIn("secrets.", consumer)
-        self.assertIn("verify-remote-npm", consumer)
+        self.assertIn("batch-release.py verify-npm", consumer)
+        self.assertIn("--node-audit .ci-results/batch-publication/node-audit.json", consumer)
+        self.assertIn("--cli-audit .ci-results/batch-publication/cli-audit.json", consumer)
+        self.assertIn("path: .ci-results/batch-publication/*-audit.json", consumer)
         self.assertNotIn("contents: write", publish)
         self.assertNotIn("--draft", github)
         self.assertNotIn("WUYING_ARCHIVE_GH_READ_TOKEN", github)

@@ -4,7 +4,7 @@
 
 ## 入口与依赖
 - `bin/wuying.mjs` 为命令入口，`src/` 为实现，`test/` 为合同与持久化测试。
-- 接入与行为边界见 [README](README.md)、[CONTRACT](CONTRACT.md)；Agent 使用指南在 `skills/wuying-remote-desktop/SKILL.md`。
+- 接入与行为边界见 [README](README.md)、[CONTRACT](CONTRACT.md)；安装/授权/会话指南在 `skills/wuying-cli/SKILL.md`，专项指南保留在 `skills/wuying-remote-desktop/` 和 `skills/wuying-cloud-resources/`。这些技能由 CLI 唯一维护，随 npm/tgz 发布。
 - 依赖 `file:../js-sdk`，打包 Node SDK；运行时仅使用公开 `@wuying-team/wuying-sdk` 入口。
 - 首发包名为 `@wuying-team/wuying-cli`，SDK 依赖为 `@wuying-team/wuying-sdk`；保持兄弟关系及锁文件的本地 `file:../js-sdk` 引用，不改依赖版本、命令和退出码。
 

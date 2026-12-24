@@ -52,7 +52,7 @@ def load(path):
 def expected_channels(unit, publish_required=True):
     if not publish_required:
         return []
-    return ["npm", "githubRelease"] if unit == "js-sdk" else ["githubRelease"]
+    return load(ROOT / "scripts/release/release-units.json")["units"][unit]["channels"]
 
 
 def validate_plan(plan, batch=None):

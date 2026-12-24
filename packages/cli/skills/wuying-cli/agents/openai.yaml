@@ -1,0 +1,3 @@
+interface:
+  display_name: "Wuying CLI 会话助手"
+  short_description: "安装构建并授权 Wuying CLI，完成远端 Agent 会话与任务恢复"
