@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile, rm, unlink } from 'node:fs/promise
 import path from 'node:path';
 import os from 'node:os';
 import { test } from 'node:test';
-import { archive, bumpVersion, discover, prepare, validateGeneratedRequest, validatePlan, verifyCompletion, writeReport } from './release-plan.mjs';
+import { archive, bumpVersion, discover, prepare, reauthorize, regenerate, validateGeneratedRequest, validatePlan, verifyCompletion, writeReport } from './release-plan.mjs';
 import { fragmentBytes, hash, historyIndex, key } from './release-history.mjs';
 import { renderFragment, validateRepository } from './change-fragment.mjs';
 const SOURCE = 'a'.repeat(40);
@@ -80,6 +80,59 @@ async function publishedV2(t, { cli = false } = {}) {
   return { root, git, commit, source, publishedSource, plan, result,
     documentation: { baselineBatch: '20261202.1', fragmentId: 'public-docs' } };
 }
+
+test('原 CLI 批次重新授权只增加来源记录，重生成及 MR 校验拒绝篡改和夹带', async (t) => {
+  const root = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q'); git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid');
+  git('config', 'core.hooksPath', '/dev/null');
+  const commit = () => { git('add', '.'); git('commit', '-qm', 'fixture'); return git('rev-parse', 'HEAD'); };
+  await fragment(root, 'cli-first', { cli: 'minor' });
+  const base = commit();
+  const first = await prepare({ root, source: base, batch: '20261224.1', units: ['cli'] });
+  await apply(root, first); const source = commit();
+  const planBefore = await readFile(path.join(root, 'releases/20261224.1.json'));
+  const report = await reauthorize({ root, source, batch: '20261224.1', historyRef: source });
+  assert.equal(report.files.length, 1);
+  assert.equal(report.files[0].path, `releases/reauthorizations/20261224.1/${source}.json`);
+  const record = JSON.parse(Buffer.from(report.files[0].contentBase64, 'base64'));
+  assert.equal(record.planSha256, hash(planBefore));
+  assert.equal(report.plan.packages[0].version, '0.1.0');
+  assert.deepEqual(await regenerate({ root, report }), report);
+  await apply(root, report);
+  assert.deepEqual(await readFile(path.join(root, 'releases/20261224.1.json')), planBefore);
+  const changed = [{ status: 'A', path: report.files[0].path }];
+  assert.equal(await validateGeneratedRequest({ root, base: source, changed }), true);
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed: [...changed, { status: 'M', path: 'packages/cli/package.json' }] }), /越界/);
+  record.planSha256 = '0'.repeat(64); await put(root, changed[0].path, encode(record));
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed }), /生成文件不一致/);
+  await assert.rejects(reauthorize({ root, source, batch: '20261224.2', historyRef: source }), /尚未完成/);
+  await unlink(path.join(root, changed[0].path));
+  await put(root, 'packages/cli/src/runtime.mjs', 'export const changed = true;\n');
+  const runtimeSource = commit();
+  await assert.rejects(reauthorize({ root, source: runtimeSource, batch: '20261224.1', historyRef: runtimeSource }), /客户包、内嵌 SDK 或工具链已经改变/);
+  const altered = JSON.parse(planBefore); altered.packages[0].releaseNotes += '\n修改已纳入文案';
+  await put(root, 'releases/20261224.1.json', encode(altered)); const alteredSource = commit();
+  await assert.rejects(reauthorize({ root, source: alteredSource, batch: '20261224.1', historyRef: alteredSource }), /改写原批次已经纳入的计划/);
+});
+
+test('重新授权不能把混合批次或非 CLI 批次当作 CLI 恢复', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'initial-both', { cli: 'minor', 'js-sdk': 'patch' });
+  await apply(root, await prepare(opts(root, '20261224.1', ['js-sdk', 'cli'])));
+  await assert.rejects(reauthorize({ root, source: SOURCE, batch: '20261224.1' }), /CLI 单独发布/);
+});
+
+test('v1 CLI 完成归档后不能再生成重新授权申请', async (t) => {
+  const root = await fixture(t);
+  await fragment(root, 'completed-cli', { cli: 'minor' });
+  const first = await prepare(opts(root, '20261224.1', ['cli']));
+  await apply(root, first);
+  const archived = await archive({ root, source: SOURCE, batch: '20261224.2', evidence: [receipt(first)],
+    verifyEvidence: async () => {} });
+  await apply(root, archived);
+  await assert.rejects(reauthorize({ root, source: SOURCE, batch: '20261224.1' }), /已有完成归档/);
+});
 
 test('v2 历史纳入版本和片段索引，完成 Result 允许下一次升级而非重复首发', async (t) => {
   const { root, source } = await publishedV2(t);

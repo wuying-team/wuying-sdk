@@ -12,6 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"(?!0{40}$)[0-9a-f]{40}")
 BATCH = re.compile(r"\d{8}\.[1-9]\d*")
+RENEWAL = re.compile(r"releases/reauthorizations/(\d{8}\.[1-9]\d*)/([a-f0-9]{40})\.json")
 
 
 def require(condition, message):
@@ -48,6 +49,52 @@ def safe_relative(value, prefix=None):
     path = ROOT / value
     require(path.is_file() and not path.is_symlink(), "授权文件不存在或为符号链接")
     return path
+
+
+def renewal_record(relative, raw, plan_bytes):
+    match = RENEWAL.fullmatch(relative)
+    require(match is not None, '重新授权记录路径非法')
+    record = json.loads(raw)
+    require(isinstance(record, dict) and set(record) == {'schemaVersion', 'purpose', 'batchId', 'preparation', 'planSha256'}
+            and record['schemaVersion'] == 1 and record['purpose'] == 'reauthorize-unpublished-cli'
+            and record['batchId'] == match[1] and record['preparation'] == {'sourceCommit': match[2]}
+            and SHA.fullmatch(match[2]) and isinstance(record['planSha256'], str)
+            and re.fullmatch(r'[0-9a-f]{64}', record['planSha256']), '重新授权记录身份非法')
+    require(digest(plan_bytes) == record['planSha256'], '重新授权计划摘要改变')
+    plan = json.loads(plan_bytes)
+    require(plan.get('status') == 'planned' and plan.get('schemaVersion') == 1
+            and plan.get('initialRelease') is False and len(plan.get('packages', [])) == 1
+            and plan['packages'][0].get('unit') == 'cli' and plan['packages'][0].get('publishRequired') is True,
+            '重新授权暂只支持 CLI 单独发布批次')
+    return {'kind': 'reauthorization', 'batchId': record['batchId'], 'path': relative,
+            'planPath': 'releases/' + record['batchId'] + '.json', 'planSha256': record['planSha256'],
+            'sourceCommit': record['preparation']['sourceCommit']}
+
+
+def detect_request(commit='HEAD'):
+    """One reviewed request selects a batch; ordinary source fixes select none."""
+    commit = git('rev-parse', commit + '^{commit}')
+    parents = git('show', '-s', '--format=%P', commit).split()
+    if not parents:
+        return {'kind': 'none'}
+    requests = []
+    for row in git('diff', '--name-status', '--no-renames', parents[0], commit, '--', 'releases').splitlines():
+        status, relative = row.split('\t')
+        plan_match = re.fullmatch(r'releases/(\d{8}\.[1-9]\d*)\.json', relative)
+        renewal_match = RENEWAL.fullmatch(relative)
+        if not plan_match and not renewal_match:
+            continue
+        require(status in ('A', 'M') if plan_match else status == 'A', '发布申请不可删除或改写重新授权记录')
+        if plan_match:
+            requests.append({'kind': 'plan', 'batchId': plan_match[1], 'path': relative})
+            continue
+        require(git('ls-tree', commit, '--', relative).startswith('100644 blob '), '重新授权记录不是普通文件')
+        raw_record = git('show', commit + ':' + relative)
+        plan_path = 'releases/' + renewal_match[1] + '.json'
+        raw = subprocess.check_output(['git', 'show', commit + ':' + plan_path], cwd=ROOT)
+        requests.append(renewal_record(relative, raw_record, raw))
+    require(len(requests) <= 1, '一次合并只能包含一个发布申请')
+    return requests[0] if requests else {'kind': 'none'}
 
 
 def validate(value, root=None):
@@ -93,6 +140,21 @@ def validate(value, root=None):
                      "channels": item.get("requiredChannels", [])}
                     for item in parsed["packages"] if item.get("publishRequired") is True]
         require(value.get("releases") == expected and expected, "授权发布单元与计划不一致")
+        renewal = value.get('reauthorization')
+        if renewal is not None:
+            require(isinstance(renewal, dict) and set(renewal) == {'path', 'sha256'}
+                    and RENEWAL.fullmatch(renewal.get('path', ''))
+                    and re.fullmatch(r'[0-9a-f]{64}', renewal.get('sha256', '')), '重新授权证据身份非法')
+            raw = safe_relative(renewal['path'], 'releases/reauthorizations/').read_bytes()
+            require(digest(raw) == renewal['sha256'], '重新授权证据摘要改变')
+            request = detect_request(internal)
+            require(request['kind'] == 'reauthorization' and request['path'] == renewal['path']
+                    and request['batchId'] == plan['batchId'] and len(parents) == 2
+                    and request['sourceCommit'] == parents[0] and approved == parents[1], '重新授权未绑定本次合并来源')
+            require(git('diff', '--name-only', parents[0], internal).splitlines() == [renewal['path']],
+                    '重新授权 CR 只能新增确定性申请记录')
+            old = subprocess.check_output(['git', 'show', parents[0] + ':' + plan['path']], cwd=ROOT)
+            require(digest(old) == plan['sha256'], '重新授权不能修改原计划')
         return value
     finally:
         ROOT = previous
@@ -121,6 +183,9 @@ def create(args):
         "approvedAt": args.approved_at,
         "mergedAt": args.merged_at,
     }
+    if getattr(args, 'reauthorization', None):
+        relative = args.reauthorization
+        value['reauthorization'] = {'path': relative, 'sha256': digest(safe_relative(relative).read_bytes())}
     return validate(value)
 
 
@@ -131,15 +196,19 @@ def create_from_merge(args):
     message = git("show", "-s", "--format=%B", internal)
     urls = re.findall(r"https://code\.alibaba-inc\.com/ytz/wuying-sdk/codereview/(\d+)", message)
     require(len(urls) == 1, "Release CR 合并提交缺少唯一 Code 链接")
-    changed = git("diff", "--name-only", "--diff-filter=AM", parents[0], internal, "--", "releases/*.json").splitlines()
-    require(len(changed) == 1 and re.fullmatch(r"releases/\d{8}\.[1-9]\d*\.json", changed[0]),
-            "Release CR 必须恰好新增或更新一份 Release Plan")
+    request = detect_request(internal)
+    require(request['kind'] in ('plan', 'reauthorization'), 'Release CR 缺少唯一发布申请')
+    if request['kind'] == 'reauthorization':
+        result = subprocess.run(['node', str(ROOT / 'scripts/release/release-plan.mjs'),
+                                 'validate-request', '--base', parents[0]], cwd=ROOT, capture_output=True, timeout=60)
+        require(result.returncode == 0, '重新授权申请与固定来源确定性生成内容不一致')
     merged_at = git("show", "-s", "--format=%cI", internal)
     reviewer = git("show", "-s", "--format=%cn <%ce>", internal)
     generated = argparse.Namespace(
-        plan=changed[0], cr_number=int(urls[0]),
+        plan=request.get('planPath', request['path']), cr_number=int(urls[0]),
         cr_url=f"https://code.alibaba-inc.com/ytz/wuying-sdk/codereview/{urls[0]}",
         reviewer=reviewer, approved_head=parents[1], approved_at=merged_at, merged_at=merged_at,
+        reauthorization=request['path'] if request['kind'] == 'reauthorization' else None,
     )
     return create(generated)
 
@@ -166,6 +235,8 @@ def main():
     new.add_argument("--merged-at", required=True); new.add_argument("--output", default="-")
     merged = commands.add_parser("create-from-merge")
     merged.add_argument("--output", default="-")
+    detected = commands.add_parser('detect')
+    detected.add_argument('--commit', default='HEAD'); detected.add_argument('--output', default='-')
     verify = commands.add_parser("verify")
     verify.add_argument("--file", required=True); verify.add_argument("--output", default="-")
     args = parser.parse_args()
@@ -173,6 +244,8 @@ def main():
         write(create(args), args.output)
     elif args.command == "create-from-merge":
         write(create_from_merge(args), args.output)
+    elif args.command == 'detect':
+        write(detect_request(args.commit), args.output)
     else:
         raw = safe_relative(args.file).read_bytes()
         value = validate(json.loads(raw))

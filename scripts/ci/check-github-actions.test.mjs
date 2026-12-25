@@ -408,6 +408,8 @@ for (const [name, mutate, expected] of [
     '          npm run build\n', ''), /compatibility is missing build/],
   ['Node 制品浅克隆缺少来源父提交', root => editText(root, '.github/workflows/reusable-node.yml',
     '          fetch-depth: 3', '          fetch-depth: 2'), /artifact build must fetch the merge snapshot parent/],
+  ['CLI 制品浅克隆缺少来源父提交', root => editText(root, '.github/workflows/reusable-cli.yml',
+    '          fetch-depth: 3', '          fetch-depth: 2'), /CLI artifact build must fetch the merge snapshot parent/],
   ['Aone 遗漏最低版本', root => editText(root, '.aoneci/include/jobs/node-sdk-compatibility.yaml',
     'node-version: "22.12.0"', 'node-version: "24.23.0"'), /Node compatibility exact sequential coverage/],
   ['Aone 遗漏 Node 24 检查', root => editText(root, '.aoneci/include/jobs/node-sdk-compatibility.yaml',

@@ -24,6 +24,9 @@ jobs:
           dnf -y install gcc-toolset-13-gcc-c++ gcc-c++ make python3 python39 git tar gzip curl xz pkgconf-pkg-config \
             pixman-devel cairo-devel pango-devel libjpeg-turbo-devel giflib-devel
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # 制品来源映射需要合并提交、第二父快照及其基线父提交。
+          fetch-depth: 3
       # checkout action 的临时 HOME 配置不会跨 container steps 保留。
       - name: Trust checked-out workspace for container steps
         run: |

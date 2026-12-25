@@ -87,6 +87,16 @@ class GitSelectionTests(unittest.TestCase):
         self.assertTrue(result['github']['java'])
         self.assertFalse(result['github']['node'])
 
+    def test_cli_reauthorization_selects_real_packages_and_fixed_source_security(self):
+        self.write('releases/20261224.1.json', json.dumps({'status': 'planned', 'packages': [
+            {'unit': 'cli', 'publishRequired': True}]}))
+        base = self.commit()
+        self.write('releases/reauthorizations/20261224.1/' + base + '.json', '{}')
+        result = select_ci.select(base, self.commit())
+        self.assertTrue(result['github']['cli'] and result['github']['node'] and result['github']['release'])
+        self.assertTrue(all(result['security'].values()))
+        self.assertFalse(result['github']['go'] or result['github']['java'])
+
     def test_documentation_certification_report_matches_executed_tasks(self):
         self.write('README.md', 'docs change\n')
         result = select_ci.select(self.base, self.commit(), certification=True)

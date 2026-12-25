@@ -66,8 +66,10 @@ def select(base, head, *, full=False, certification=False):
     synchronize_tasks(result)
     # Release plans can require an artifact even when only version/docs changed.
     for path in result["changedPaths"]:
-        if re.fullmatch(r"releases/\d{8}\.\d+\.json", path):
-            shown = subprocess.run(["git", "show", head + ":" + path], cwd=ci.ROOT, capture_output=True)
+        renewal = re.fullmatch(r'releases/reauthorizations/(\d{8}\.[1-9]\d*)/[a-f0-9]{40}\.json', path)
+        if re.fullmatch(r"releases/\d{8}\.\d+\.json", path) or renewal:
+            plan_path = 'releases/' + renewal[1] + '.json' if renewal else path
+            shown = subprocess.run(["git", "show", head + ":" + plan_path], cwd=ci.ROOT, capture_output=True)
             if shown.returncode:  # A deleted plan has no publishable candidate.
                 continue
             plan = json.loads(shown.stdout)
@@ -79,6 +81,8 @@ def select(base, head, *, full=False, certification=False):
                     for area in areas[package["unit"]]:
                         result["github"][area] = True
             result["github"]["release"] = True
+            # The release gate requires all three fixed-source CodeQL results.
+            result['security'] = dict.fromkeys(result['security'], True)
     return result
 
 

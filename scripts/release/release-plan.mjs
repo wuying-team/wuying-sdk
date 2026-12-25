@@ -106,6 +106,44 @@ export async function packageMetadata(root, unit, config = CONFIG) {
   return { version, bytes, definition };
 }
 
+// A new human-reviewed request rebinds an existing, unchanged CLI plan; it never
+// creates a version, consumes another fragment, or authorizes an old artifact.
+export async function reauthorize({ root, source, batch, historyRef, gitRoot = root }) {
+  requireValue(COMMIT.test(source) && BATCH.test(batch), '重新授权来源或批次非法');
+  const index = await historyIndex(root, { ref: historyRef });
+  const entry = index.plans.get(batch);
+  requireValue(entry && !entry.result && !index.completed.has(batch), '重新授权必须引用尚未完成的原批次');
+  requireValue(![...index.archives.values()].some((item) => item.batches.some((binding) => binding.batchId === batch && binding.unit === 'cli')),
+    '原 CLI 批次已有完成归档，不能重新授权');
+  const plan = entry.plan;
+  const latest = [...index.plans.values()].filter(({ plan: value }) => value.packages.some((item) => item.unit === 'cli')).at(-1);
+  requireValue(latest === entry && plan.schemaVersion === 1 && plan.initialRelease === false
+    && plan.packages.length === 1 && plan.packages[0].unit === 'cli'
+    && plan.packages[0].publishRequired === true, '重新授权暂只支持最近的 CLI 单独发布批次');
+  const planPath = `releases/${batch}.json`;
+  const git = (...args) => execFileSync('git', args, { cwd: gitRoot, encoding: 'utf8' }).trim();
+  const admitted = git('log', '--first-parent', '--diff-filter=A', '--format=%H', source, '--', planPath).split('\n');
+  requireValue(admitted.length === 1 && COMMIT.test(admitted[0])
+    && hash(execFileSync('git', ['show', `${admitted[0]}:${planPath}`], { cwd: gitRoot, maxBuffer: 4 * 1024 * 1024 })) === entry.sha256,
+  '重新授权不能改写原批次已经纳入的计划');
+  await validatePlan({ root, batch, historyRef });
+  const originalSource = plan.preparation?.sourceCommit;
+  requireValue(COMMIT.test(originalSource), '原计划缺少固定准备来源');
+  execFileSync('git', ['merge-base', '--is-ancestor', originalSource, source], { cwd: gitRoot });
+  const paths = execFileSync('git', ['diff', '--name-only', '-z', '--no-renames', originalSource, source], { cwd: gitRoot, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const maintenance = (relative) => ['.aoneci/', '.github/', 'scripts/ci/', 'scripts/release/', 'ci/', 'docs/', '.changes/', 'releases/']
+    .some((prefix) => relative.startsWith(prefix)) || ['Makefile', 'llms.txt', 'llms-full.txt', 'packages/cli/CHANGELOG.md'].includes(relative);
+  requireValue(paths.every(maintenance), '重新授权仅允许 CI/发布维护修复，客户包、内嵌 SDK 或工具链已经改变');
+  requireValue((await packageMetadata(root, 'cli')).version === plan.packages[0].version, '重新授权不能改变原版本');
+  const relative = `releases/reauthorizations/${batch}/${source}.json`;
+  requireValue(!(await readSafe(root, relative, { optional: true })), '同一来源已有重新授权申请');
+  const request = { schemaVersion: 1, purpose: 'reauthorize-unpublished-cli', batchId: batch,
+    preparation: { sourceCommit: source }, planSha256: entry.sha256 };
+  const content = encode(request);
+  return { schemaVersion: 1, operation: 'reauthorize', sourceCommit: source, batchId: batch, plan,
+    files: [{ path: relative, beforeSha256: null, afterSha256: hash(content), contentBase64: content.toString('base64') }] };
+}
+
 export async function prepare({ root, source, batch, units, initialVersions = {}, completed = [], verifyEvidence = verifyCompletion, historyRef, config = CONFIG, onRead, documentation, gitRoot = root }) {
   requireValue(COMMIT.test(source) && BATCH.test(batch), '来源或批次非法');
   requireValue(Array.isArray(units) && units.length && new Set(units).size === units.length
@@ -381,7 +419,9 @@ export async function writeReport(root, output, report) {
     patches.push(`diff --git a/${file.path} b/${file.path}\n${before ? '' : 'new file mode 100644\n'}${after ? '' : 'deleted file mode 100644\n'}--- ${before ? 'a/' + file.path : '/dev/null'}\n+++ ${after ? 'b/' + file.path : '/dev/null'}\n@@ -${oldLines.length ? 1 : 0},${oldLines.length} +${newLines.length ? 1 : 0},${newLines.length} @@\n${body(oldLines, before, '-')}${body(newLines, after, '+')}`);
   }
   await writeFile(path.join(destination, 'changes.patch'), patches.join(''));
-  const summary = report.plan ? report.plan.packages.map((unit) => `## ${unit.unit}: ${unit.previousVersion} → ${unit.version} (${unit.bump})\n\n${unit.releaseNotes}`).join('\n\n') : '仅归档已验收的原文，不改变版本。';
+  const summary = report.operation === 'reauthorize'
+    ? `重新审核原批次；计划 SHA-256：${hash(encode(report.plan))}。只授权新来源 ${report.sourceCommit} 经新认证和公开 CI 生成的原包；任何已发布的其他来源包、Release 或标签均阻断。相同新来源上传后的幂等回读仍须摘要和来源一致。\n\n${report.plan.packages.map((unit) => `${unit.name}@${unit.version}`).join(', ')}\n\n${report.plan.packages.map((unit) => unit.releaseNotes).join('\n\n')}`
+    : report.plan ? report.plan.packages.map((unit) => `## ${unit.unit}: ${unit.previousVersion} → ${unit.version} (${unit.bump})\n\n${unit.releaseNotes}`).join('\n\n') : '仅归档已验收的原文，不改变版本。';
   await writeFile(path.join(destination, 'preview.md'), `# 批次 ${report.batchId}\n\n${summary}\n\n${report.plan ? report.plan.fragments.map((item) => `- ${item.path}: ${item.includedUnits.join(', ')}`).join('\n') : ''}\n`);
   // 明确的原/新内容快照用于审核；写入任务重新计算，不直接信任此报告。
   for (const file of report.files) {
@@ -411,6 +451,7 @@ export async function regenerate({ root, report, verifyEvidence = verifyCompleti
     const data = execFileSync('git', ['archive', report.sourceCommit], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
     execFileSync('tar', ['-xf', '-', '-C', snapshot], { input: data });
     const options = { root: snapshot, source: report.sourceCommit, batch: report.batchId };
+    if (report.operation === 'reauthorize') return await reauthorize({ ...options, gitRoot: root });
     if (report.operation === 'prepare') {
       const preparation = report.plan?.preparation;
       requireValue(preparation?.sourceCommit === report.sourceCommit, '报告来源与计划不一致');
@@ -429,11 +470,16 @@ export async function regenerate({ root, report, verifyEvidence = verifyCompleti
 export async function validateGeneratedRequest({ root, base, changed, verifyEvidence = verifyCompletion }) {
   const planFiles = changed.filter((item) => item.status === 'A' && /^releases\/\d{8}\.[1-9]\d*\.json$/.test(item.path));
   const manifests = changed.filter((item) => item.status === 'A' && /^releases\/archive\/\d{8}\.[1-9]\d*\/manifest\.json$/.test(item.path));
-  if (!planFiles.length && !manifests.length) return false;
-  requireValue(planFiles.length + manifests.length === 1, '一次申请只能准备一个批次或一份归档');
+  const renewals = changed.filter((item) => item.status === 'A' && /^releases\/reauthorizations\/\d{8}\.[1-9]\d*\/[a-f0-9]{40}\.json$/.test(item.path));
+  if (!planFiles.length && !manifests.length && !renewals.length) return false;
+  requireValue(planFiles.length + manifests.length + renewals.length === 1, '一次申请只能准备一个批次、一份归档或一次重新授权');
   const origin = execFileSync('git', ['rev-parse', `${base}^{commit}`], { cwd: root, encoding: 'utf8' }).trim();
   let report;
-  if (planFiles.length) {
+  if (renewals.length) {
+    const renewal = JSON.parse(await readSafe(root, renewals[0].path));
+    requireValue(renewal.preparation?.sourceCommit === origin, 'master 已前进，请重新准备发布申请');
+    report = { schemaVersion: 1, operation: 'reauthorize', sourceCommit: origin, batchId: renewal.batchId };
+  } else if (planFiles.length) {
     const plan = JSON.parse(await readSafe(root, planFiles[0].path));
     // 保留此前审核的手工 Node 首版入口，它仍须遵守普通片段准入。
     if (plan.initialRelease === true) return false;
@@ -468,9 +514,17 @@ async function main() {
     'documentation-fragment': { type: 'string' }, 'baseline-batch': { type: 'string' },
   } });
   const mode = positionals[0];
-  requireValue(positionals.length === 1 && ['discover', 'prepare', 'validate', 'archive', 'verify-report'].includes(mode), '用法：release-plan.mjs discover|prepare|validate|archive --source <完整 master SHA> --batch <批次>');
+  requireValue(positionals.length === 1 && ['discover', 'prepare', 'reauthorize', 'validate', 'validate-request', 'archive', 'verify-report'].includes(mode), '用法：release-plan.mjs discover|prepare|reauthorize|validate|archive --source <完整 master SHA> --batch <批次>');
   requireValue(mode === 'prepare' || (!values['documentation-fragment'] && !values['baseline-batch']), '文档 patch 选择参数仅用于 prepare');
   const root = process.cwd();
+  if (mode === 'validate-request') {
+    requireValue(COMMIT.test(values.base), '必须指定完整申请基线');
+    const rows = execFileSync('git', ['diff', '--name-status', '--no-renames', values.base, 'HEAD'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
+    const changed = rows.filter(Boolean).map((row) => { const [status, relative] = row.split('\t'); return { status, path: relative }; });
+    requireValue(await validateGeneratedRequest({ root, base: values.base, changed }), '不是确定性生成的发布申请');
+    console.log('确定性发布申请验证通过。');
+    return;
+  }
   if (mode === 'discover') {
     requireValue(COMMIT.test(values.source), '必须指定完整来源提交');
     const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -492,7 +546,8 @@ async function main() {
     && !git('status', '--porcelain', '--untracked-files=no'), '准备需要干净且与固定 master 一致的工作区');
   const options = { root, source: values.source, batch: values.batch, historyRef: values.source };
   let report;
-  if (mode === 'prepare') {
+  if (mode === 'reauthorize') report = await reauthorize(options);
+  else if (mode === 'prepare') {
     const completed = [];
     for (const filename of values.completed ?? []) completed.push(JSON.parse(await readSafe(root, filename)));
     requireValue(Boolean(values['documentation-fragment']) === Boolean(values['baseline-batch']), '文档 patch 的片段与基线批次必须同时提供');

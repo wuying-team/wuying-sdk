@@ -22,6 +22,9 @@ ROOT = CONTROL_ROOT
 spec = importlib.util.spec_from_file_location('node_distribution', Path(__file__).with_name('node-distribution.py'))
 d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
+auth_spec = importlib.util.spec_from_file_location('release_authorization', Path(__file__).with_name('release-authorization.py'))
+authorization = importlib.util.module_from_spec(auth_spec)
+auth_spec.loader.exec_module(authorization)
 require = d.require
 CONFIG = d.read_json(ROOT / 'scripts/release/release-units.json')
 SLOTS = {'js-sdk': [('node', '-', 'node-sdk-package')], 'cli': [('cli', '-', 'cli-package')],
@@ -34,6 +37,7 @@ def configure_release_root(value):
     if value:
         d.configure_release_root(value)
         ROOT = d.ROOT
+        authorization.ROOT = ROOT
         CONFIG = d.read_json(ROOT / 'scripts/release/release-units.json')
 
 
@@ -92,9 +96,56 @@ def npm_audit_path(args, unit):
     return args.node_audit if unit == 'js-sdk' else args.cli_audit
 
 
-def release_gate(api, commit, run_id, plan):
-    return d.github_gate(api, commit, run_id, required_units={
+def release_gate(api, commit, run_id, plan, *, historical=False):
+    mapping = d.github_gate(api, commit, run_id, required_units={
         item['unit'] for item in plan['packages'] if item['publishRequired']})
+    if historical:
+        return mapping
+    request = authorization.detect_request(commit)
+    require(request['kind'] in ('plan', 'reauthorization') and request['batchId'] == plan['batchId'],
+            '本次公开来源没有对应的 Release CR 发布申请，禁止换源重试')
+    if request['kind'] == 'reauthorization':
+        mapping['reauthorization'] = {'path': request['path'], 'sha256': d.artifacts.sha(ROOT / request['path']),
+                                     'planSha256': request['planSha256'], 'sourceCommit': request['sourceCommit']}
+    return mapping
+
+
+def reauthorization_channels(api, plan, mapping, directory):
+    """A different source's immutable objects block renewal; the same new Q may resume."""
+    if not mapping.get('reauthorization'):
+        return
+    manifest = d.read_json(directory / 'release-manifest.json')
+    require(len(manifest['artifacts']) == 1 and len(plan['packages']) == 1
+            and plan['packages'][0]['unit'] == 'cli', '重新授权仅支持 CLI 单独发布')
+    selected, row = plan['packages'][0], manifest['artifacts'][0]
+    raw = (directory / row['file']).read_bytes()
+    files = d.archive_files(raw)
+    d.metadata(files, 'cli')
+    identity = json.loads(files['src/sdk-build.json'])
+    require(identity.get('revision') == mapping['publicCommit'] and identity.get('includesUncommittedSource') is False,
+            '重新授权 CLI 原包没有绑定当前 Q 的干净构建身份')
+    require(mapping['reauthorization']['planSha256'] == manifest['planSha256'], '重新授权计划摘要改变')
+    registry = d.Registry(d.PUBLIC_REGISTRY)
+    published = registry.package(selected['name'])['versions'].get(selected['version'])
+    if published is not None:
+        remote = registry.download(published)
+        require(d.digest(remote) == row['sha256'], '原版本已由其他来源发布，禁止重新授权覆盖')
+        remote_identity = json.loads(d.archive_files(remote)['src/sdk-build.json'])
+        require(remote_identity == identity, '远端 CLI 构建来源不同，禁止换源')
+    release = optional(api, 'releases/tags/' + plan['releaseTag'])
+    tag = optional(api, 'git/ref/tags/' + plan['releaseTag'])
+    if tag is not None:
+        ref = tag['object']
+        for _ in range(5):
+            if ref['type'] == 'commit':
+                break
+            require(ref['type'] == 'tag', '批次标签对象非法')
+            ref = api.get('git/tags/' + ref['sha'])['object']
+        require(ref['type'] == 'commit' and ref['sha'] == mapping['publicCommit'],
+                '原批次标签属于其他来源，禁止重新授权覆盖')
+    if release is not None:
+        require(tag is not None, '已有 Release 缺少可验证标签')
+        verify_release(api, plan, mapping['publicCommit'], directory)
 
 
 def download_sources(api, mapping, plan, destination):
@@ -203,6 +254,7 @@ def verified_inputs(args):
         assemble(plan, mapping, sources, target / 'expected')
         require(all(d.artifacts.sha(file) == d.artifacts.sha(directory / file.name)
                     for file in (target / 'expected').iterdir()), '批次附件不对应指定成功 CI')
+    reauthorization_channels(api, plan, mapping, directory)
     return plan, digest, mapping
 
 
@@ -217,6 +269,7 @@ def preflight(args):
     with tempfile.TemporaryDirectory(prefix='wuying-batch-inputs-') as temporary:
         sources = download_sources(api, mapping, plan, Path(temporary))
         manifest = assemble(plan, mapping, sources, Path(args.output))
+        reauthorization_channels(api, plan, mapping, Path(args.output))
         for selected in npm_units(plan):
             unit = selected['unit']
             slot = SLOTS[unit][0][0]
@@ -538,7 +591,22 @@ def completion(receipt):
     plan = json.loads(base64.b64decode(json.loads(plan_data)['content']))
     require(d.digest(base64.b64decode(json.loads(plan_data)['content'])) == public['planSha256'], '公开计划摘要不一致')
     validate_schema(plan, public['batchId'])
-    mapping = release_gate(api, public['publicCommit'], public['sourceRunId'], plan)
+    mapping = release_gate(api, public['publicCommit'], public['sourceRunId'], plan, historical=True)
+    if public.get('reauthorization') is not None:
+        evidence = public['reauthorization']
+        relative = evidence.get('path', '')
+        require(authorization.RENEWAL.fullmatch(relative), '公开重新授权路径非法')
+        raw = api.get('contents/' + relative + '?ref=' + public['publicCommit'])
+        require(raw.get('type') == 'file' and raw.get('encoding') == 'base64', '公开重新授权不是普通文件')
+        data = base64.b64decode(''.join(raw['content'].split()), validate=True)
+        request = authorization.renewal_record(relative, data, base64.b64decode(json.loads(plan_data)['content']))
+        parents = api.get('git/commits/' + mapping['publicCommit'])['parents']
+        require(len(parents) == 2, '公开重新授权来源不是晋级合并提交')
+        introduced = api.get('compare/' + parents[0]['sha'] + '...' + mapping['publicCommit']).get('files', [])
+        require(len(introduced) < 300 and any(item.get('filename') == relative and item.get('status') == 'added'
+                                            for item in introduced), '重新授权记录并非本次公开投影新增')
+        mapping['reauthorization'] = {'path': relative, 'sha256': d.digest(data), 'planSha256': request['planSha256'],
+                                     'sourceCommit': request['sourceCommit']}
     require(all(public.get(key) == value for key, value in mapping.items()), '正式验收 S/P/Q 映射不匹配')
     require(len(public.get('units', [])) == len(plan['packages'])
             and {item['unit'] for item in public['units']} == {item['unit'] for item in plan['packages']}, '验收单元不完整')

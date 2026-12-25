@@ -121,6 +121,9 @@ for (const file of files) {
     violations.push(`${file}: Go 1.22 requires tidy followed by a dependency diff check`);
   }
   if (file === 'reusable-cli.yml') {
+    if (!job(contents, 'test').includes('fetch-depth: 3')) {
+      violations.push(`${file}: CLI artifact build must fetch the merge snapshot parent for Internal-Commit provenance`);
+    }
     if (!/dnf -y install dnf-plugins-core\n +dnf config-manager --set-enabled powertools\n +dnf -y install/.test(contents)) {
       violations.push(`${file}: AlmaLinux 8 native prerequisites require official powertools`);
     }
@@ -544,7 +547,7 @@ if (release.includes('WUYING_ARCHIVE_GH_READ_TOKEN') || release.includes('PROTEC
     || release.includes('batch-release.py draft') || release.includes('--draft')
     || !release.includes('workflow_run:') || !release.includes('workflows: [CI]')
     || !releaseResolve.includes("github.event.workflow_run.conclusion == 'success'")
-    || !releaseResolve.includes("git diff --name-only --diff-filter=AM \"$source_sha^1\" \"$source_sha\" -- 'releases/*.json'")
+    || !releaseResolve.includes('scripts/release/release-authorization.py detect --commit "$source_sha"')
     || !releaseResolve.includes('has_release=false') || !releaseResolve.includes('has_release=true')
     || !releasePreflight.includes("if: needs.resolve.outputs.has_release == 'true'")
     || !release.includes('id-token: write') || !release.includes('npm@11.5.2')
