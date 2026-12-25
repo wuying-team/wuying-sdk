@@ -76,6 +76,14 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertIn("make check-ci-public", github)
         self.assertNotIn("run: make check-ci\n", github)
 
+    def test_reauthorization_certificate_installs_its_node_validator(self):
+        certificate = (ROOT / '.aoneci/include/jobs/certification.yaml').read_text()
+        authorization = (ROOT / 'scripts/release/release-authorization.py').read_text()
+        self.assertIn('node-version: "22.22.2"', certificate)
+        self.assertIn('python-version: "3.11"', certificate)
+        self.assertIn("'validate-request', '--base', parents[0]", authorization)
+        self.assertIn('release-authorization.py detect --commit', certificate)
+
     def test_whitespace_uses_the_resolved_affected_range(self):
         docs_job = (ROOT / ".aoneci/include/jobs/docs-check.yaml").read_text(encoding="utf-8")
         base_line = next(line for line in docs_job.splitlines() if "WHITESPACE_BASE_SHA:" in line)

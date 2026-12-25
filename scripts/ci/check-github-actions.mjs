@@ -121,6 +121,9 @@ for (const file of files) {
     violations.push(`${file}: Go 1.22 requires tidy followed by a dependency diff check`);
   }
   if (file === 'reusable-cli.yml') {
+    if (!job(contents, 'test').includes('fetch-depth: 3')) {
+      violations.push(`${file}: CLI artifact build must fetch the merge snapshot parent for Internal-Commit provenance`);
+    }
     if (!/dnf -y install dnf-plugins-core\n +dnf config-manager --set-enabled powertools\n +dnf -y install/.test(contents)) {
       violations.push(`${file}: AlmaLinux 8 native prerequisites require official powertools`);
     }
@@ -314,6 +317,10 @@ const android = job(await readFile(path.join(workflowDir, 'reusable-android.yml'
 requireCommands('GitHub Android', android, ['set -euo pipefail',
   "grep -Eq '^OK \\([1-9][0-9]* tests?\\)' .ci-results/android-host-check/test.log"]);
 const java = job(await readFile(path.join(workflowDir, 'reusable-java.yml'), 'utf8'), 'test');
+if (!java.includes('runs-on: ubuntu-24.04') || /uses: actions\/setup-java@/.test(java)) {
+  violations.push('GitHub Java: use the Ubuntu 24.04 hosted JDKs without a runtime JDK download');
+}
+requireCommands('GitHub Java', java, ['bash scripts/ci/use-hosted-java.sh']);
 const aoneJava8 = await aone('include/jobs/java-sdk-check.yaml');
 const aoneJava11 = await aone('include/jobs/java-sdk-check-11.yaml');
 const aoneJavaRunner = withoutComments(await readFile(path.resolve('scripts/ci/run-java-sdk-check.sh'), 'utf8'));
@@ -544,7 +551,7 @@ if (release.includes('WUYING_ARCHIVE_GH_READ_TOKEN') || release.includes('PROTEC
     || release.includes('batch-release.py draft') || release.includes('--draft')
     || !release.includes('workflow_run:') || !release.includes('workflows: [CI]')
     || !releaseResolve.includes("github.event.workflow_run.conclusion == 'success'")
-    || !releaseResolve.includes("git diff --name-only --diff-filter=AM \"$source_sha^1\" \"$source_sha\" -- 'releases/*.json'")
+    || !releaseResolve.includes('scripts/release/release-authorization.py detect --commit "$source_sha"')
     || !releaseResolve.includes('has_release=false') || !releaseResolve.includes('has_release=true')
     || !releasePreflight.includes("if: needs.resolve.outputs.has_release == 'true'")
     || !release.includes('id-token: write') || !release.includes('npm@11.5.2')
