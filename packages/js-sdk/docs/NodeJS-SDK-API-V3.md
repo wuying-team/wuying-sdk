@@ -127,7 +127,7 @@ const clientWithCode = Client.create({ authCode }, { clientId: 'my-app' });
 | `logger` | `Logger` | 默认日志器 | 实现 `info/warn/error/debug(msg, ...args)` |
 | `initialSync` | `{ readyGroupLimit?: number; waitForAllGroups?: boolean }` | 预加载最近 5 群，首群补齐后 Ready | readyGroupLimit 为 1..100 的安全整数，0 / 省略按 5；waitForAllGroups 默认 false。其余历史群按需同步，Ready 不等于全部历史已同步 |
 | `streaming` | `{ enabled?: boolean }` | 关闭 | 启用流式更新，由 SDK 内部消费并通过业务订阅交付；目标 IM 也须启用 |
-| `relayMaxDataBytes` | `number` | 10485760（10 MiB） | 控制中继发送上限，只能调小，persist=true 仍限 1 MiB；不改变流包 32 KiB 限制 |
+| `relayMaxDataBytes` | `number` | 10485760（10 MiB） | 控制中继发送上限，只能调小，persist=true 仍限 1 MiB；AG 流包默认限 32 KiB，协商 `dataLimitMode: "256k_v1"` 且服务端放开后自动升至 256 KiB |
 | `relayRequestDiagnostics` | `boolean` | `true` | `false` 关闭逐请求中继耗时诊断，不关闭其他错误诊断；Client 单例创建后不能切换，需先关闭再创建 |
 | `skillMgmtEndpoint` | `string` | `https://ecd.cn-shanghai.aliyuncs.com` | Config 保存该字段，但当前 Skill / Knowledge 客户端未消费，实际由内部 appStreamEndpoint 推导；V1 也存在此限制 |
 | `salesEndpoint` | `string` | `https://ecd.cn-shanghai.aliyuncs.com` | 文件空间 / 积分管理端点 |
@@ -514,7 +514,7 @@ Running，终态不会被后来的 Running 重开。 状态白名单只接收 JS
 未知或仅嵌套的正式类型不因字段形似工具而获得工具语义。列表与订阅消费同一聚合 owner；
 需要在 Running 时释放观察者的调用方必须检查最新快照，不能用历史 Running 替代当前状态。
 
-已通过当前虚拟群、controller、Runtime 与 Root 边界检查的公开 Hub 流帧，也进入既有有界 Replica display preview；`listExecutionActivity` 与 `subscribeExecutionActivity` 从同一 Hub 聚合 owner 读取。这个暂态展示路径不会把流帧写成 Store 事实、推进 durable checkpoint 或作为原请求回执。它沿用既有每行 Payload 不超过 32768 个 UTF-16 code unit、最多 2048 行、120 秒窗口与授权清理；私有帧、坏 Payload 和超预算行不作为公开预览。列表/订阅不要求调用者另建 LiveProcess 订阅，也不能用暂态预览宣称完整历史或操作已经成功。
+已通过当前虚拟群、controller、Runtime 与 Root 边界检查的公开 Hub 流帧，也进入既有有界 Replica display preview；`listExecutionActivity` 与 `subscribeExecutionActivity` 从同一 Hub 聚合 owner 读取。这个暂态展示路径不会把流帧写成 Store 事实、推进 durable checkpoint 或作为原请求回执。它沿用既有每行 Payload 不超过 262144 个 UTF-16 code unit（随 `256k_v1` 扩容由 32768 放宽）、最多 2048 行、120 秒窗口与授权清理；私有帧、坏 Payload 和超预算行不作为公开预览。列表/订阅不要求调用者另建 LiveProcess 订阅，也不能用暂态预览宣称完整历史或操作已经成功。
 
 部分 Gateway 的产品消息摘要只保存 text。若该摘要是合法对象且没有声明 inputParts，SDK 对 `__user__` 消息可从同一 sourceConversation/Turn、原 start/end Item 闭区间内已收到的 canonical `user_message.inputParts` 补齐正式 attachment 引用；引用顺序按原生 Item position 及 Item 内 inputParts 顺序保留。摘要 text、sender、消息身份、revision 与同步覆盖声明保持其原事实；原生 Item 到达或更新时，既有快照观察可以反映新增引用。缺端点、倒置区间、非用户消息、撤回标记或同 ID 的有效元数据冲突均不补齐；摘要显式声明的空/无效 inputParts 也不由其他投影覆盖。不扫描 tool/artifact/执行 content，不产生额外 RPC 或第二份附件目录，不从本地路径推导下载 URL。此补齐不保证所有历史已同步，也不改变 `getMessageFiles` 的独立访问能力或 SOURCE_UNAVAILABLE 结果。
 
@@ -1070,3 +1070,5 @@ JS业务传输的心跳失败仅对可信RelayError的RESPONSE_TIMEOUT、ACCEPT_
 控制中继断线后的 ready 等待绑定当前 welcome，而非首次连接已完成的 Promise。后续同 Client/Manager 的中继调用会等待原 transport 完成重连鉴权；并发等待不新建第二条中继。旧 scope 在断线时仍撤销，跨越该撤销的旧请求可能 fail closed；本修复不盲重试 FORBIDDEN、不重发旧写、不改写已有 unknown。调用方取消只结束本等待，Client.close 则停止连接并拒绝等待者。这里修复的是等待契约，不承诺断线永不失败或服务端已执行请求可自动重放。
 
 中继内部现支持自动协商 `memory_wait_v1`，业务接口签名不变。非持久化离线等待、回包恢复与兼容边界见 [Node 中继内存投递接入与验证 V1.0](./Node中继内存投递接入与验证-V1.0.md)。
+
+AG 消息传输现支持自动协商单条 256 KiB（`dataLimitMode: "256k_v1"`）、流式有序合批（`streamBatchMode: "ordered_v1"`）、网关平滑排空错峰重连（`drainMode: "v1"` 与 WS `1001`）、流尾静默探测补拉及老网关 0ms 同连接降级，公开业务接口签名不变；详情见 [AG 消息 256 KiB 扩容与传输优化接入指南 V1](./AG消息256KiB扩容与传输优化接入指南-V1.md)。

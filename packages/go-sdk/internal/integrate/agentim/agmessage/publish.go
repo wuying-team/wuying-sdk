@@ -105,6 +105,9 @@ func (c *Client) publish(ctx context.Context, class, groupID, conversationID, cl
 	if derr != nil {
 		return PublishReceipt{}, derr
 	}
+	if maxPublish := c.effectivePublishDataBytes(); len(canonical) > maxPublish {
+		return PublishReceipt{}, newError(CodeDataTooLarge, "data is %d canonical bytes, publish limit is %d", len(canonical), maxPublish)
+	}
 	if clientMessageID == "" {
 		clientMessageID = c.cfg.IDs.NewID()
 	}
@@ -127,6 +130,9 @@ func (c *Client) publish(ctx context.Context, class, groupID, conversationID, cl
 		}
 		if !gen.streamOK.Load() {
 			return PublishReceipt{}, newError(CodeUnsupportedVersion, "the connection did not negotiate %s", StreamModeReplayV1)
+		}
+		if c.streamBatch != nil && gen.streamBatchOK.Load() {
+			return c.streamBatch.publish(ctx, gen, groupID, conversationID, clientMessageID, canonical, hash, stream)
 		}
 	}
 
@@ -477,35 +483,27 @@ func (c *Client) GetPublishState(ctx context.Context, clientMessageID string) (P
 	}
 }
 
-// RetryPublish re-drives an unknown or overloaded publish through its frozen handle. It
-// first re-checks the server state and re-sends the same clientMessageId with
-// the stored original data when the outcome is still unknown. It never
-// generates a new id.
+// RetryPublish 使用已冻结的消息身份和正文重试，流式包复用原序号及签发时间。
 func (c *Client) RetryPublish(ctx context.Context, handle *PublishRetry) (PublishReceipt, error) {
 	if handle == nil || handle.ClientMessageID == "" {
 		return PublishReceipt{}, newError(CodeInvalidArgument, "a publish retry handle is required")
-	}
-	if c.batchSender != nil {
-		env, found, e := c.store.LoadOutbound(ctx, handle.ClientMessageID)
-		if e != nil || !found {
-			return PublishReceipt{}, newError(CodeInvalidArgument, "no stored outbound envelope")
-		}
-		if handle.DataHash != "" && handle.DataHash != env.DataHash {
-			return PublishReceipt{}, newError(CodeMessageConflict, "retry data hash mismatch")
-		}
-		if env.DeliveryClass == DeliveryClassDurable {
-			c.batchSender.mu.Lock()
-			delete(c.batchSender.paused, env.GroupID)
-			c.batchSender.mu.Unlock()
-			return c.batchSender.publish(ctx, env.GroupID, env.ConversationID, env.ClientMessageID, env.Data)
-		}
 	}
 	env, ok, err := c.store.LoadOutbound(ctx, handle.ClientMessageID)
 	if err != nil || !ok {
 		return PublishReceipt{}, newError(CodeInvalidArgument, "no stored outbound envelope matches the retry handle")
 	}
-	if handle.DataHash != "" && env.DataHash != handle.DataHash {
+	// 只有匹配原信封的句柄才能解除该群的暂停。兼容旧句柄缺省的可选字段。
+	if (handle.DataHash != "" && handle.DataHash != env.DataHash) ||
+		(handle.GroupID != "" && handle.GroupID != env.GroupID) ||
+		(handle.ConversationID != "" && handle.ConversationID != env.ConversationID) ||
+		(handle.DeliveryClass != "" && handle.DeliveryClass != env.DeliveryClass) {
 		return PublishReceipt{}, newError(CodeMessageConflict, "the retry handle does not match the stored envelope")
+	}
+	if c.batchSender != nil && env.DeliveryClass == DeliveryClassDurable {
+		c.batchSender.mu.Lock()
+		delete(c.batchSender.paused, env.GroupID)
+		c.batchSender.mu.Unlock()
+		return c.batchSender.publish(ctx, env.GroupID, env.ConversationID, env.ClientMessageID, env.Data)
 	}
 	if state, serr := c.GetPublishState(ctx, env.ClientMessageID); serr == nil && state != PublishStateUnknown && state != PublishStateNotAccepted {
 		updated, found, loadErr := c.store.LoadOutbound(ctx, env.ClientMessageID)
@@ -540,6 +538,26 @@ func (c *Client) unknownPublish(env OutboundEnvelope, reason string) *AGMessageE
 	return e
 }
 
+// 只返回原始重试身份，不覆盖已经持久化的冻结包或受理结果。
+func (c *Client) unknownWithoutSave(env OutboundEnvelope, reason string, cause error) *AGMessageError {
+	e := newError(CodePersistenceUnknown, "publish outcome is unknown: %s", reason)
+	if cause != nil {
+		e.WithCause(cause)
+	}
+	e.Retryable = true
+	e.ClientMessageID = env.ClientMessageID
+	e.GroupID = env.GroupID
+	e.ConversationID = env.ConversationID
+	e.Retry = &PublishRetry{
+		ClientMessageID: env.ClientMessageID,
+		GroupID:         env.GroupID,
+		ConversationID:  env.ConversationID,
+		DeliveryClass:   env.DeliveryClass,
+		DataHash:        env.DataHash,
+	}
+	return e
+}
+
 func (c *Client) saveEnvelope(ctx context.Context, env OutboundEnvelope) {
 	if err := c.store.SaveOutbound(ctx, env); err != nil {
 		c.reportError(newError(CodeInternal, "storing the outbound envelope failed").WithCause(err))
@@ -557,18 +575,21 @@ func streamStoreError(reason string, err error) *AGMessageError {
 	return newError(CodeInternal, "%s", reason).WithCause(err)
 }
 
-// settleAcceptedEnvelope repairs the durable stream send state of an envelope
-// that is already durably accepted: the packet must no longer count as
-// unresolved and an accepted end must close the stream. The settle is atomic
-// with the envelope; a failure is reported and leaves the previous state
-// intact.
+// 用已受理信封补齐流进度，结算失败时保留原状态。
 func (c *Client) settleAcceptedEnvelope(ctx context.Context, env OutboundEnvelope) {
+	if serr := c.settleAcceptedEnvelopeErr(ctx, env); serr != nil {
+		c.reportError(serr)
+	}
+}
+
+func (c *Client) settleAcceptedEnvelopeErr(ctx context.Context, env OutboundEnvelope) error {
 	if c.streamOutbox == nil || env.Stream == nil {
-		return
+		return nil
 	}
 	if serr := c.streamOutbox.SettleStreamPacket(ctx, env.GroupID, env.Stream.ID, env.Stream.Seq, StreamPacketAccepted, env); serr != nil {
-		c.reportError(newError(CodeInternal, "settling the accepted stream envelope failed").WithCause(serr))
+		return newError(CodeInternal, "settling the accepted stream envelope failed").WithCause(serr)
 	}
+	return nil
 }
 
 // checkStreamRetry validates that a stored stream packet may still be

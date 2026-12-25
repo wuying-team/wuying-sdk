@@ -131,6 +131,8 @@ Skill / Model / Runtime / Credit 的 Go 和 Android/iOS 接入见 [云管理接�
 
 
 - [中继发送与回包等待解耦 V1](docs/中继发送与回包等待解耦-V1.md)：ACK窗口、独立回包预算、兼容性与消息/流式链路区别。
+- [Go 中继内存投递接入与验证 V1.0](docs/Go中继内存投递接入与验证-V1.0.md)：`memory_wait_v1` 自动协商、`queued` 语义、私有 `resumeToken` 断连无损恢复与兼容边界。
+- [AG 消息 256 KiB 扩容与传输优化接入指南 V1](docs/AG消息256KiB扩容与传输优化接入指南-V1.md)：`256k_v1` 协商扩容、`streamBatchMode: "ordered_v1"`、`drainMode: "v1"` 排空错峰重连、流尾静默探测与老网关 0ms 降级。
 
 ## RuntimeManager 首版职责
 

@@ -272,6 +272,6 @@ URL读取与单次删除，以及 pre/default 主机选择、取消、超时、�
 
 派生展示缓存属于原 Service，绑定同一 account State、当前 Client 与精确 Target，以及原群/Root/成员代际。每次读取仍检查当前传输与已持久化成员可见性；账号/Target/群授权变化不会复用旧展示，Client 关闭清除缓存及计时器。原持久 Hub 行到达后优先，删除与遮盖继续由既有投影规则处理。公开 Hub 的其它衍生展示沿用同一投影，不能成为 Store 行或独立持久事实。
 
-预算为每个 Payload 最多 32768 UTF-8 字节、每 Service 最多 16 个群/2048 行/8 MiB 行正文、120 秒窗口；重复原行不续期。未完成的应用分片只复用原 envelope/hash 校验规则，最多每群 16 组、合计 4 MiB 编码片段、30 秒窗口；不完整/坏 hash/越界内容不公开。预算不足时只保留有界 partial 展示，不推断不存在或成功。过期通过原变更通知让订阅重查，无网络后台轮询或正文日志。
+预算为每个 Payload 最多 262144 UTF-8 字节（随 `256k_v1` 扩容由 32768 放宽）、每 Service 最多 16 个群/2048 行/8 MiB 行正文、120 秒窗口；重复原行不续期。未完成的应用分片只复用原 envelope/hash 校验规则，最多每群 16 组、合计 4 MiB 编码片段、30 秒窗口；不完整/坏 hash/越界内容不公开。预算不足时只保留有界 partial 展示，不推断不存在或成功。过期通过原变更通知让订阅重查，无网络后台轮询或正文日志。
 
 确定性回归通过真实 agmessage current-group 受控 loopback 就绪、生产 `Service.forwardStream` 和公开 ConversationManager 列表/订阅验证原工具 Running、同 Activity 终态、退订、无 LiveProcess 依赖、原持久行收敛、授权/预算/分片/到期/关闭；本地测试不代表真实云端或完整登录验收。

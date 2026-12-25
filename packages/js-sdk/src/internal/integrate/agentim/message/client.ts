@@ -30,12 +30,15 @@ import {
   AgMessageError, agMessageError, clientClosedError, isStorageError, linkOfflineError, toAgMessageError,
 } from './errors';
 import {
-  AGMSG_DEFAULTS, CONVERSATION_ID_PREFIX, DURABLE_BATCH_MODE_ORDERED_V1, GROUP_ID_PREFIX, STREAM_DEFAULTS,
-  STREAM_MODE_REPLAY_V1, callFrame, decodeFrame, encodeClientFrame, helloFrame, historyGetFrame, pingFrame,
+  AGMSG_DEFAULTS, CONVERSATION_ID_PREFIX, DATA_LIMIT_MODE_256K_V1, DEFAULT_PUBLISH_DATA_BYTES,
+  DRAIN_MODE_V1, DURABLE_BATCH_MODE_ORDERED_V1, GROUP_ID_PREFIX, STREAM_BATCH_EXPANDED_CUTOFF_BYTES,
+  STREAM_BATCH_LEGACY_CUTOFF_BYTES, STREAM_BATCH_MAX_ITEMS, STREAM_BATCH_MODE_ORDERED_V1,
+  STREAM_BATCH_OPERATION, STREAM_DEFAULTS, STREAM_MODE_REPLAY_V1,
+  callFrame, decodeFrame, encodeClientFrame, helloFrame, historyGetFrame, pingFrame,
   pongFrame, publishFrame, publishStateGetFrame,
   isVirtualConversationId, isVirtualGroupId, compareSeq, nextSeq,
-  type AgMessageClientFrame, type AgMessageFrame, type CallResultFrame, type DeliveryFrame, type ErrorFrame,
-  type HistoryPageFrame, type PublishResultFrame, type WelcomeFrame,
+  type AgMessageClientFrame, type AgMessageFrame, type CallResultFrame, type DeliveryFrame, type DrainFrame,
+  type ErrorFrame, type HistoryPageFrame, type PublishResultFrame, type WelcomeFrame,
 } from './protocol';
 import {
   IndexedDbAgMessageStore, ZERO_SEQ, defaultGroupState, supportsDurableBatchStore,
@@ -186,6 +189,18 @@ export class AgMessageClient {
   private readonly durableSender: DurableBatchSender | null;
   /** 只有本连接welcome明确回显ordered_v1才允许写任何批次。 */
   private durableBatchNegotiated = false;
+  private streamBatchNegotiated = false;
+  private dataLimit256K = false;
+  private maxPublishDataBytes = DEFAULT_PUBLISH_DATA_BYTES;
+  private lastDisconnectedAtMs = 0;
+  private deferredFullSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private helloExtState: {
+    drain: boolean;
+    streamBatch: boolean;
+    dataLimit: boolean;
+    credential: AgMessageCredential | null;
+    fallbackSent: boolean;
+  } = { drain: false, streamBatch: false, dataLimit: false, credential: null, fallbackSent: false };
 
   private closed = false;
   private identityPromise: Promise<string> | null = null;
@@ -238,6 +253,20 @@ export class AgMessageClient {
   /** welcome echo gates stream publishing; reset on every socket loss. */
   private streamNegotiated = false;
   private readonly streamReceive: StreamReceive;
+  private readonly streamBatchLanes = new Map<string, {
+    inFlight: boolean;
+    pending: Array<{
+      groupId: string;
+      streamId: string;
+      phase: StreamPhase;
+      data: JSONValue;
+      dataHash: string;
+      dataBytes: number;
+      clientMessageId: string;
+      resolve: (receipt: PublishReceipt) => void;
+      reject: (error: unknown) => void;
+    }>;
+  }>();
 
   private readonly applyRunning = new Set<string>();
   private readonly pendingApplyGroups = new Set<string>();
@@ -394,6 +423,9 @@ export class AgMessageClient {
       this.durableSender = new DurableBatchSender({
         store: this.store,
         options: durableBatch,
+        explicitMaxRequestBytes: typeof options.durableBatch === 'object'
+          && options.durableBatch !== null
+          && options.durableBatch.maxRequestBytes !== undefined,
         // 每个Client独立owner；实例ID跨Tab共享，不能作为单写身份。
         ownerId: agMessageRandomId(),
         ports: {
@@ -820,6 +852,19 @@ export class AgMessageClient {
     if (this.closed) return;
     const completed=this.onDemand?.completedMemberships()??{};
     this.closed = true;
+    // Close 时立即拒绝尚未出队的流式批队列，防止调用方 Promise 永久悬挂；已在途请求保持原未知结果恢复语义。
+    for (const [laneKey, lane] of [...this.streamBatchLanes.entries()]) {
+      const dropped = lane.pending.splice(0, lane.pending.length);
+      if (!lane.inFlight) {
+        this.streamBatchLanes.delete(laneKey);
+      }
+      for (const entry of dropped) {
+        entry.reject(agMessageError('INTERNAL', 'agMessage client is closed', {
+          clientMessageId: entry.clientMessageId,
+          groupId: entry.groupId,
+        }));
+      }
+    }
     // Close先停后台网络重试；已入队数据保留，待drain后释放单写权供下一Client恢复。
     this.durableSender?.stop();
     this.directoryLane?.close();
@@ -860,6 +905,10 @@ export class AgMessageClient {
     await this.durableSender?.release();
     this.setGroupState('closed');
     this.setControlState('closed');
+    if (this.deferredFullSyncTimer !== null) {
+      clearTimeout(this.deferredFullSyncTimer);
+      this.deferredFullSyncTimer = null;
+    }
     this.streamReceive.close();
     // Client关闭且在途任务已排空：释放保留实例时仍可达的临时正文和关联索引。
     // 不改运行时队列预算、不删持久inbox/outbox，也不改变积压处理策略。
@@ -1080,12 +1129,21 @@ export class AgMessageClient {
     this.sendGroupHello(credential);
   }
 
-  private sendGroupHello(credential: AgMessageCredential): void {
+  private sendGroupHello(credential: AgMessageCredential, isFallback = false): void {
     const frameId = this.newId();
     this.helloFrameId = frameId;
     this.helloDeclaration = {};
     if (credential.userId !== undefined) this.helloDeclaration.userId = credential.userId;
     if (credential.platformId !== undefined) this.helloDeclaration.platformId = credential.platformId;
+    if (!isFallback) {
+      this.helloExtState = {
+        drain: true,
+        streamBatch: this.options.streaming,
+        dataLimit: true,
+        credential,
+        fallbackSent: false,
+      };
+    }
     try {
       const hello = helloFrame(
         this.instanceId,
@@ -1102,6 +1160,10 @@ export class AgMessageClient {
         hello.receiveGroupMessages = !this.options.publishOnly;
         if (this.options.durableBatch !== null) hello.durableBatchMode = DURABLE_BATCH_MODE_ORDERED_V1;
       }
+      // 严格按服务端特性上线顺序写入扩展字段，供老网关同连接 0ms 精准截断降级。
+      if (this.helloExtState.drain) hello.drainMode = DRAIN_MODE_V1;
+      if (this.helloExtState.streamBatch) hello.streamBatchMode = STREAM_BATCH_MODE_ORDERED_V1;
+      if (this.helloExtState.dataLimit) hello.dataLimitMode = DATA_LIMIT_MODE_256K_V1;
       this.groupTransport?.send(encodeClientFrame(hello));
     } catch (cause) {
       const error = toAgMessageError(cause, 'INTERNAL');
@@ -1110,6 +1172,13 @@ export class AgMessageClient {
       return;
     }
     this.armHelloWait();
+  }
+
+  private effectivePublishDataBytes(): number {
+    if (this.dataLimit256K && this.maxPublishDataBytes > 0) {
+      return Math.min(AGMSG_DEFAULTS.dataBytes, this.maxPublishDataBytes);
+    }
+    return DEFAULT_PUBLISH_DATA_BYTES;
   }
 
   private armHelloWait(): void {
@@ -1213,6 +1282,15 @@ export class AgMessageClient {
     // echo of this very connection. A missing echo only disables stream
     // publishing; it never degrades the ordinary message path.
     this.streamNegotiated = this.options.streaming && frame.streamMode === STREAM_MODE_REPLAY_V1;
+    this.streamBatchNegotiated = this.streamNegotiated && frame.streamBatchMode === STREAM_BATCH_MODE_ORDERED_V1;
+    if (frame.dataLimitMode === DATA_LIMIT_MODE_256K_V1 && typeof frame.maxPublishDataBytes === 'number' && frame.maxPublishDataBytes > 0) {
+      this.dataLimit256K = true;
+      this.maxPublishDataBytes = Math.min(AGMSG_DEFAULTS.dataBytes, frame.maxPublishDataBytes);
+    } else {
+      this.dataLimit256K = false;
+      this.maxPublishDataBytes = DEFAULT_PUBLISH_DATA_BYTES;
+    }
+    this.durableSender?.setNegotiatedDataLimit(this.dataLimit256K, this.maxPublishDataBytes);
     if (this.options.streaming && !this.streamNegotiated) {
       this.report(agMessageError('UNSUPPORTED_VERSION', 'server did not negotiate streamMode=replay_v1; stream publishing stays disabled on this connection'));
     }
@@ -1261,8 +1339,64 @@ export class AgMessageClient {
   /** 显式全量等待与能力降级共用同一完整补拉流程，不能只按ID挑N群或提前Ready。 */
   private async runFullInitialSync(generation: number): Promise<void> {
     if (this.closed || generation !== this.connectionGeneration || !this.groupHandshakeDone) return;
-  this.priorityGroups = null;
-  this.updateSyncProgress(generation,{phase:'priority',priorityTotal:0,priorityCompleted:0,discoveredGroups:0,syncedGroups:0,discoveryComplete:false,failedGroups:[],generation});
+    this.priorityGroups = null;
+    const disconnectedAt = this.lastDisconnectedAtMs;
+    this.lastDisconnectedAtMs = 0;
+    const explicitWaitAll = this.options.initialSync.waitForAllGroups === true;
+    const isShortReconnect = !explicitWaitAll && this.everReady && disconnectedAt > 0 && (this.wallNow() - disconnectedAt) < 15_000;
+    if (isShortReconnect) {
+      let shortReconnectDone = false;
+      await this.runGroupPass(generation, async () => {
+        const cached = await this.store.loadVisibleGroups();
+        if (generation !== this.connectionGeneration || this.closed || !this.groupHandshakeDone) return;
+        if (cached.length === 0) return;
+        this.setGroupState('syncing');
+        let ok = true;
+        for (const group of cached) {
+          if (generation !== this.connectionGeneration || this.closed || !this.groupHandshakeDone) return;
+          const backfilled = await this.backfillGroup(group.groupId, generation);
+          if (!backfilled) ok = false;
+        }
+        if (generation !== this.connectionGeneration || this.closed || !this.groupHandshakeDone) return;
+        if (ok && this.blockedGroups.size === 0) {
+          shortReconnectDone = true;
+          this.updateSyncProgress(generation, {
+            phase: 'complete', priorityTotal: cached.length, priorityCompleted: cached.length,
+            discoveredGroups: cached.length, syncedGroups: cached.length, discoveryComplete: false,
+            failedGroups: [], generation,
+          });
+          this.everReady = true;
+          this.setGroupState('ready');
+          this.resolveConnectWaiters();
+          // 短断连（< 15s）先用本地已知群完成轻量增量补拉进入可用态，再随机延后 15~45s 后台低优刷新目录。
+          if (this.deferredFullSyncTimer !== null) clearTimeout(this.deferredFullSyncTimer);
+          const rand = this.options.advanced.random ?? Math.random;
+          const delayMs = 15_000 + Math.floor(rand() * 30_000);
+          this.deferredFullSyncTimer = setTimeout(() => {
+            this.deferredFullSyncTimer = null;
+            if (this.closed || generation !== this.connectionGeneration || !this.isGroupUsable()) return;
+            void this.runGroupPass(generation, async () => {
+              const okSync = await this.syncVisibleGroups(generation);
+              if (generation === this.connectionGeneration && !this.closed && okSync) {
+                const all = await this.store.loadVisibleGroups();
+                if (generation === this.connectionGeneration && !this.closed) {
+                  this.updateSyncProgress(generation, {
+                    phase: 'complete', priorityTotal: all.length, priorityCompleted: all.length,
+                    discoveredGroups: all.length, syncedGroups: all.length, discoveryComplete: true,
+                    failedGroups: [], generation,
+                  });
+                }
+              }
+            });
+          }, delayMs);
+          (this.deferredFullSyncTimer as { unref?: () => void }).unref?.();
+        }
+      });
+      if (shortReconnectDone || generation !== this.connectionGeneration || this.closed || !this.groupHandshakeDone) {
+        return;
+      }
+    }
+    this.updateSyncProgress(generation,{phase:'priority',priorityTotal:0,priorityCompleted:0,discoveredGroups:0,syncedGroups:0,discoveryComplete:false,failedGroups:[],generation});
     this.setGroupState('syncing');
     await this.runGroupPass(generation, async () => {
       const synced = await this.syncVisibleGroups(generation);
@@ -1471,6 +1605,11 @@ export class AgMessageClient {
     this.inboundTasks.add(deliveryTask);
         return;
       case 'error': this.handleErrorFrame(frame); return;
+      case 'drain': {
+        const d = frame as DrainFrame;
+        this.groupTransport?.noteServerDrain(d.jitterMinMs, d.jitterMaxMs, d.reason);
+        return;
+      }
       default:
         this.report(agMessageError('INVALID_ARGUMENT', `unexpected inbound frame ${frame.t}`));
     }
@@ -1488,10 +1627,21 @@ export class AgMessageClient {
     if (this.closed) return;
     this.directoryLane?.close();
     this.onDemand?.disconnect(error); this.cancelAppliedWaiters(error);
+    if (this.groupHandshakeDone && this.everReady) {
+      this.lastDisconnectedAtMs = this.wallNow();
+    }
+    if (this.deferredFullSyncTimer !== null) {
+      clearTimeout(this.deferredFullSyncTimer);
+      this.deferredFullSyncTimer = null;
+    }
     this.connectionGeneration += 1;
     this.groupHandshakeDone = false;
     this.helloFrameId = null;
     this.streamNegotiated = false;
+    this.streamBatchNegotiated = false;
+    this.dataLimit256K = false;
+    this.maxPublishDataBytes = DEFAULT_PUBLISH_DATA_BYTES;
+    this.durableSender?.setNegotiatedDataLimit(false, DEFAULT_PUBLISH_DATA_BYTES);
     // 断线只暂停网络重试与原批次恢复；claim和数据保留到重连或Close。
     this.durableBatchNegotiated = false;
     this.durableSender?.suspend();
@@ -1606,6 +1756,28 @@ export class AgMessageClient {
     const wireCode = typeof frame.code === 'string' && (frame.code as string).length > 0
       ? mapWireCode(frame.code) as AgMessageError['code']
       : 'INTERNAL';
+    // 老网关拒绝未知扩展字段时不断连且返回 frameId='' + INVALID_ARGUMENT；
+    // 按报错字段一次性裁剪并在同一条连接上 0ms 补发兼容 hello，避免空等 10s 超时。
+    if (!this.groupHandshakeDone
+      && !this.helloExtState.fallbackSent
+      && this.helloExtState.credential !== null
+      && (this.helloExtState.drain || this.helloExtState.streamBatch || this.helloExtState.dataLimit)
+      && (wireCode === 'INVALID_ARGUMENT' || wireCode === 'UNSUPPORTED_VERSION')) {
+      const msg = frame.message ?? '';
+      if (msg.includes('dataLimitMode')) {
+        this.helloExtState.dataLimit = false;
+      } else if (msg.includes('streamBatchMode')) {
+        this.helloExtState.streamBatch = false;
+        this.helloExtState.dataLimit = false;
+      } else {
+        this.helloExtState.drain = false;
+        this.helloExtState.streamBatch = false;
+        this.helloExtState.dataLimit = false;
+      }
+      this.helloExtState.fallbackSent = true;
+      this.sendGroupHello(this.helloExtState.credential, true);
+      return;
+    }
     const error = agMessageError(wireCode, frame.message ?? wireCode, {
       clientMessageId: frame.clientMessageId ?? null,
       retryable: frame.retryable,
@@ -2430,7 +2602,7 @@ export class AgMessageClient {
       throw agMessageError('INVALID_ARGUMENT', 'data is required; a missing value is not null');
     }
     // Throws INVALID_ARGUMENT / DATA_TOO_LARGE before anything is stored.
-    validateOutboundData(data);
+    validateOutboundData(data, this.effectivePublishDataBytes());
     let clientMessageId = options.clientMessageId ?? '';
     if (clientMessageId !== '' && (!/^[A-Za-z0-9._:-]{1,128}$/.test(clientMessageId))) {
       throw agMessageError('INVALID_ARGUMENT', 'clientMessageId must be 1..128 bytes of [A-Za-z0-9._:-]');
@@ -2791,7 +2963,7 @@ export class AgMessageClient {
       throw agMessageError('INVALID_ARGUMENT', 'data is required; a missing value is not null');
     }
     // Throws INVALID_ARGUMENT / DATA_TOO_LARGE before anything is stored.
-    validateOutboundData(data);
+    validateOutboundData(data, this.effectivePublishDataBytes());
     let clientMessageId = options.clientMessageId ?? '';
     if (clientMessageId !== '' && (!/^[A-Za-z0-9._:-]{1,128}$/.test(clientMessageId))) {
       throw agMessageError('INVALID_ARGUMENT', 'clientMessageId must be 1..128 bytes of [A-Za-z0-9._:-]');
@@ -2805,8 +2977,405 @@ export class AgMessageClient {
     }
     const dataHash = canonicalHash(data);
     const dataBytes = utf8ByteLength(canonicalize(data));
+    if (this.streamBatchNegotiated && this.store.beginStreamBatch && this.store.settleStreamBatch) {
+      return this.enqueueStreamBatch(groupId, streamId, phase, data, dataHash, dataBytes, clientMessageId);
+    }
     return this.streamSendChain(groupId, streamId, () =>
       this.runPublishStream(groupId, streamId, phase, data, dataHash, dataBytes, clientMessageId));
+  }
+
+  private streamBatchCutoffBytes(): number {
+    if (this.dataLimit256K && this.maxPublishDataBytes > DEFAULT_PUBLISH_DATA_BYTES) {
+      return STREAM_BATCH_EXPANDED_CUTOFF_BYTES;
+    }
+    return STREAM_BATCH_LEGACY_CUTOFF_BYTES;
+  }
+
+  private enqueueStreamBatch(
+    groupId: string,
+    streamId: string,
+    phase: StreamPhase,
+    data: JSONValue,
+    dataHash: string,
+    dataBytes: number,
+    clientMessageId: string,
+  ): Promise<PublishReceipt> {
+    const key = `${groupId}\u0000${streamId}`;
+    return new Promise<PublishReceipt>((resolve, reject) => {
+      let lane = this.streamBatchLanes.get(key);
+      if (!lane) {
+        lane = { inFlight: false, pending: [] };
+        this.streamBatchLanes.set(key, lane);
+      }
+      lane.pending.push({ groupId, streamId, phase, data, dataHash, dataBytes, clientMessageId, resolve, reject });
+      if (!lane.inFlight) {
+        lane.inFlight = true;
+        void this.drainStreamBatchLane(key, lane);
+      }
+    });
+  }
+
+  private async drainStreamBatchLane(
+    key: string,
+    lane: {
+      inFlight: boolean;
+      pending: Array<{
+        groupId: string;
+        streamId: string;
+        phase: StreamPhase;
+        data: JSONValue;
+        dataHash: string;
+        dataBytes: number;
+        clientMessageId: string;
+        resolve: (receipt: PublishReceipt) => void;
+        reject: (error: unknown) => void;
+      }>;
+    },
+  ): Promise<void> {
+    try {
+      while (lane.pending.length > 0 && !this.closed) {
+        const first = lane.pending[0]!;
+        const cutoff = this.streamBatchCutoffBytes();
+        const nextBatch: typeof lane.pending = [];
+        const seenClientIds = new Set<string>();
+        let estBytes = 128 + first.groupId.length + first.streamId.length;
+        while (nextBatch.length < lane.pending.length && nextBatch.length < STREAM_BATCH_MAX_ITEMS) {
+          const cand = lane.pending[nextBatch.length]!;
+          if (seenClientIds.has(cand.clientMessageId)) break;
+          if (nextBatch.length > 0 && cand.phase === 'start') break;
+          const itemBytes = cand.dataBytes + cand.clientMessageId.length + cand.streamId.length + 128;
+          if (nextBatch.length > 0 && estBytes + itemBytes > cutoff) break;
+          estBytes += itemBytes;
+          nextBatch.push(cand);
+          seenClientIds.add(cand.clientMessageId);
+          if (cand.phase === 'end') break;
+        }
+        lane.pending.splice(0, nextBatch.length);
+        try {
+          await this.streamSendChain(first.groupId, first.streamId, () => this.flushStreamBatch(nextBatch));
+        } catch (cause) {
+          const err = toAgMessageError(cause, 'INTERNAL');
+          for (const entry of nextBatch) {
+            entry.reject(err);
+          }
+        }
+      }
+    } finally {
+      lane.inFlight = false;
+      if (this.closed) {
+        const dropped = lane.pending.splice(0, lane.pending.length);
+        this.streamBatchLanes.delete(key);
+        for (const entry of dropped) {
+          entry.reject(agMessageError('INTERNAL', 'agMessage client is closed', {
+            clientMessageId: entry.clientMessageId,
+            groupId: entry.groupId,
+          }));
+        }
+      } else if (lane.pending.length === 0) {
+        this.streamBatchLanes.delete(key);
+      } else {
+        lane.inFlight = true;
+        void this.drainStreamBatchLane(key, lane);
+      }
+    }
+  }
+
+  private async flushStreamBatch(
+    batch: Array<{
+      groupId: string;
+      streamId: string;
+      phase: StreamPhase;
+      data: JSONValue;
+      dataHash: string;
+      dataBytes: number;
+      clientMessageId: string;
+      resolve: (receipt: PublishReceipt) => void;
+      reject: (error: unknown) => void;
+    }>,
+  ): Promise<void> {
+    const first = batch[0]!;
+    type BatchEntry = typeof first;
+    type Chunk =
+      | { kind: 'existing'; items: Array<{ entry: BatchEntry; env: OutboundEnvelope }> }
+      | { kind: 'new'; entries: BatchEntry[] };
+    const chunks: Chunk[] = [];
+    for (const entry of batch) {
+      try {
+        const existing = await this.store.loadOutbound(entry.clientMessageId);
+        if (existing) {
+          if (existing.deliveryClass !== 'transient'
+            || existing.groupId !== entry.groupId
+            || existing.dataHash !== entry.dataHash
+            || existing.stream === undefined
+            || existing.stream.id !== entry.streamId
+            || existing.stream.phase !== entry.phase) {
+            entry.reject(agMessageError('MESSAGE_CONFLICT', 'clientMessageId was already used with different content', {
+              clientMessageId: entry.clientMessageId,
+              groupId: existing.groupId || entry.groupId,
+            }));
+            continue;
+          }
+          if (existing.persisted || existing.accepted) {
+            await this.settleStreamState(existing, entry.phase === 'end' ? 'closed' : null);
+            entry.resolve(receiptFromEnvelope(existing));
+            continue;
+          }
+          const last = chunks[chunks.length - 1];
+          const prevEnv = last?.kind === 'existing' ? last.items[last.items.length - 1]?.env : undefined;
+          const canMerge = prevEnv?.stream !== undefined
+            && prevEnv.stream.phase !== 'end'
+            && BigInt(existing.stream.seq) === BigInt(prevEnv.stream.seq) + 1n;
+          if (last?.kind === 'existing' && canMerge) {
+            last.items.push({ entry, env: existing });
+          } else {
+            chunks.push({ kind: 'existing', items: [{ entry, env: existing }] });
+          }
+          continue;
+        }
+        const last = chunks[chunks.length - 1];
+        if (last?.kind === 'new') {
+          last.entries.push(entry);
+        } else {
+          chunks.push({ kind: 'new', entries: [entry] });
+        }
+      } catch (cause) {
+        entry.reject(toAgMessageError(cause, 'INTERNAL'));
+      }
+    }
+
+    for (const chunk of chunks) {
+      let active: Array<{ entry: BatchEntry; env: OutboundEnvelope }>;
+      if (chunk.kind === 'existing') {
+        active = chunk.items;
+      } else {
+        if (!this.store.beginStreamBatch) {
+          for (const entry of chunk.entries) {
+            entry.reject(agMessageError('INTERNAL', 'the configured store cannot atomically allocate stream batches'));
+          }
+          continue;
+        }
+        try {
+          const nowMs = this.wallNow();
+          const issuedAtMs = this.serverNow();
+          const allocatedEnvs = await this.store.beginStreamBatch(chunk.entries.map((entry) => ({
+            groupId: entry.groupId,
+            streamId: entry.streamId,
+            phase: entry.phase,
+            issuedAtMs,
+            nowMs,
+            dataBytes: entry.dataBytes,
+            envelope: {
+              clientMessageId: entry.clientMessageId,
+              groupId: entry.groupId,
+              conversationId: '',
+              deliveryClass: 'transient',
+              data: entry.data,
+              dataHash: entry.dataHash,
+              createdAtMs: nowMs,
+              serverMessageId: '',
+              seq: null,
+              persisted: false,
+              accepted: false,
+              state: '',
+            },
+          })));
+          active = chunk.entries.map((entry, i) => ({ entry, env: allocatedEnvs[i]! }));
+        } catch (cause) {
+          const err = toAgMessageError(cause, 'INTERNAL');
+          for (const entry of chunk.entries) entry.reject(err);
+          continue;
+        }
+      }
+      // 纵深防御：按严格连续 seq 且唯一 clientMessageId 且 end 仅在批尾切片发送。
+      let start = 0;
+      const seen = new Set<string>([active[0]!.env.clientMessageId]);
+      for (let i = 1; i <= active.length; i += 1) {
+        let shouldSplit = i === active.length;
+        if (!shouldSplit) {
+          const prev = active[i - 1]!.env;
+          const cur = active[i]!.env;
+          shouldSplit = prev.stream === undefined || cur.stream === undefined
+            || prev.stream.phase === 'end'
+            || BigInt(cur.stream.seq) !== BigInt(prev.stream.seq) + 1n
+            || seen.has(cur.clientMessageId);
+        }
+        if (shouldSplit) {
+          await this.sendStreamBatchChunk(first.groupId, first.streamId, active.slice(start, i));
+          start = i;
+          seen.clear();
+        }
+        if (i < active.length) seen.add(active[i]!.env.clientMessageId);
+      }
+    }
+  }
+
+  private async sendStreamBatchChunk(
+    groupId: string,
+    streamId: string,
+    active: Array<{
+      entry: {
+        resolve: (receipt: PublishReceipt) => void;
+        reject: (error: unknown) => void;
+      };
+      env: OutboundEnvelope;
+    }>,
+  ): Promise<void> {
+    if (active.length === 0) return;
+    const request = {
+      groupId,
+      streamId,
+      items: active.map(({ env }) => ({
+        clientMessageId: env.clientMessageId,
+        stream: {
+          id: env.stream!.id,
+          phase: env.stream!.phase,
+          seq: env.stream!.seq,
+          issuedAtMs: env.stream!.issuedAtMs,
+        },
+        data: env.data,
+      })),
+    };
+    try {
+      const reply = await this.exchange('call', callFrame({
+        frameId: this.newId(),
+        operation: STREAM_BATCH_OPERATION,
+        request,
+      }), { groupId });
+      const result = (reply as CallResultFrame).result as {
+        groupId?: string;
+        conversationId?: string;
+        state?: string;
+        items?: Array<{ clientMessageId?: string; serverMessageId?: string; seq?: string }>;
+      };
+      if (result.state !== 'accepted' || !Array.isArray(result.items) || result.items.length !== active.length) {
+        for (const { entry, env } of active) {
+          entry.reject(this.unknownPublish(env, 'stream batch call_result malformed'));
+        }
+        return;
+      }
+      const settledEnvs: OutboundEnvelope[] = [];
+      const resolvedEntries: typeof active = [];
+      for (let i = 0; i < active.length; i += 1) {
+        const { entry, env } = active[i]!;
+        const item = result.items[i]!;
+        if (item.clientMessageId !== env.clientMessageId || item.seq !== env.stream!.seq) {
+          entry.reject(this.unknownPublish(env, 'stream batch item mismatch'));
+          continue;
+        }
+        env.groupId = result.groupId || env.groupId;
+        env.conversationId = result.conversationId || env.conversationId;
+        env.serverMessageId = item.serverMessageId ?? '';
+        env.accepted = true;
+        env.state = 'accepted';
+        settledEnvs.push(env);
+        resolvedEntries.push({ entry, env });
+      }
+      if (settledEnvs.length > 0 && this.store.settleStreamBatch && this.store.loadStreamSend) {
+        try {
+          const curState = await this.store.loadStreamSend(groupId, streamId);
+          if (curState) {
+            const settledIds = new Set(settledEnvs.map((e) => e.clientMessageId));
+            const prevIds = curState.unresolvedClientMessageIds
+              ?? (curState.unresolvedClientMessageId ? [curState.unresolvedClientMessageId] : []);
+            const remaining = prevIds.filter((id) => !settledIds.has(id));
+            const nextState: StreamSendState = {
+              ...curState,
+              status: curState.status === 'broken' ? 'broken' : (settledEnvs.some((e) => e.stream?.phase === 'end') ? 'closed' : curState.status),
+              unresolvedClientMessageId: remaining[0] ?? null,
+              unresolvedClientMessageIds: remaining.length > 0 ? remaining : undefined,
+              updatedAtMs: this.wallNow(),
+            };
+            await this.store.settleStreamBatch(nextState, settledEnvs);
+          }
+        } catch (storeCause) {
+          const storeErr = toAgMessageError(storeCause, 'INTERNAL');
+          if (storeErr.storage) this.markGroupBlocked(groupId, storeErr);
+          this.report(storeErr);
+          for (const { entry, env } of resolvedEntries) {
+            entry.reject(this.unknownPublish(env, `stream batch accepted but local settle failed: ${storeErr.message}`));
+          }
+          return;
+        }
+      }
+      for (const { entry, env } of resolvedEntries) {
+        entry.resolve(receiptFromEnvelope(env));
+      }
+    } catch (cause) {
+      const err = toAgMessageError(cause, 'PERSISTENCE_UNKNOWN');
+      if (err.code === 'OVERLOADED') {
+        for (const { entry, env } of active) {
+          try {
+            await this.saveEnvelopeState(env, 'failed');
+          } catch (storeCause) {
+            const storeErr = toAgMessageError(storeCause, 'INTERNAL');
+            if (storeErr.storage) this.markGroupBlocked(groupId, storeErr);
+            this.report(storeErr);
+          }
+          entry.reject(toAgMessageError(err, 'OVERLOADED', {
+            clientMessageId: env.clientMessageId,
+            groupId: env.groupId,
+            conversationId: env.conversationId,
+            retryable: true,
+            retry: {
+              clientMessageId: env.clientMessageId,
+              groupId: env.groupId,
+              conversationId: env.conversationId,
+              deliveryClass: env.deliveryClass,
+              dataHash: env.dataHash,
+            },
+          }));
+        }
+        return;
+      }
+      const expiredTail = err.code === 'CONFLICT'
+        && active.some(({ env }) => env.stream?.phase === 'end' && this.serverNow() - env.stream.issuedAtMs > 30_000);
+      const definite = expiredTail || [
+        'MESSAGE_CONFLICT', 'INVALID_ARGUMENT', 'DATA_TOO_LARGE', 'NOT_VIRTUAL_GROUP_MEMBER',
+        'VIRTUAL_GROUP_CLOSED', 'STALE_MEMBER_REVISION', 'UNAUTHORIZED', 'NOT_FOUND',
+        'CONFLICT', 'UNSUPPORTED_VERSION',
+      ].includes(err.code);
+      let settleFailed: AgMessageError | null = null;
+      if (definite && this.store.settleStreamBatch && this.store.loadStreamSend) {
+        try {
+          const curState = await this.store.loadStreamSend(groupId, streamId);
+          if (curState) {
+            const failedEnvs = active.map(({ env }) => ({ ...env, state: 'failed' }));
+            const failedIds = new Set(failedEnvs.map((e) => e.clientMessageId));
+            const prevIds = curState.unresolvedClientMessageIds
+              ?? (curState.unresolvedClientMessageId ? [curState.unresolvedClientMessageId] : []);
+            const remaining = prevIds.filter((id) => !failedIds.has(id));
+            await this.store.settleStreamBatch(
+              {
+                ...curState,
+                status: 'broken',
+                unresolvedClientMessageId: remaining[0] ?? null,
+                unresolvedClientMessageIds: remaining.length > 0 ? remaining : undefined,
+                updatedAtMs: this.wallNow(),
+              },
+              failedEnvs,
+            );
+          }
+        } catch (storeCause) {
+          settleFailed = toAgMessageError(storeCause, 'INTERNAL');
+          if (settleFailed.storage) this.markGroupBlocked(groupId, settleFailed);
+          this.report(settleFailed);
+        }
+      }
+      for (const { entry, env } of active) {
+        if (definite && !settleFailed) {
+          entry.reject(toAgMessageError(err, err.code, {
+            clientMessageId: env.clientMessageId,
+            groupId: env.groupId,
+            conversationId: env.conversationId,
+          }));
+        } else {
+          const msg = settleFailed
+            ? `${err.message}; local settle failed: ${settleFailed.message}`
+            : err.message;
+          entry.reject(this.unknownPublish(env, msg));
+        }
+      }
+    }
   }
 
   private async runPublishStream(
@@ -2976,10 +3545,15 @@ export class AgMessageClient {
     if (!meta || !this.store.loadStreamSend || !this.store.settleStreamPacket) return;
     try {
       const state = await this.store.loadStreamSend(envelope.groupId, meta.id);
-      if (!state || state.unresolvedClientMessageId !== envelope.clientMessageId) return;
+      if (!state) return;
+      const prevIds = state.unresolvedClientMessageIds
+        ?? (state.unresolvedClientMessageId ? [state.unresolvedClientMessageId] : []);
+      if (!prevIds.includes(envelope.clientMessageId)) return;
+      const remaining = prevIds.filter((id) => id !== envelope.clientMessageId);
       const settled: StreamSendState = {
         ...state,
-        unresolvedClientMessageId: null,
+        unresolvedClientMessageId: remaining[0] ?? null,
+        unresolvedClientMessageIds: remaining.length > 0 ? remaining : undefined,
         updatedAtMs: this.wallNow(),
       };
       if (status !== null) settled.status = status;
@@ -4196,7 +4770,7 @@ export class AgMessageClient {
 /* Module helpers                                                              */
 /* -------------------------------------------------------------------------- */
 
-function validateOutboundData(data: JSONValue): void {
+function validateOutboundData(data: JSONValue, maxBytes: number = AGMSG_DEFAULTS.dataBytes): void {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     throw agMessageError('INVALID_ARGUMENT', 'data must be a JSON object');
   }
@@ -4210,8 +4784,8 @@ function validateOutboundData(data: JSONValue): void {
   } catch (cause) {
     throw agMessageError('INVALID_ARGUMENT', `data is not canonicalizable: ${cause instanceof Error ? cause.message : 'unknown'}`);
   }
-  if (utf8Length(canonical) > AGMSG_DEFAULTS.dataBytes) {
-    throw agMessageError('DATA_TOO_LARGE', `data exceeds the ${AGMSG_DEFAULTS.dataBytes} byte canonical JSON limit`);
+  if (utf8Length(canonical) > maxBytes) {
+    throw agMessageError('DATA_TOO_LARGE', `data exceeds the ${maxBytes} byte canonical JSON limit`);
   }
 }
 

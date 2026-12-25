@@ -249,7 +249,7 @@ _ = page; _ = err // 创建时绑定的 AG 可分页对账；不暴露给普通 
 | 中继控制 | `WaitRelayReady`、`RelayRequest`、`RelaySend`、`RelayRetry`、`RelayCancel`、`RelayGetRequest`、`RelayGetHistory` | 同一 Client，内部独立 relay/v1 连接；同步等业务结果，异步只等受理 |
 | 中继入站/观察 | `OnRelayRequest`、`OnRelayMessage`、`OnRelayLateResponse`、`OnRelayError` | 在 Connect 前注册业务 handler；中继错误与虚拟群消息错误分别处理 |
 | transient | `PublishTransient`、`OnTransientMessage` | **接口存在，但当前预发未验收，本阶段不要给业务使用** |
-| 流式重放 | `PublishTransient(..., StreamSend)`、`OnStreamEvent`、`StreamList`、`StreamState`、`StreamHistory` | 可选显式协商 `StreamMode=replay_v1`；不落库，仅保留窗口内补拉，见下节 |
+| 流式重放 | `PublishTransient(..., StreamSend)`、`SubscribeStreamEvents`（兼容保留 `OnStreamEvent`）、`StreamList`、`StreamState`、`StreamHistory` | 可选显式协商 `StreamMode=replay_v1`；不落库，仅保留窗口内补拉，见下节 |
 
 这张表列的是同一个 `agmessage.Client` 的公开能力；`relay` 包只提供类型和内部协议实现，不需要再创建第二个业务 Client。旧 Agent IM V2 客户端不在这张表内。
 
@@ -445,7 +445,7 @@ receipt, err := client.PublishStreamTransient(ctx, groupID, "",
 
 接收一侧：
 
-- 低层transport Client的 `OnStreamEvent(handler)` 注册一个原始流出口；可与 `OnTransientMessage` 同时使用。根Client则通过 `UserConfig.Streaming=&config.StreamingConfig{Enabled:true}` 启用，并提供 `Client.OnStreamEvent(ctx,handler)` 多订阅出口。原业务 `SendMessageStream` 不变，不能将其当成新传输publish。
+- 低层 `agmessage.Client` 的 `SubscribeStreamEvents(handler)`（兼容保留 `Deprecated` 别名 `OnStreamEvent(handler)`）注册单个原始流出口；可与 `OnTransientMessage` 同时使用。根 `wuying.Client` 则通过 `UserConfig.Streaming=&config.StreamingConfig{Enabled:true, OnEvent:...}` 启用流事件回调。原业务 `SendMessageStream` 不变，不能将其当成新传输 publish。
 - SDK只处理元数据，正文原样交付，不进durable Inbox、不推进durable游标。收到缺口时异步补拉，同一Client重连主动补齐已跟踪流；最多2个补拉worker，不阻塞WS读循环。新Client不宣称恢复旧流，可显式调用下方只读接口；不自动激活非热点群。
 - 事件 `Type=packet` 携带原始Data和Stream；`Type=lifecycle` 明确报告截断、清理或无保留证据。截断后可继续交付仍保留的尾部，但不能把它解释成完整过程。handler必须快速返回，异常/过载通过OnError报告，不把业务回调成功当服务器清理门槛。
 - 去重与冲突：同 `(groupId,senderUserId,streamId,seq)` 重复且内容哈希一致时静默去重；seq 复用但内容不同、`end` 之后再来包、`start` 的 seq≠1 均上报 `MESSAGE_CONFLICT`。

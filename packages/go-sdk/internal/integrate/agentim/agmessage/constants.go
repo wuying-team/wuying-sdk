@@ -28,9 +28,11 @@ const (
 // Limits frozen by the contract.
 const (
 	// MaxDataBytes is the canonical-JSON UTF-8 byte limit of one data value.
-	MaxDataBytes = 32768
+	MaxDataBytes = 262144
+	// DefaultPublishDataBytes is the safe default publish cap until 256k_v1 is negotiated and enabled.
+	DefaultPublishDataBytes = 32768
 	// MaxFrameBytes is the encoded frame limit.
-	MaxFrameBytes = 204800
+	MaxFrameBytes = 524288
 	// MaxJSONDepth is the maximum container nesting including the frame.
 	MaxJSONDepth = 64
 	// MaxRequestIDBytes bounds frameId/clientMessageId strings.
@@ -48,6 +50,25 @@ const (
 	MemberListMaxLimit = 200
 )
 
+// Optional capability negotiation constants shared with the IM Gateway.
+const (
+	DrainModeV1                    = "v1"
+	StreamBatchModeOrderedV1       = "ordered_v1"
+	OpStreamBatchPublishV1         = "stream_batch_publish_v1"
+	DataLimitMode256KV1            = "256k_v1"
+	DurableBatchLegacyMaxBytes     = 192 * 1024
+	DurableBatchMaxBytes           = 480 * 1024
+	StreamBatchMaxItems            = 32
+	StreamBatchLegacyCutoffBytes   = 160 * 1024
+	StreamBatchExpandedCutoffBytes = 448 * 1024
+	defaultDrainJitterMinMs        = 200
+	defaultDrainJitterMaxMs        = 3000
+	shortDisconnectSyncThreshold   = 15 * time.Second
+	deferredFullSyncMinDelay       = 15 * time.Second
+	deferredFullSyncMaxDelay       = 45 * time.Second
+	streamTailSilenceProbeAfter    = 8 * time.Second
+)
+
 // Timing constants frozen by agmsgconst.
 const (
 	// HelloWait bounds waiting for the welcome frame after hello.
@@ -61,7 +82,7 @@ const (
 	// OutboundQueueFrames bounds the single-writer queue.
 	OutboundQueueFrames = 128
 	// OutboundQueueBytes bounds the single-writer queue in bytes.
-	OutboundQueueBytes = 1 << 20
+	OutboundQueueBytes = 4 << 20
 	// MaxOutstandingPerConn bounds pending frame waiters per connection.
 	MaxOutstandingPerConn = 64
 )

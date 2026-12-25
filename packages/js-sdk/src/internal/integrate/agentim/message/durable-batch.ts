@@ -19,7 +19,8 @@ export { DURABLE_BATCH_MODE_ORDERED_V1, DURABLE_BATCH_OPERATION };
 
 export const DURABLE_BATCH_VERSION = 1 as const;
 export const DURABLE_BATCH_MAX_ITEMS = 32;
-export const DURABLE_BATCH_MAX_REQUEST_BYTES = 192 * 1024;
+export const DURABLE_BATCH_LEGACY_MAX_REQUEST_BYTES = 192 * 1024;
+export const DURABLE_BATCH_MAX_REQUEST_BYTES = 480 * 1024;
 export const DURABLE_BATCH_MAX_QUEUED_ITEMS = 1024;
 export const DURABLE_BATCH_MAX_QUEUED_BYTES = 32 * 1024 * 1024;
 export const DURABLE_BATCH_MAX_GROUPS = 128;
@@ -32,7 +33,7 @@ export const DURABLE_BATCH_MAX_FRAME_BYTES = AGMSG_DEFAULTS.frameBytes;
 export const DEFAULT_DURABLE_BATCH_OPTIONS: NormalizedDurableBatchOptions = {
   waitMs: 2,
   maxItems: DURABLE_BATCH_MAX_ITEMS,
-  maxRequestBytes: DURABLE_BATCH_MAX_REQUEST_BYTES,
+  maxRequestBytes: DURABLE_BATCH_LEGACY_MAX_REQUEST_BYTES,
   maxQueuedItems: DURABLE_BATCH_MAX_QUEUED_ITEMS,
   maxQueuedBytes: DURABLE_BATCH_MAX_QUEUED_BYTES,
   maxGroups: DURABLE_BATCH_MAX_GROUPS,
@@ -397,10 +398,10 @@ export function assertSendableBatch(record: DurableBatchRecord): void {
   validateDurableBatchRecord(record);
   const request = buildDurableBatchRequest({ batchId: record.batchId, groupId: record.groupId, items: record.items });
   if (durableBatchRequestBytes(request) > DURABLE_BATCH_MAX_REQUEST_BYTES) {
-    throw agMessageError('DATA_TOO_LARGE', 'durable batch request exceeds 192KiB', { groupId: record.groupId });
+    throw agMessageError('DATA_TOO_LARGE', 'durable batch request exceeds 480KiB', { groupId: record.groupId });
   }
   if (utf8RequestEnvelopeBytes(request) > DURABLE_BATCH_MAX_FRAME_BYTES) {
-    throw agMessageError('DATA_TOO_LARGE', 'durable batch frame exceeds 200KiB', { groupId: record.groupId });
+    throw agMessageError('DATA_TOO_LARGE', 'durable batch frame exceeds 512KiB', { groupId: record.groupId });
   }
 }
 

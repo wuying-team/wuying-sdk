@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -198,6 +199,172 @@ func TestSlowLateObserverDoesNotBlockReader(t *testing.T) {
 	}
 }
 
+func TestQueuedRequestLocalExit(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		retry, acked bool
+		code         ErrorCode
+		policy       TimeoutPolicy
+		cancelReason string
+	}{
+		{name: "fresh_cancel", code: CodeCancelled},
+		{name: "fresh_timeout", code: CodeResponseTimeout, policy: TimeoutPolicyCancel},
+		{name: "retry_cancel", retry: true, code: CodeCancelled, cancelReason: "caller"},
+		{name: "retry_acked", retry: true, acked: true, code: CodeCancelled, cancelReason: "caller"},
+		{name: "retry_timeout", retry: true, code: CodeResponseTimeout, policy: TimeoutPolicyCancel, cancelReason: "timeout"},
+		{name: "retry_continue", retry: true, code: CodeResponseTimeout, policy: TimeoutPolicyContinue},
+		{name: "retry_accept_timeout", retry: true, code: CodeAcceptTimeout},
+	} {
+		for _, source := range []string{"wait", "writer"} {
+			t.Run(test.name+"/"+source, func(t *testing.T) {
+				writer := newFrameWriter(&onceTestConn{}, 0)
+				defer writer.close(nil)
+				client := &Client{
+					cfg:   Config{Clock: realClock{}, IDs: uuidSource{}, AcceptTimeout: time.Minute},
+					state: StateConnected, conn: &activeConn{writer: writer},
+					supCtx: context.Background(), recentSent: make(map[string]struct{}),
+				}
+				request := &outbound{
+					requestID: "queued", mode: ModeSync, enqueued: true, isRetry: test.retry,
+					accepted: test.acked, done: make(chan struct{}),
+					envelope: RetryEnvelope{RequestID: "queued", TimeoutPolicy: test.policy},
+				}
+				if test.code == CodeAcceptTimeout {
+					request.mode = ModeAsync
+				}
+				failure := queuedWaitFailure(t, client, request, source, test.code)
+				wantAcceptance, wantExecution := AcceptanceNotAccepted, ExecutionNotStarted
+				if test.retry {
+					wantAcceptance, wantExecution = AcceptanceUnknown, ExecutionUnknown
+				}
+				if test.acked {
+					wantAcceptance = AcceptanceAccepted
+				}
+				if failure.Acceptance != wantAcceptance || failure.Execution != wantExecution {
+					t.Fatalf("受理和执行状态应为 %s/%s，实际为 %v", wantAcceptance, wantExecution, failure)
+				}
+				// 即使另一路取消通知迟到，也不能重复发送取消帧。
+				client.finishLocalWait(request, newRelayError(CodeCancelled, "late cancel"))
+				assertCancelIntent(t, writer, request.requestID, test.cancelReason)
+			})
+		}
+	}
+}
+
+func queuedWaitFailure(t *testing.T, client *Client, request *outbound, source string, code ErrorCode) *RelayError {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if code == CodeCancelled {
+		cancel()
+	} else {
+		request.rootDeadline = time.Now().Add(-time.Second)
+		request.businessDeadline = request.rootDeadline
+		request.hasBusinessDeadline = request.mode == ModeSync
+	}
+	result := make(chan error, 1)
+	if source == "writer" {
+		// 让写前拦截结果单独就绪，避免依赖 select 对取消和超时分支的随机选择。
+		writeErr := client.beginRequestWrite(ctx, request)
+		assertRelayCode(t, writeErr, code)
+		result <- writeErr
+		ctx = context.Background()
+		request.hasBusinessDeadline = false
+		request.rootDeadline = time.Time{}
+	}
+	_, err := client.waitOutbound(ctx, request, result)
+	return assertRelayCode(t, err, code)
+}
+
+func assertCancelIntent(t *testing.T, writer *frameWriter, requestID, reason string) {
+	t.Helper()
+	if reason == "" {
+		if len(writer.high) != 0 {
+			t.Fatal("不应发送取消意图")
+		}
+		return
+	}
+	if len(writer.high) != 1 {
+		t.Fatalf("期望一个取消帧，实际 %d 个", len(writer.high))
+	}
+	var frame struct{ Type, RequestID, Reason string }
+	if err := json.Unmarshal(writer.high[0].data, &frame); err != nil {
+		t.Fatal(err)
+	}
+	if frame.Type != frameCancel || frame.RequestID != requestID || frame.Reason != reason {
+		t.Fatalf("取消帧内容错误 %v", frame)
+	}
+}
+
+func TestRunOutboundPreservesRetryOnGenerationChange(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	current := &activeConn{ctx: ctx}
+	client := &Client{state: StateConnected, conn: current}
+	envelope := RetryEnvelope{RequestID: "generation", TargetUserID: "peer", Mode: ModeAsync, Data: json.RawMessage(`1`)}
+	// 旧连接在准备后被替换，或当前连接在登记前被取消。两条路径都必须允许上层识别切代。
+	for name, prepared := range map[string]*activeConn{"replaced": {}, "cancelled": current} {
+		t.Run(name, func(t *testing.T) {
+			request := &outbound{preparedGen: prepared, mode: envelope.Mode, requestID: envelope.RequestID, envelope: envelope}
+			_, err := client.runOutbound(context.Background(), request)
+			if err == nil || !errors.Is(err, errPreparedGenChanged) || err.Code != CodeConnectionLost {
+				t.Fatalf("切代错误丢失原始原因或错误码 %v", err)
+			}
+			if request.enqueued || err.Acceptance != AcceptanceNotAccepted || err.Execution != ExecutionNotStarted {
+				t.Fatalf("切代时请求尚未入队，入队=%v，受理=%q，执行=%q", request.enqueued, err.Acceptance, err.Execution)
+			}
+			if err.RequestID != envelope.RequestID || !reflect.DeepEqual(err.RetryEnvelope, &envelope) {
+				t.Fatalf("切代后未保留请求标识和原始信封 %v", err)
+			}
+		})
+	}
+}
+
+func TestWaitOutboundWriterClosedUsesClientState(t *testing.T) {
+	for _, test := range []struct {
+		closed bool
+		want   ErrorCode
+	}{{false, CodeConnectionLost}, {true, CodeClientClosed}} {
+		t.Run(string(test.want), func(t *testing.T) {
+			// 保持生命周期通道未就绪，确定性覆盖写队列先返回关闭错误的分支。
+			client := &Client{
+				cfg:        Config{Clock: realClock{}, AcceptTimeout: time.Minute},
+				supCtx:     context.Background(),
+				closed:     test.closed,
+				recentSent: make(map[string]struct{}),
+			}
+			request := &outbound{requestID: "queued", mode: ModeAsync, enqueued: true, done: make(chan struct{})}
+			result := make(chan error, 1)
+			result <- errWriterClosed
+			_, err := client.waitOutbound(context.Background(), request, result)
+			assertRelayCode(t, err, test.want)
+		})
+	}
+}
+
+func TestWriterSkipsUnobservedRejectedFrame(t *testing.T) {
+	conn := &onceTestConn{}
+	writer := newFrameWriter(conn, 0)
+	defer writer.close(nil)
+	rejected := &outboundFrame{data: []byte("skip"), beforeWrite: func() error { return context.Canceled }}
+	if done, err := writer.enqueueFrame(rejected, false, false); err != nil || done != nil {
+		t.Fatalf("无回执帧入队异常 %v", err)
+	}
+	next, err := writer.enqueue([]byte("next"), false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go writer.run(context.Background())
+	select {
+	case err := <-next:
+		if err != nil || conn.written.Load() != 1 {
+			t.Fatalf("应仅写出后续帧，实际写出 %d 帧，错误 %v", conn.written.Load(), err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("无回执帧被拒绝后阻塞了后续写入")
+	}
+}
+
 func TestWriterAccountsInProgressAndSkipsCancelledQueue(t *testing.T) {
 	conn := &timingConn{entered: make(chan string, 2), release: make(chan error, 2)}
 	w := newFrameWriter(conn, 0)
@@ -208,7 +375,7 @@ func TestWriterAccountsInProgressAndSkipsCancelledQueue(t *testing.T) {
 	go w.run(ctx)
 	<-conn.entered
 	cancelled, stop := context.WithCancel(ctx)
-	second, _ := w.enqueueRequest(cancelled, []byte("cancelled"), nil)
+	second, _ := w.enqueueRequest([]byte("cancelled"), nil, cancelled.Err)
 	stop()
 	w.mu.Lock()
 	count := w.frames

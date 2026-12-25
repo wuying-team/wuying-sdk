@@ -4,26 +4,99 @@
   "title": "data presence and nullness per frame type",
   "description": "Every frame must carry the top-level data key. Control frames and receipts require data=null exactly; business and structured-answer frames carry a JSON value. Missing data is always rejected with PROTOCOL_ERROR.",
   "types": {
-    "hello": { "dataRequired": true, "nullOnly": true },
-    "welcome": { "dataRequired": true, "nullOnly": true },
-    "ping": { "dataRequired": true, "nullOnly": true },
-    "pong": { "dataRequired": true, "nullOnly": true },
-    "request": { "dataRequired": true, "nullOnly": false, "maxBytes": 10485760, "bytesAccount": "canonical-json-utf8" },
-    "delivery": { "dataRequired": true, "nullOnly": false, "maxBytes": 10485760, "bytesAccount": "canonical-json-utf8" },
-    "response": { "dataRequired": true, "nullOnly": false, "maxBytes": 10485760, "bytesAccount": "canonical-json-utf8" },
-    "ack": { "dataRequired": true, "nullOnly": true },
-    "response_ack": { "dataRequired": true, "nullOnly": true },
-    "delivery_release": { "dataRequired": true, "nullOnly": true },
-    "cancel": { "dataRequired": true, "nullOnly": true },
-    "cancel_ack": { "dataRequired": true, "nullOnly": true },
-    "cancel_result": { "dataRequired": true, "nullOnly": true },
-    "request_get": { "dataRequired": true, "nullOnly": true },
-    "request_state": { "dataRequired": true, "nullOnly": false, "structured": true },
-    "history_get": { "dataRequired": true, "nullOnly": true },
-    "history_page": { "dataRequired": true, "nullOnly": false, "structured": true },
-    "presence_get": { "dataRequired": true, "nullOnly": true },
-    "presence_state": { "dataRequired": true, "nullOnly": true },
-    "error": { "dataRequired": true, "nullOnly": false, "nullable": true }
+    "hello": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "welcome": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "ping": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "pong": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "request": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "maxBytes": 10485760,
+      "bytesAccount": "canonical-json-utf8"
+    },
+    "delivery": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "maxBytes": 10485760,
+      "bytesAccount": "canonical-json-utf8"
+    },
+    "response": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "maxBytes": 10485760,
+      "bytesAccount": "canonical-json-utf8"
+    },
+    "ack": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "response_ack": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "delivery_release": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "cancel": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "cancel_ack": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "cancel_result": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "request_get": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "request_state": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "structured": true
+    },
+    "history_get": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "history_page": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "structured": true
+    },
+    "presence_get": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "presence_state": {
+      "dataRequired": true,
+      "nullOnly": true
+    },
+    "error": {
+      "dataRequired": true,
+      "nullOnly": false,
+      "nullable": true
+    },
+    "queued": {
+      "dataRequired": true,
+      "nullOnly": true
+    }
   },
   "notes": {
     "null-data": "data=null is a legal business value for request/delivery/response. It is distinct from a missing key, which is rejected.",

@@ -44,7 +44,7 @@ func TestAdaptiveBackfillPageEstimate(t *testing.T) {
 	for i := range large {
 		large[i].Data = jsonData(map[string]any{"type": "large", "text": strings.Repeat("a", 32000)})
 	}
-	if got := nextBackfillPageLimit(large, 500); got != 6 {
+	if got := nextBackfillPageLimit(large, 500); got != 16 {
 		t.Fatal("large page did not shrink", got)
 	}
 	if got := nextBackfillPageLimit(coldRecords(20), 20); got != 20 {
@@ -76,7 +76,7 @@ func TestAdaptiveBackfillLargePagesDoNotKeepOverFetching(t *testing.T) {
 		t.Fatal(err)
 	}
 	requests := peer.framesOfType(frameHistoryGet)
-	want := []int64{20, 6}
+	want := []int64{20, 16}
 	if len(requests) != len(want) {
 		t.Fatal("requests", len(requests))
 	}

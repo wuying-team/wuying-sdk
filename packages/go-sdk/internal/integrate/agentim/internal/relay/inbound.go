@@ -645,6 +645,10 @@ func (m *inboundManager) isClosed() bool {
 	return m.closed
 }
 
+func (m *inboundManager) activeCount() int {
+	return len(m.slots) + len(m.runSlots)
+}
+
 // deliveryHash is a local dedup fingerprint over the immutable delivery
 // content (requester identity + requestId + frozen request fields + data).
 func deliveryHash(req *RelayRequest) (string, error) {

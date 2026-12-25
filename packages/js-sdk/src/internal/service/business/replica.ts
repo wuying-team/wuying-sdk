@@ -55,10 +55,10 @@ export class Replica {
     let changed = false;
     const roots=new Set<string>();
     for (const row of rows) {
-      const detail = row.table === 'interaction_details' && typeof row.data.rootConversationId === 'string' && typeof row.data.ownerConversationId === 'string' && typeof row.data.requestId === 'string' && new TextEncoder().encode(JSON.stringify(row.data)).byteLength <= 32768;
+      const detail = row.table === 'interaction_details' && typeof row.data.rootConversationId === 'string' && typeof row.data.ownerConversationId === 'string' && typeof row.data.requestId === 'string' && new TextEncoder().encode(JSON.stringify(row.data)).byteLength <= 262144;
       if (!detail && (row.table !== 'native_outbox' || row.data.Source !== 'hub' || row.data.DataType !== 'hub_frame' ||
           typeof row.data.RootConversationID !== 'string' || !row.data.RootConversationID ||
-          typeof row.data.Payload !== 'string' || row.data.Payload.length > 32768)) continue;
+          typeof row.data.Payload !== 'string' || row.data.Payload.length > 262144)) continue;
       if (s.previews.has(row.key) && !detail) continue;
       const includeRoot=(entry:ReplicaRow)=>{const root=entry.data.RootConversationID??entry.data.rootConversationId;if(typeof root==='string'&&root)roots.add(root);};
       const previous=s.previews.get(row.key);if(previous)includeRoot(previous.row);

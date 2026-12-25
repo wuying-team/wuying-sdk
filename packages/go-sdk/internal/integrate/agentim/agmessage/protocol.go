@@ -31,6 +31,7 @@ const (
 	frameCall            = "call"
 	frameCallResult      = "call_result"
 	frameError           = "error"
+	frameDrain           = "drain"
 )
 
 var knownFrameTypes = map[string]bool{
@@ -38,7 +39,7 @@ var knownFrameTypes = map[string]bool{
 	frameHello:        true, frameWelcome: true, framePing: true, framePong: true,
 	framePublish: true, framePublishResult: true, frameDelivery: true,
 	frameHistoryGet: true, frameHistoryPage: true, framePublishStateGet: true,
-	frameCall: true, frameCallResult: true, frameError: true,
+	frameCall: true, frameCallResult: true, frameError: true, frameDrain: true,
 }
 
 // Direction selects which end produced a frame.
@@ -66,13 +67,14 @@ var frameDirections = map[string]struct{ sdkToIM, imToSDK bool }{
 	frameCall:            {true, false},
 	frameCallResult:      {false, true},
 	frameError:           {false, true},
+	frameDrain:           {false, true},
 }
 
 // frameAllowedFields lists the frame-specific top-level fields besides "t".
 var frameAllowedFields = map[string][]string{
 	frameGroupChanged:    {"groupId", "event", "membershipGeneration", "memberRevision", "joinedAtMs"},
-	frameHello:           {"v", "clientInstanceId", "capability", "runForm", "auth", "identityKind", "receiveGroupMessages", "clientInfo", "groupSyncMode", "streamMode", "durableBatchMode"},
-	frameWelcome:         {"v", "sessionId", "userId", "platformId", "clientType", "serverTimeMs", "capability", "runForm", "identityKind", "receiveGroupMessages", "groupSyncMode", "streamMode", "durableBatchMode", "durableBatchOwnerUserId"},
+	frameHello:           {"v", "clientInstanceId", "capability", "runForm", "auth", "identityKind", "receiveGroupMessages", "clientInfo", "groupSyncMode", "streamMode", "durableBatchMode", "drainMode", "streamBatchMode", "dataLimitMode"},
+	frameWelcome:         {"v", "sessionId", "userId", "platformId", "clientType", "serverTimeMs", "capability", "runForm", "identityKind", "receiveGroupMessages", "groupSyncMode", "streamMode", "durableBatchMode", "durableBatchOwnerUserId", "drainMode", "streamBatchMode", "dataLimitMode", "maxPublishDataBytes"},
 	framePing:            {"tsMs"},
 	framePong:            {"tsMs"},
 	framePublish:         {"frameId", "groupId", "conversationId", "clientMessageId", "deliveryClass", "data", "stream"},
@@ -84,6 +86,7 @@ var frameAllowedFields = map[string][]string{
 	frameCall:            {"frameId", "operation", "request", "proof"},
 	frameCallResult:      {"frameId", "operation", "result"},
 	frameError:           {"frameId", "code", "message", "retryable", "clientMessageId"},
+	frameDrain:           {"reason", "jitterMinMs", "jitterMaxMs"},
 }
 
 // frameRequiredFields lists the always-required top-level fields.
@@ -102,6 +105,7 @@ var frameRequiredFields = map[string][]string{
 	frameCall:            {"frameId", "operation", "request"},
 	frameCallResult:      {"frameId", "operation", "result"},
 	frameError:           {"code", "retryable"},
+	frameDrain:           {"reason"},
 }
 
 // identityFields are trusted identity fields. A client frame carrying one at
@@ -669,6 +673,9 @@ func (f *frame) validateType() *AGMessageError {
 		return f.validateCallResult()
 	case frameError:
 		return f.validateErrorFrame()
+	case frameDrain:
+		_, err := parseDrainFrame(f)
+		return err
 	}
 	return nil
 }
@@ -694,6 +701,9 @@ func (f *frame) validateHello() *AGMessageError {
 		return err
 	}
 	if err := f.validateStreamModeOpt(); err != nil {
+		return err
+	}
+	if err := f.validateExtensionOpts(); err != nil {
 		return err
 	}
 	if err := f.checkVersion(); err != nil {
@@ -744,6 +754,9 @@ func (f *frame) validateWelcome() *AGMessageError {
 		return err
 	}
 	if err := f.validateStreamModeOpt(); err != nil {
+		return err
+	}
+	if err := f.validateExtensionOpts(); err != nil {
 		return err
 	}
 	if err := f.checkVersion(); err != nil {
@@ -892,7 +905,7 @@ var knownOperations = map[string]bool{
 	OpCreateVirtualGroup:      true, OpGetVirtualGroup: true, OpListVirtualGroups: true,
 	OpAddMembers: true, OpRemoveMembers: true, OpListMembers: true,
 	OpUpdateProfile: true, OpClose: true, OpAuditClosedHistory: true,
-	OpStreamList: true, OpStreamState: true, OpStreamHistory: true,
+	OpStreamList: true, OpStreamState: true, OpStreamHistory: true, OpStreamBatchPublishV1: true,
 }
 
 func (f *frame) validateCallResult() *AGMessageError {
@@ -1362,6 +1375,77 @@ func (f *frame) validateStreamModeOpt() *AGMessageError {
 	return nil
 }
 
+func (f *frame) validateExtensionOpts() *AGMessageError {
+	if f.has("drainMode") {
+		if mode, err := f.text("drainMode"); err != nil {
+			return err
+		} else if mode != DrainModeV1 {
+			return newError(CodeInvalidArgument, "invalid drainMode")
+		}
+	}
+	if f.has("streamBatchMode") {
+		if mode, err := f.text("streamBatchMode"); err != nil {
+			return err
+		} else if mode != StreamBatchModeOrderedV1 {
+			return newError(CodeInvalidArgument, "invalid streamBatchMode")
+		}
+	}
+	if f.has("dataLimitMode") {
+		if mode, err := f.text("dataLimitMode"); err != nil {
+			return err
+		} else if mode != DataLimitMode256KV1 {
+			return newError(CodeInvalidArgument, "invalid dataLimitMode")
+		}
+	}
+	if f.has("maxPublishDataBytes") {
+		if n, err := f.integer("maxPublishDataBytes"); err != nil {
+			return err
+		} else if n < 1024 || n > MaxDataBytes {
+			return newError(CodeInvalidArgument, "invalid maxPublishDataBytes")
+		}
+	}
+	return nil
+}
+
+type drainInfo struct {
+	Reason      string
+	JitterMinMs int
+	JitterMaxMs int
+}
+
+func parseDrainFrame(f *frame) (*drainInfo, *AGMessageError) {
+	reason, err := f.text("reason")
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(reason) == "" {
+		return nil, newError(CodeInvalidArgument, "drain reason must be non-empty")
+	}
+	info := &drainInfo{
+		Reason:      reason,
+		JitterMinMs: defaultDrainJitterMinMs,
+		JitterMaxMs: defaultDrainJitterMaxMs,
+	}
+	if f.has("jitterMinMs") {
+		v, err := f.integer("jitterMinMs")
+		if err != nil || v < 0 {
+			return nil, newError(CodeInvalidArgument, "drain jitterMinMs must be a non-negative integer")
+		}
+		info.JitterMinMs = int(v)
+	}
+	if f.has("jitterMaxMs") {
+		v, err := f.integer("jitterMaxMs")
+		if err != nil || v < 0 {
+			return nil, newError(CodeInvalidArgument, "drain jitterMaxMs must be a non-negative integer")
+		}
+		info.JitterMaxMs = int(v)
+	}
+	if info.JitterMaxMs < info.JitterMinMs {
+		info.JitterMaxMs = info.JitterMinMs
+	}
+	return info, nil
+}
+
 // validateStreamField validates an optional stream metadata object attached to
 // a publish / publish_result / delivery frame. The object is only ever valid
 // on a transient frame; requireGroup additionally pins the virtual-group scope
@@ -1552,6 +1636,10 @@ type welcomeInfo struct {
 	DurableBatchMode        string
 	GroupSyncMode           string
 	StreamMode              string
+	DrainMode               string
+	StreamBatchMode         string
+	DataLimitMode           string
+	MaxPublishDataBytes     int64
 	IdentityKind            string
 	ReceiveGroupMessages    *bool
 	SessionID               string
@@ -1569,6 +1657,16 @@ func parseWelcomeFrame(f *frame) (*welcomeInfo, *AGMessageError) {
 	w.DurableBatchOwnerUserID, _, _ = f.optText("durableBatchOwnerUserId")
 	w.GroupSyncMode, _, _ = f.optText("groupSyncMode")
 	w.StreamMode, _, _ = f.optText("streamMode")
+	w.DrainMode, _, _ = f.optText("drainMode")
+	w.StreamBatchMode, _, _ = f.optText("streamBatchMode")
+	w.DataLimitMode, _, _ = f.optText("dataLimitMode")
+	if f.has("maxPublishDataBytes") {
+		if n, err := f.integer("maxPublishDataBytes"); err != nil {
+			return nil, err
+		} else {
+			w.MaxPublishDataBytes = n
+		}
+	}
 	w.IdentityKind, _, _ = f.optText("identityKind")
 	if f.has("receiveGroupMessages") {
 		value, err := f.boolean("receiveGroupMessages")

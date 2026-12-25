@@ -171,10 +171,13 @@ export class RelayTransport {
       // 旧 socket 的排队消息或延迟回调不能影响新连接及其发送窗口。
       open: () => { if (this.socket === socket) this.handleOpen(); },
       message: (text) => { if (this.socket === socket) this.handleMessage(text); },
-      close: () => {
-        if (this.socket === socket) this.failAttempt(new RelayError({
-          code: 'CONNECTION_LOST', message: 'relay socket closed',
-        }));
+      close: (info) => {
+        if (this.socket !== socket) return;
+        const goingAway = info?.code === 1001;
+        this.failAttempt(new RelayError({
+          code: 'CONNECTION_LOST',
+          message: goingAway ? `relay server draining (${info?.reason || '1001'})` : 'relay socket closed',
+        }), goingAway);
       },
       error: (error) => { if (this.socket === socket) this.failAttempt(error); },
     });
@@ -212,7 +215,7 @@ export class RelayTransport {
   }
 
   /** A live attempt ended (close, error, dropped write, lease expiry): report and back off. */
-  private failAttempt(error: RelayError): void {
+  private failAttempt(error: RelayError, goingAway = false): void {
     if (this.stopped) return;
     const wasOpen = this.socket !== null;
     this.ready = false;
@@ -225,15 +228,21 @@ export class RelayTransport {
       message: 'relay connection ended before queued frames were written',
     }));
     this.options.onSocketGone(error);
-    this.scheduleReconnect(error);
+    this.scheduleReconnect(error, goingAway);
   }
 
-  private scheduleReconnect(error: RelayError): void {
+  private scheduleReconnect(error: RelayError, goingAway = false): void {
     if (this.stopped) return;
-    const { initialBackoffMs, maxBackoffMs } = this.options.timing;
-    const cap = Math.min(maxBackoffMs, initialBackoffMs * 2 ** Math.min(this.reconnectAttempt, 16));
-    const delay = Math.floor(this.options.random() * cap);
-    this.reconnectAttempt += 1;
+    let delay: number;
+    if (goingAway) {
+      // 网关滚版 CloseIdleSessions 下发 WS 1001 时，按 200~3000ms 均匀随机抖动重连且不计入异常退避。
+      delay = 200 + Math.floor(this.options.random() * 2801);
+    } else {
+      const { initialBackoffMs, maxBackoffMs } = this.options.timing;
+      const cap = Math.min(maxBackoffMs, initialBackoffMs * 2 ** Math.min(this.reconnectAttempt, 16));
+      delay = Math.floor(this.options.random() * cap);
+      this.reconnectAttempt += 1;
+    }
     this.options.onStateChange('reconnecting');
     this.options.onError(error);
     this.reconnectTimer = setTimeout(() => {

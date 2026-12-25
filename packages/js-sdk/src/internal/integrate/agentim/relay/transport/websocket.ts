@@ -39,7 +39,7 @@ export const WS_CLOSED = 3;
 export interface SocketEventHandlers {
   open: () => void;
   message: (text: string) => void;
-  close: () => void;
+  close: (info?: { code?: number; reason?: string }) => void;
   error: (error: RelayError) => void;
 }
 
@@ -105,7 +105,20 @@ export function attachSocketHandlers(socket: WebSocketLike, handlers: SocketEven
     }
     handlers.message(text);
   };
-  const onClose = (): void => handlers.close();
+  const onClose = (eventOrCode?: unknown, rawReason?: unknown): void => {
+    let code: number | undefined;
+    let reason: string | undefined;
+    if (typeof eventOrCode === 'number') {
+      code = eventOrCode;
+      if (typeof rawReason === 'string') reason = rawReason;
+      else if (rawReason instanceof Uint8Array) reason = new TextDecoder().decode(rawReason);
+    } else if (typeof eventOrCode === 'object' && eventOrCode !== null) {
+      const ev = eventOrCode as { code?: unknown; reason?: unknown };
+      if (typeof ev.code === 'number') code = ev.code;
+      if (typeof ev.reason === 'string') reason = ev.reason;
+    }
+    handlers.close(code !== undefined || reason !== undefined ? { code, reason } : undefined);
+  };
   const onError = (event: unknown): void => {
     const message = typeof event === 'object' && event !== null && typeof (event as { message?: unknown }).message === 'string'
       ? (event as { message: string }).message

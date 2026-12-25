@@ -35,33 +35,36 @@ func (v DurableBatchConfig) effective() (DurableBatchConfig, error) {
 		v.MaxItems = 32
 	}
 	if v.MaxBytes == 0 {
-		v.MaxBytes = 192 * 1024
+		v.MaxBytes = DurableBatchLegacyMaxBytes
 	}
-	if v.MaxItems < 1 || v.MaxItems > 32 || v.MaxBytes < 34*1024 || v.MaxBytes > 192*1024 || v.MaxDelay < 0 || v.MaxDelay > 5*time.Millisecond {
+	if v.MaxItems < 1 || v.MaxItems > 32 || v.MaxBytes < 34*1024 || v.MaxBytes > DurableBatchMaxBytes || v.MaxDelay < 0 || v.MaxDelay > 5*time.Millisecond {
 		return v, fmt.Errorf("invalid durable batch limits")
 	}
 	return v, nil
 }
 
 type durableBatchSender struct {
-	diagnostic  *batchDiagnosticSink
-	client      *Client
-	store       AtomicDurableBatchStore
-	cfg         DurableBatchConfig
-	owner, user string
-	epoch       atomic.Uint64
+	diagnostic       *batchDiagnosticSink
+	client           *Client
+	store            AtomicDurableBatchStore
+	cfg              DurableBatchConfig
+	explicitMaxBytes bool
+	owner, user      string
+	epoch            atomic.Uint64
 	// 仅用于自适应攒批，不是发送顺序或持久化事实；串行调用无需固定等待窗口。
-	publishers      atomic.Int64
-	mu              sync.Mutex
-	ctx             context.Context
-	cancel          context.CancelFunc
-	started         bool
-	wake            chan struct{}
-	jobs            chan string
-	intake          chan batchEnqueueJob
-	done            chan struct{}
-	busy            map[string]bool
-	paused          map[string]bool
+	publishers atomic.Int64
+	mu         sync.Mutex
+	ctx        context.Context
+	cancel     context.CancelFunc
+	started    bool
+	wake       chan struct{}
+	jobs       chan string
+	intake     chan batchEnqueueJob
+	done       chan struct{}
+	busy       map[string]bool
+	paused     map[string]bool
+	// 取消事务内只查询等待者，不获取调度锁，避免与持有调度锁的租约续签互等。
+	waiterMu        sync.Mutex
 	waiters         map[string]map[chan batchPublishResult]bool
 	waiterEnvelopes map[string]OutboundEnvelope
 	// 仅调度协程访问；轮转起点避免持续活跃的前几个群饿死其余队列。
@@ -73,12 +76,15 @@ type batchPublishResult struct {
 }
 
 type batchEnqueueResult struct {
-	env OutboundEnvelope
-	err error
+	envs []OutboundEnvelope
+	// 已有待发记录由原调用或重启恢复负责，本次只附加等待者。
+	reused map[string]bool
+	err    error
 }
 type batchEnqueueJob struct {
-	env   OutboundEnvelope
-	reply chan batchEnqueueResult
+	envs     []OutboundEnvelope
+	explicit bool
+	reply    chan batchEnqueueResult
 }
 
 func newDurableBatchSender(c *Client, store AtomicDurableBatchStore, cfg DurableBatchConfig) *durableBatchSender {
@@ -89,6 +95,57 @@ func (b *durableBatchSender) notify() {
 	select {
 	case b.wake <- struct{}{}:
 	default:
+	}
+}
+
+func (b *durableBatchSender) registerWaiters(envs []OutboundEnvelope, replies []chan batchPublishResult) error {
+	b.waiterMu.Lock()
+	defer b.waiterMu.Unlock()
+	// 先校验整个切片，防止中途冲突留下部分注册或覆盖其他群的重试凭据。
+	for _, env := range envs {
+		if current, ok := b.waiterEnvelopes[env.ClientMessageID]; ok {
+			if err := outboundConflict(current, env.GroupID, env.ConversationID, env.DeliveryClass, env.DataHash, nil); err != nil {
+				return err
+			}
+		}
+	}
+	for index, env := range envs {
+		id := env.ClientMessageID
+		if b.waiters[id] == nil {
+			b.waiters[id] = make(map[chan batchPublishResult]bool)
+			env.Data = nil
+			b.waiterEnvelopes[id] = env
+		}
+		b.waiters[id][replies[index]] = true
+	}
+	return nil
+}
+
+func (b *durableBatchSender) unregisterWaiters(envs []OutboundEnvelope, replies []chan batchPublishResult) {
+	b.waiterMu.Lock()
+	defer b.waiterMu.Unlock()
+	for index, env := range envs {
+		id := env.ClientMessageID
+		delete(b.waiters[id], replies[index])
+		if len(b.waiters[id]) == 0 {
+			delete(b.waiters, id)
+			delete(b.waiterEnvelopes, id)
+		}
+	}
+}
+
+// 关闭和入队提交可能同时完成。优先使用已到的事务结果，未收到结果时不能断言未提交。
+func (job batchEnqueueJob) awaitCommit(root context.Context) (batchEnqueueResult, bool) {
+	select {
+	case result := <-job.reply:
+		return result, true
+	case <-root.Done():
+		select {
+		case result := <-job.reply:
+			return result, true
+		default:
+			return batchEnqueueResult{}, false
+		}
 	}
 }
 
@@ -117,6 +174,32 @@ func (b *durableBatchSender) activate(ctx context.Context, user string) error {
 	return nil
 }
 
+func (b *durableBatchSender) effectiveSealMaxBytes() int {
+	limit := b.cfg.MaxBytes
+	if limit > DurableBatchLegacyMaxBytes {
+		limit = DurableBatchLegacyMaxBytes
+	}
+	if b.client != nil {
+		if gen, err := b.client.currentConn(); err == nil && gen.dataLimit256K.Load() {
+			dataCap := int(gen.maxPublishDataBytes.Load())
+			if dataCap > DefaultPublishDataBytes {
+				if !b.explicitMaxBytes {
+					return DurableBatchMaxBytes
+				}
+				candidate := b.cfg.MaxBytes
+				if need := dataCap + 4096; need > candidate {
+					candidate = need
+				}
+				if candidate > DurableBatchMaxBytes {
+					candidate = DurableBatchMaxBytes
+				}
+				return candidate
+			}
+		}
+	}
+	return limit
+}
+
 func (b *durableBatchSender) publish(ctx context.Context, group, conversation, id string, data json.RawMessage) (receipt PublishReceipt, returnErr error) {
 	var started time.Time
 	if b.diagnostic != nil {
@@ -138,6 +221,11 @@ func (b *durableBatchSender) publish(ctx context.Context, group, conversation, i
 	canonical, hash, e := canonicalBatchBusinessData(data)
 	if e != nil {
 		return PublishReceipt{}, e
+	}
+	if b.client != nil {
+		if limit := b.client.effectivePublishDataBytes(); len(canonical) > limit {
+			return PublishReceipt{}, newError(CodeDataTooLarge, "data is %d bytes, exceeds negotiated limit %d", len(canonical), limit)
+		}
 	}
 	if id == "" {
 		id = b.client.cfg.IDs.NewID()
@@ -170,57 +258,38 @@ func (b *durableBatchSender) publish(ctx context.Context, group, conversation, i
 		return PublishReceipt{}, newError(CodeOverloaded, "durable batch sender is not authenticated")
 	}
 	ch := make(chan batchPublishResult, 1)
-	b.mu.Lock()
-	if b.waiters[id] == nil {
-		b.waiters[id] = map[chan batchPublishResult]bool{}
-	}
-	b.waiters[id][ch] = true
-	b.waiterEnvelopes[id] = OutboundEnvelope{ClientMessageID: id, GroupID: group, ConversationID: conversation, DeliveryClass: DeliveryClassDurable, DataHash: hash}
-	b.mu.Unlock()
-	defer func() {
-		b.mu.Lock()
-		delete(b.waiters[id], ch)
-		if len(b.waiters[id]) == 0 {
-			delete(b.waiters, id)
-			delete(b.waiterEnvelopes, id)
-		}
-		b.mu.Unlock()
-	}()
-	job := batchEnqueueJob{env: OutboundEnvelope{ClientMessageID: id, GroupID: group, ConversationID: conversation, DeliveryClass: DeliveryClassDurable, Data: canonical, DataHash: hash, CreatedAtMs: b.now()}, reply: make(chan batchEnqueueResult, 1)}
+	job := batchEnqueueJob{envs: []OutboundEnvelope{{ClientMessageID: id, GroupID: group, ConversationID: conversation, DeliveryClass: DeliveryClassDurable, Data: canonical, DataHash: hash, CreatedAtMs: b.now()}}, reply: make(chan batchEnqueueResult, 1)}
 	if err := ctx.Err(); err != nil {
 		return PublishReceipt{}, err
 	}
+	replies := []chan batchPublishResult{ch}
+	if err := b.registerWaiters(job.envs, replies); err != nil {
+		return PublishReceipt{}, err
+	}
+	defer b.unregisterWaiters(job.envs, replies)
 	select {
 	case b.intake <- job:
 	default:
 		return PublishReceipt{}, newError(CodeOverloaded, "durable batch intake capacity exhausted")
 	}
-	var queued batchEnqueueResult
-	// 进入本地事务后先确定提交结果；不会为每条取消创建后台协程。
-	select {
-	case queued = <-job.reply:
-	case <-root.Done():
-		return PublishReceipt{}, clientClosedError()
+	queued, known := job.awaitCommit(root)
+	if !known {
+		return PublishReceipt{}, batchUnknown(job.envs[0], "sender closed during durable enqueue")
 	}
-	env, err := queued.env, queued.err
+	err := queued.err
+	if err != nil {
+		return PublishReceipt{}, err
+	}
+	env := queued.envs[0]
 	if b.diagnostic != nil {
 		queuedAt = time.Now()
 		enqueueUs = queuedAt.Sub(preparedAt).Microseconds()
-	}
-	if err != nil {
-		return PublishReceipt{}, err
 	}
 	if env.Accepted || env.Persisted {
 		return receiptFromEnvelope(env), nil
 	}
 	if ctx.Err() != nil {
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
-		removed, _ := b.cancelUnsealed(cleanup, group, id)
-		cancel()
-		if removed {
-			return PublishReceipt{}, ctx.Err()
-		}
-		return PublishReceipt{}, batchUnknown(env, "caller stopped waiting; batch retained")
+		return b.cancelPublish(env, queued.reused, ctx.Err())
 	}
 	b.mu.Lock()
 	paused := b.paused[group]
@@ -233,16 +302,277 @@ func (b *durableBatchSender) publish(ctx context.Context, group, conversation, i
 	case result := <-ch:
 		return result.receipt, result.err
 	case <-ctx.Done():
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
-		removed, _ := b.cancelUnsealed(cleanup, group, id)
-		cancel()
-		if removed {
-			return PublishReceipt{}, ctx.Err()
-		}
-		return PublishReceipt{}, batchUnknown(env, "caller stopped waiting; batch recovery retained")
+		return b.cancelPublish(env, queued.reused, ctx.Err())
 	case <-root.Done():
 		return PublishReceipt{}, batchUnknown(env, "sender closed; batch retained")
 	}
+}
+
+func (b *durableBatchSender) publishBatch(ctx context.Context, group, conversation string, items []DurablePublishItem) (BatchPublishResult, error) {
+	if ctx == nil {
+		return BatchPublishResult{}, newError(CodeInvalidArgument, "context is required")
+	}
+	if len(items) == 0 || len(items) > MaxBatchPublishItems {
+		return BatchPublishResult{}, newError(CodeInvalidArgument, "durable batch items must be within [1,%d]", MaxBatchPublishItems)
+	}
+	if err := validatePublishArgs(group, conversation, ""); err != nil {
+		return BatchPublishResult{}, err
+	}
+	if group == "" {
+		group = GroupIDPrefix + conversation[len(ConversationIDPrefix):]
+	}
+	if !batchGroupPattern.MatchString(group) {
+		return BatchPublishResult{}, newError(CodeInvalidArgument, "invalid ordered batch identity")
+	}
+	expected := ConversationIDPrefix + group[len(GroupIDPrefix):]
+	if conversation != "" && conversation != expected {
+		return BatchPublishResult{}, newError(CodeInvalidArgument, "group and conversation mismatch")
+	}
+	conversation = expected
+
+	var started time.Time
+	var preparedAt time.Time
+	var queuedAt time.Time
+	var enqueueUs int64
+	if b.diagnostic != nil {
+		started = time.Now()
+	}
+
+	b.publishers.Add(1)
+	defer b.publishers.Add(-1)
+
+	limit := 0
+	if b.client != nil {
+		limit = b.client.effectivePublishDataBytes()
+	}
+	nowWall := b.now()
+	envelopes := make([]OutboundEnvelope, len(items))
+	seenIDs := make(map[string]struct{}, len(items))
+	for i, item := range items {
+		canonical, hash, e := canonicalBatchBusinessData(item.Data)
+		if e != nil {
+			return BatchPublishResult{}, e
+		}
+		if limit > 0 && len(canonical) > limit {
+			return BatchPublishResult{}, newError(CodeDataTooLarge, "data is %d bytes, exceeds negotiated limit %d", len(canonical), limit)
+		}
+		id := item.ClientMessageID
+		if id == "" {
+			id = b.client.cfg.IDs.NewID()
+		}
+		if !batchIDPattern.MatchString(id) {
+			return BatchPublishResult{}, newError(CodeInvalidArgument, "invalid ordered batch identity")
+		}
+		if _, dup := seenIDs[id]; dup {
+			return BatchPublishResult{}, newError(CodeInvalidArgument, "duplicate clientMessageId %s in durable batch", id)
+		}
+		seenIDs[id] = struct{}{}
+		envelopes[i] = OutboundEnvelope{
+			ClientMessageID: id,
+			GroupID:         group,
+			ConversationID:  conversation,
+			DeliveryClass:   DeliveryClassDurable,
+			Data:            canonical,
+			DataHash:        hash,
+			CreatedAtMs:     nowWall,
+		}
+	}
+
+	if b.diagnostic != nil {
+		preparedAt = time.Now()
+	}
+	b.mu.Lock()
+	ready := b.started
+	root := b.ctx
+	b.mu.Unlock()
+	if b.client != nil && b.client.isClosed() {
+		return BatchPublishResult{}, clientClosedError()
+	}
+	if b.client != nil {
+		if gen, gerr := b.client.currentConn(); gerr == nil && !gen.batchOK.Load() {
+			return BatchPublishResult{}, newError(CodeUnsupportedVersion, "the connection did not negotiate durableBatchMode=%s", durableBatchMode)
+		}
+	}
+	if !ready || root == nil || root.Err() != nil {
+		return BatchPublishResult{}, newError(CodeOverloaded, "durable batch sender is not authenticated")
+	}
+	if err := ctx.Err(); err != nil {
+		return BatchPublishResult{}, err
+	}
+
+	out := make([]PublishItemResult, len(envelopes))
+	chs := make([]chan batchPublishResult, len(envelopes))
+	for i, env := range envelopes {
+		out[i].ClientMessageID = env.ClientMessageID
+		chs[i] = make(chan batchPublishResult, 1)
+	}
+	if err := b.registerWaiters(envelopes, chs); err != nil {
+		return BatchPublishResult{}, err
+	}
+	defer b.unregisterWaiters(envelopes, chs)
+
+	if b.diagnostic != nil {
+		defer func() {
+			completedAt := time.Now()
+			totalUs := completedAt.Sub(started).Microseconds()
+			prepareUs := preparedAt.Sub(started).Microseconds()
+			var acceptedWaitUs int64
+			if !queuedAt.IsZero() {
+				acceptedWaitUs = completedAt.Sub(queuedAt).Microseconds()
+			}
+			for _, itemRes := range out {
+				result := "error"
+				if itemRes.Err == nil && (itemRes.Receipt.State == PublishStateAccepted || itemRes.Receipt.State == PublishStatePersisted) {
+					result = "accepted"
+				}
+				b.diagnostic.emit(DurableBatchDiagnostic{
+					Stage:           "publish",
+					GroupID:         group,
+					ClientMessageID: itemRes.ClientMessageID,
+					Result:          result,
+					StartedAtMs:     started.UnixMilli(),
+					CompletedAtMs:   completedAt.UnixMilli(),
+					PrepareUs:       prepareUs,
+					EnqueueUs:       enqueueUs,
+					AcceptedWaitUs:  acceptedWaitUs,
+					TotalUs:         totalUs,
+				})
+			}
+		}()
+	}
+
+	job := batchEnqueueJob{envs: envelopes, explicit: true, reply: make(chan batchEnqueueResult, 1)}
+	select {
+	case b.intake <- job:
+	default:
+		return BatchPublishResult{}, newError(CodeOverloaded, "durable batch intake capacity exhausted")
+	}
+	queued, known := job.awaitCommit(root)
+	if !known {
+		// 事务尚未返回时，按 ID 到达的回执可能属于重启恢复的旧信封。
+		// 等存储确认群和正文身份后才能将其计入成功前缀。
+		for index, env := range envelopes {
+			out[index].Err = batchUnknown(env, "sender closed during durable enqueue")
+		}
+		return finalizeBatchPublishResult(out)
+	}
+	if b.diagnostic != nil {
+		queuedAt = time.Now()
+		enqueueUs = queuedAt.Sub(preparedAt).Microseconds()
+	}
+	if queued.err != nil {
+		return BatchPublishResult{}, queued.err
+	}
+
+	resolved := make([]bool, len(queued.envs))
+	remaining := 0
+	for i, env := range queued.envs {
+		if env.Accepted || env.Persisted {
+			out[i].Receipt = receiptFromEnvelope(env)
+			resolved[i] = true
+		} else {
+			remaining++
+		}
+	}
+	if remaining == 0 {
+		return finalizeBatchPublishResult(out)
+	}
+
+	drainArrived := func() {
+		for j := range queued.envs {
+			if resolved[j] {
+				continue
+			}
+			select {
+			case res := <-chs[j]:
+				out[j].Receipt = res.receipt
+				out[j].Err = res.err
+				resolved[j] = true
+			default:
+			}
+		}
+	}
+	fillCancelledOrUnknown := func(reason string, cancelErr error) {
+		drainArrived()
+		var cancelIDs []string
+		for index, env := range queued.envs {
+			if !resolved[index] {
+				cancelIDs = append(cancelIDs, env.ClientMessageID)
+			}
+		}
+		if len(cancelIDs) == 0 {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+		cancelled, confirmed, _ := b.cancelUnsealedBatchSuffix(cleanup, group, cancelIDs, queued.reused)
+		cancel()
+		for j, env := range queued.envs {
+			if resolved[j] {
+				continue
+			}
+			if cenv, ok := confirmed[env.ClientMessageID]; ok {
+				out[j].Receipt = receiptFromEnvelope(cenv)
+				out[j].Err = nil
+			} else if cancelled[env.ClientMessageID] {
+				out[j].Receipt = PublishReceipt{
+					GroupID:         group,
+					ConversationID:  conversation,
+					ClientMessageID: env.ClientMessageID,
+					DeliveryClass:   DeliveryClassDurable,
+					State:           PublishStateNotAccepted,
+				}
+				out[j].Err = cancelErr
+			} else {
+				out[j].Err = batchUnknown(env, reason)
+			}
+			resolved[j] = true
+		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		fillCancelledOrUnknown("caller stopped waiting; batch retained", err)
+		return finalizeBatchPublishResult(out)
+	}
+
+	b.mu.Lock()
+	paused := b.paused[group]
+	b.mu.Unlock()
+	if paused {
+		drainArrived()
+		for j, env := range queued.envs {
+			if !resolved[j] {
+				out[j].Err = batchUnknown(env, "earlier batch recovery paused; queue retained")
+				resolved[j] = true
+			}
+		}
+		return finalizeBatchPublishResult(out)
+	}
+
+	b.notify()
+	for i := range queued.envs {
+		if resolved[i] {
+			continue
+		}
+		select {
+		case res := <-chs[i]:
+			out[i].Receipt = res.receipt
+			out[i].Err = res.err
+			resolved[i] = true
+		case <-ctx.Done():
+			fillCancelledOrUnknown("caller stopped waiting; batch recovery retained", ctx.Err())
+			return finalizeBatchPublishResult(out)
+		case <-root.Done():
+			drainArrived()
+			for j, env := range queued.envs {
+				if !resolved[j] {
+					out[j].Err = batchUnknown(env, "sender closed; batch retained")
+					resolved[j] = true
+				}
+			}
+			return finalizeBatchPublishResult(out)
+		}
+	}
+	return finalizeBatchPublishResult(out)
 }
 
 func finishBatchRequest(r *batchRequest) error {
@@ -251,7 +581,7 @@ func finishBatchRequest(r *batchRequest) error {
 }
 
 func parseBatchReceipt(raw []byte, request batchRequest) (batchReceipt, error) {
-	if len(raw) > 192*1024 {
+	if len(raw) > DurableBatchMaxBytes {
 		return batchReceipt{}, newError(CodePersistenceUnknown, "oversize batch receipt")
 	}
 	canonical, err := jcs.Canonicalize(raw)
@@ -472,8 +802,8 @@ func definiteBatchRejection(err error) bool {
 }
 
 func (b *durableBatchSender) complete(id string, result batchPublishResult) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	b.waiterMu.Lock()
+	defer b.waiterMu.Unlock()
 	for ch := range b.waiters[id] {
 		select {
 		case ch <- result:
@@ -484,13 +814,15 @@ func (b *durableBatchSender) complete(id string, result batchPublishResult) {
 func (b *durableBatchSender) fail(group string, batch *storedBatch, err error) {
 	b.mu.Lock()
 	b.paused[group] = true
+	b.mu.Unlock()
+	b.waiterMu.Lock()
 	var waiters []OutboundEnvelope
 	for _, env := range b.waiterEnvelopes {
 		if env.GroupID == group {
 			waiters = append(waiters, env)
 		}
 	}
-	b.mu.Unlock()
+	b.waiterMu.Unlock()
 	b.client.reportError(err)
 	for _, env := range waiters {
 		b.complete(env.ClientMessageID, batchPublishResult{err: batchUnknown(env, "batch recovery paused; original data retained").WithCause(err)})

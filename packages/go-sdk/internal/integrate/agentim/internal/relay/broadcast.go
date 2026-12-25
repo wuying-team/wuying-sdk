@@ -14,13 +14,7 @@ func (c *Client) RequestBroadcast(ctx context.Context, req RequestOptions) (*Res
 	if c.cfg.PeerKind != PeerKindDesktop {
 		return nil, errInvalid("broadcast requests are only available to the AI device side")
 	}
-	o, err := c.prepareOutbound(ModeSync, req.SendOptions, req.Timeout, req.TimeoutPolicy, nil)
-	if err != nil {
-		return nil, err
-	}
-	o.broadcast = true
-	o.envelope.Broadcast = true
-	response, rerr := c.runOutbound(ctx, o)
+	_, response, rerr := c.executeFreshOutbound(ctx, ModeSync, req.SendOptions, req.Timeout, req.TimeoutPolicy, true)
 	if rerr != nil {
 		return nil, rerr
 	}

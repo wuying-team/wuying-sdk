@@ -120,7 +120,7 @@ func TestGoldenProtocolValues(t *testing.T) {
 	if GroupIDPrefix != "agv_" || ConversationIDPrefix != "agc_" || GroupType != 1002 {
 		t.Fatal("ID prefixes or types drifted")
 	}
-	if MaxDataBytes != 32768 || MaxFrameBytes != 204800 || MaxJSONDepth != 64 {
+	if MaxDataBytes != 262144 || MaxFrameBytes != 524288 || MaxJSONDepth != 64 {
 		t.Fatal("limits drifted")
 	}
 	for _, code := range []ErrorCode{

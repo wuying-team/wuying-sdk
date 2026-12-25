@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RelayClient } from './client';
 import { MemorySession } from './memory-session';
 import { PendingOutboundRegistry } from './pending';
-import { decodeFrame } from './protocol';
+import { decodeFrame, encodeClientFrame } from './protocol';
 import { FakeRelayServer, type FakeConnection } from './testing/fake-relay-server';
 
 const clients: RelayClient[] = [];
@@ -71,6 +71,29 @@ async function connected() {
 }
 
 describe('内存模式协议与兼容', () => {
+  it.each([
+    { kind: 'ASCII', token: 'a'.repeat(2048) },
+    { kind: '多字节', token: '😀'.repeat(512) },
+  ])('hello 和 welcome 的 $kind 恢复凭据只允许最多 2048 个 UTF-8 字节', ({ token }) => {
+    const common = {
+      version: 1, frameId: 'f', data: null, deliveryMode: 'memory_wait_v1', requestFenceMode: 'session_seq_v1',
+    } as const;
+    const encodeHello = (resumeToken: string) => encodeClientFrame({
+      ...common, type: 'hello', peerKind: 'human', auth: { token: 't'.repeat(4096) }, clientInstanceId: 'client', resumeToken,
+    });
+    const decodeWelcome = (resumeToken: string) => decodeFrame(JSON.stringify({
+      ...common, type: 'welcome', sessionId: 's', userId: 'u', serverTime: 1, dedupEpoch: 'e',
+      limits: { dataBytes: 10, frameBytes: 100, maxSyncTimeoutMs: 120000 },
+      returnEndpointId: 'ep', returnEndpointExpiresAt: 1000, resumeToken,
+    }), { direction: 'im_to_sdk' });
+
+    expect(() => encodeHello(token)).not.toThrow();
+    expect(decodeWelcome(token).type).toBe('welcome');
+    for (const validate of [encodeHello, decodeWelcome]) {
+      expect(() => validate(token + 'a')).toThrow(/resumeToken too long/);
+    }
+  });
+
   it('严格验证 queued 方向、期限及 welcome 恢复字段，不输出凭据内容', () => {
     expect(decodeFrame(JSON.stringify(queued('q')), {direction:'im_to_sdk'}).type).toBe('queued');
     expect(()=>decodeFrame(JSON.stringify(queued('q')), {direction:'sdk_to_im'})).toThrow();

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/aliyun/wuying-sdk-go/internal/integrate/agentim/internal/jcs"
 )
@@ -55,9 +56,11 @@ type streamPendingPacket struct {
 // out-of-order packets, and broken marks unrecoverable loss until a fresh
 // start restarts the stream.
 type streamRecvTrack struct {
-	pendingBytes     int
-	memberGeneration uint64
-	lastAtMs         int64
+	pendingBytes      int
+	memberGeneration  uint64
+	lastAtMs          int64
+	silenceProbeCount int
+	lastProbeAtMs     int64
 	// nextExpected is the lowest seq not delivered yet; seq 1 is the first
 	// packet, so a fresh track starts at 1.
 	nextExpected uint64
@@ -128,7 +131,45 @@ func (s *streamSequencer) start() {
 		for range streamReplayWorkers {
 			go s.worker()
 		}
+		go s.tailSilenceLoop()
 	})
+}
+
+// tailSilenceLoop 定期探测活跃但长时间未收新帧且尚未闭合的流，
+// 防止网关慢会话跳帧恰巧跳过最后一个 end 尾帧且连接未断开时 UI 长期停留在“生成中”。
+// 采用 3 次指数退避（默认 8s -> 16s -> 32s），新包到达后复位计数。
+const maxStreamTailSilenceProbes = 3
+
+func (s *streamSequencer) tailSilenceLoop() {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.m.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		baseMs := streamTailSilenceProbeAfter.Milliseconds()
+		nowMs := s.m.c.cfg.Clock.Now().UnixMilli()
+		s.mu.Lock()
+		for key, tr := range s.tracks {
+			if tr.broken || tr.endSeq != 0 || tr.nextExpected <= 1 || tr.queued || tr.silenceProbeCount >= maxStreamTailSilenceProbes {
+				continue
+			}
+			waitMs := baseMs << tr.silenceProbeCount
+			refMs := tr.lastAtMs
+			if tr.silenceProbeCount > 0 && tr.lastProbeAtMs > refMs {
+				refMs = tr.lastProbeAtMs
+			}
+			if nowMs-refMs < waitMs {
+				continue
+			}
+			tr.silenceProbeCount++
+			tr.lastProbeAtMs = nowMs
+			s.scheduleLocked(key)
+		}
+		s.mu.Unlock()
+	}
 }
 
 // worker drains the replay queue. Jobs run until the client closes.
@@ -250,6 +291,8 @@ func (s *streamSequencer) admit(key streamRecvKey, messageID, clientMessageID, p
 	}
 
 	tr.seen[seq] = streamPacketMark{phase: phase, hash: hash}
+	tr.silenceProbeCount = 0
+	tr.lastProbeAtMs = 0
 	tr.order = append(tr.order, seq)
 	if len(tr.order) > maxStreamSeqsTracked {
 		oldest := tr.order[0]
@@ -275,7 +318,7 @@ func (s *streamSequencer) admit(key streamRecvKey, messageID, clientMessageID, p
 			tr.nextExpected++
 		}
 	} else if seq > tr.nextExpected {
-		if len(tr.pending) >= maxStreamPendingPackets || tr.pendingBytes+len(data) > 1<<20 {
+		if len(tr.pending) >= maxStreamPendingPackets || tr.pendingBytes+len(data) > 4<<20 {
 			overflowing = !tr.overflowed
 			tr.overflowed = true
 			// 没有进入缓冲的包不能登记为已接收，否则后续历史重放会被错误去重。
@@ -578,6 +621,8 @@ func (s *streamSequencer) catchup(gen *activeConn) {
 				continue // 成员代际已变化，旧流状态不再适用
 			}
 		}
+		tr.silenceProbeCount = 0
+		tr.lastProbeAtMs = 0
 		s.scheduleLocked(key)
 	}
 	s.mu.Unlock()
@@ -672,6 +717,8 @@ func resetTrack(tr *streamRecvTrack) {
 	tr.endSeq = 0
 	tr.broken = false
 	tr.overflowed = false
+	tr.silenceProbeCount = 0
+	tr.lastProbeAtMs = 0
 }
 
 // phasesCompatible reports whether two packet phases can describe the same

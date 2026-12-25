@@ -3,18 +3,121 @@ package relay
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
-// Request sends one sync request and waits for the terminal business result.
-// It never settles on the admission ACK; a response that arrives before the
-// ACK completes the call exactly once.
-func (c *Client) Request(ctx context.Context, req RequestOptions) (*Response, error) {
-	o, err := c.prepareOutbound(ModeSync, req.SendOptions, req.Timeout, req.TimeoutPolicy, nil)
-	if err != nil {
-		return nil, err
+var errPreparedGenChanged = errors.New("outbound prepared connection generation changed")
+
+func preparedConnectionChanged() *RelayError {
+	err := newRelayError(CodeConnectionLost, errPreparedGenChanged.Error()).WithCause(errPreparedGenChanged)
+	return withLocalOutcome(err, false)
+}
+
+// 轮换端点前完成本地校验，避免非法超时触发重复握手。
+func validateAndNormalizeOutbound(mode Mode, so SendOptions, timeout time.Duration, policy TimeoutPolicy, fixed *RetryEnvelope, maxDataBytes int) (time.Duration, TimeoutPolicy, *RelayError) {
+	if so.RequestID != "" {
+		if err := formatCheckRequestID(so.RequestID); err != nil {
+			return 0, "", err
+		}
+	} else if fixed != nil {
+		return 0, "", errInvalid("retry envelope is missing RequestID")
 	}
-	resp, rerr := c.runOutbound(ctx, o)
+	if so.TargetUserID == "" {
+		return 0, "", errInvalid("SendOptions.TargetUserID is required")
+	}
+	if len(so.TargetUserID) > 128 {
+		return 0, "", errInvalid("TargetUserID must not exceed 128 bytes")
+	}
+	if len(so.Data) == 0 {
+		return 0, "", errInvalid("SendOptions.Data is missing; use json.RawMessage(\"null\") for a legal JSON null")
+	}
+	data, persist := so.Data, so.Persist
+	if fixed != nil {
+		data, persist = fixed.Data, fixed.Persist
+	}
+	if err := checkConfiguredDataSize(data, maxDataBytes, persist); err != nil {
+		return 0, "", err
+	}
+	if mode == ModeSync {
+		if timeout < 0 {
+			return 0, "", errInvalid("Timeout must not be negative")
+		}
+		if timeout == 0 {
+			timeout = DefaultSyncTimeout
+		}
+		if timeout < MinSyncTimeout || timeout > MaxSyncTimeout {
+			return 0, "", errInvalid("Timeout must be within [%s,%s]", MinSyncTimeout, MaxSyncTimeout)
+		}
+		switch policy {
+		case "":
+			policy = TimeoutPolicyCancel
+		case TimeoutPolicyContinue, TimeoutPolicyCancel:
+		default:
+			return 0, "", errInvalid("TimeoutPolicy must be continue or cancel")
+		}
+	} else {
+		timeout = 0
+		policy = ""
+	}
+	if !persist && (so.AllowHistoryPull || (fixed != nil && fixed.AllowHistoryPull)) {
+		return 0, "", errInvalid("AllowHistoryPull requires Persist")
+	}
+	return timeout, policy, nil
+}
+
+func (c *Client) executeFreshOutbound(ctx context.Context, mode Mode, so SendOptions, timeout time.Duration, policy TimeoutPolicy, broadcast bool) (*outbound, *Response, *RelayError) {
+	started := c.cfg.Clock.Now()
+	normTimeout, normPolicy, verr := validateAndNormalizeOutbound(mode, so, timeout, policy, nil, c.cfg.MaxDataBytes)
+	if verr != nil {
+		return nil, nil, verr
+	}
+	if so.RequestID == "" {
+		so.RequestID = c.cfg.IDs.NewID()
+	}
+	rootDeadline := c.requestDeadline(started, mode, normTimeout)
+	endpointWindow := memoryRotationWindow(mode, normTimeout, normPolicy)
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if !so.Persist {
+			remaining := rootDeadline.Sub(c.cfg.Clock.Now())
+			if remaining <= 0 {
+				return nil, nil, requestExpiredBeforeWrite(mode, false)
+			}
+			if rerr := c.ensureMemoryEndpointFresh(ctx, mode, endpointWindow, remaining); rerr != nil {
+				if rerr.Code == CodeResponseTimeout || rerr.Code == CodeAcceptTimeout {
+					rerr.Acceptance = AcceptanceNotAccepted
+					rerr.Execution = ExecutionNotStarted
+				}
+				return nil, nil, rerr
+			}
+			if ctx.Err() == nil && rootDeadline.Sub(c.cfg.Clock.Now()) <= 0 {
+				return nil, nil, requestExpiredBeforeWrite(mode, false)
+			}
+		}
+		o, perr := c.prepareValidatedOutbound(mode, so, normTimeout, normPolicy, nil)
+		if perr != nil {
+			if attempt == 0 && errors.Is(perr, errPreparedGenChanged) {
+				continue
+			}
+			return nil, nil, perr
+		}
+		o.rootDeadline = rootDeadline
+		o.broadcast = broadcast
+		o.envelope.Broadcast = broadcast
+		resp, rerr := c.runOutbound(ctx, o)
+		if rerr != nil && errors.Is(rerr, errPreparedGenChanged) && attempt == 0 {
+			// 仅在确认未入队时才允许按新连接重新准备。
+			continue
+		}
+		return o, resp, rerr
+	}
+	return nil, nil, newRelayError(CodeConnectionLost, "connection changed repeatedly before enqueue")
+}
+
+// Request 同步等待业务结果，单独收到受理 ACK 不会结束等待。
+func (c *Client) Request(ctx context.Context, req RequestOptions) (*Response, error) {
+	_, resp, rerr := c.executeFreshOutbound(ctx, ModeSync, req.SendOptions, req.Timeout, req.TimeoutPolicy, false)
 	if rerr != nil {
 		return nil, rerr
 	}
@@ -24,15 +127,9 @@ func (c *Client) Request(ctx context.Context, req RequestOptions) (*Response, er
 	return resp, nil
 }
 
-// Send sends one async request and completes on the admission ACK (or on an
-// earlier legal response). Completion only proves admission; execution stays
-// unknown.
+// Send 仅确认异步请求已受理，业务执行结果仍未知。
 func (c *Client) Send(ctx context.Context, req SendOptions) (*Receipt, error) {
-	o, err := c.prepareOutbound(ModeAsync, req, 0, "", nil)
-	if err != nil {
-		return nil, err
-	}
-	_, rerr := c.runOutbound(ctx, o)
+	o, _, rerr := c.executeFreshOutbound(ctx, ModeAsync, req, 0, "", false)
 	if rerr != nil {
 		return nil, rerr
 	}
@@ -45,10 +142,9 @@ func (c *Client) Send(ctx context.Context, req SendOptions) (*Receipt, error) {
 	return receipt, nil
 }
 
-// Retry re-submits an immutable original envelope. It never re-executes an
-// unknown request under a new id: the same requestId/issuedAt/dedupEpoch and
-// content are sent so IM returns the original state, ACK or recorded result.
+// Retry 保留最初的请求标识、签发时间和防重凭据，避免将未知结果当成新请求执行。
 func (c *Client) Retry(ctx context.Context, envelope RetryEnvelope) (*RetryResult, error) {
+	started := c.cfg.Clock.Now()
 	if envelope.RequestID == "" {
 		return nil, errInvalid("retry envelope is missing RequestID")
 	}
@@ -70,6 +166,7 @@ func (c *Client) Retry(ctx context.Context, envelope RetryEnvelope) (*RetryResul
 		return nil, err
 	}
 	o.broadcast = envelope.Broadcast
+	o.rootDeadline = c.requestDeadline(started, o.mode, o.envelope.Timeout)
 	if _, rerr := c.runOutbound(ctx, o); rerr != nil {
 		return nil, rerr
 	}
@@ -81,102 +178,79 @@ func (c *Client) Retry(ctx context.Context, envelope RetryEnvelope) (*RetryResul
 	return &RetryResult{Response: o.result}, nil
 }
 
-// prepareOutbound validates the caller options, builds the request frame and
-// strictly re-decodes it before it can reach the wire. A fixed envelope
-// (Retry) must already carry issuedAt/dedupEpoch.
+// 重试必须按原始信封校验和编码，不能因重连而变更投递路径。
 func (c *Client) prepareOutbound(mode Mode, so SendOptions, timeout time.Duration, policy TimeoutPolicy, fixed *RetryEnvelope) (*outbound, *RelayError) {
-	created := time.Now() // 本机创建时间独立于协议issuedAt（重试时issuedAt不变）。
-	if so.RequestID == "" {
-		if fixed != nil {
-			return nil, errInvalid("retry envelope is missing RequestID")
-		}
-		so.RequestID = c.cfg.IDs.NewID()
-	}
-	if err := formatCheckRequestID(so.RequestID); err != nil {
+	normalized, normalizedPolicy, err := validateAndNormalizeOutbound(mode, so, timeout, policy, fixed, c.cfg.MaxDataBytes)
+	if err != nil {
 		return nil, err
 	}
-	if so.TargetUserID == "" {
-		return nil, errInvalid("SendOptions.TargetUserID is required")
+	if so.RequestID == "" {
+		so.RequestID = c.cfg.IDs.NewID()
 	}
-	if len(so.TargetUserID) > 128 {
-		return nil, errInvalid("TargetUserID must not exceed 128 bytes")
-	}
-	if len(so.Data) == 0 {
-		return nil, errInvalid("SendOptions.Data is missing; use json.RawMessage(\"null\") for a legal JSON null")
-	}
-	// 重试必须校验冻结 envelope，不能用调用方新传的 persist/data 绕过上限。
-	data, persist := so.Data, so.Persist
-	if fixed != nil {
-		data, persist = fixed.Data, fixed.Persist
-	}
-	if err := checkConfiguredDataSize(data, c.cfg.MaxDataBytes, persist); err != nil {
+	return c.prepareValidatedOutbound(mode, so, normalized, normalizedPolicy, fixed)
+}
+
+// 连接代次改变时只重做请求编码，不重复校验大包的业务正文。
+func (c *Client) prepareValidatedOutbound(mode Mode, so SendOptions, timeout time.Duration, policy TimeoutPolicy, fixed *RetryEnvelope) (*outbound, *RelayError) {
+	created := time.Now()
+	if err := formatCheckRequestID(so.RequestID); err != nil {
 		return nil, err
 	}
 	env := RetryEnvelope{
 		RequestID:        so.RequestID,
 		TargetUserID:     so.TargetUserID,
 		Mode:             mode,
-		Timeout:          timeout,
-		TimeoutPolicy:    policy,
 		Persist:          so.Persist,
 		AllowHistoryPull: so.AllowHistoryPull,
-		Data:             append([]byte(nil), so.Data...),
+		Data:             so.Data,
 	}
 	if fixed != nil {
 		env = *fixed
-		env.Data = append([]byte(nil), fixed.Data...)
 		if fixed.RequestFence != nil {
 			fence := *fixed.RequestFence
 			env.RequestFence = &fence
 		}
 	}
-	if mode == ModeSync {
-		if env.Timeout < 0 {
-			return nil, errInvalid("Timeout must not be negative")
-		}
-		if env.Timeout == 0 {
-			env.Timeout = DefaultSyncTimeout
-		}
-		if env.Timeout < MinSyncTimeout || env.Timeout > MaxSyncTimeout {
-			return nil, errInvalid("Timeout must be within [%s,%s]", MinSyncTimeout, MaxSyncTimeout)
-		}
-		switch env.TimeoutPolicy {
-		case "":
-			env.TimeoutPolicy = TimeoutPolicyCancel
-		case TimeoutPolicyContinue, TimeoutPolicyCancel:
-		default:
-			return nil, errInvalid("TimeoutPolicy must be continue or cancel")
-		}
-	} else {
-		env.Timeout = 0
-		env.TimeoutPolicy = ""
-	}
-	if env.Persist == false && env.AllowHistoryPull {
-		return nil, errInvalid("AllowHistoryPull requires Persist")
-	}
+	env.Timeout, env.TimeoutPolicy = timeout, policy
+	env.Data = append([]byte(nil), env.Data...)
 
-	gen, cerr := c.checkUsable()
+	gen, cerr := c.connectionForSend(fixed == nil && !env.Persist)
 	if cerr != nil {
-		// The envelope is still returned so the caller can save it.
+		// 连接不可用时也要保留原始重试信息。
 		out := &outbound{requestID: env.RequestID, mode: mode, envelope: env}
 		return nil, withEnvelope(cerr, out)
 	}
-	_ = gen
-	if fixed == nil {
+	memEndpoint := gen.memoryEndpointFor(env.Persist)
+	if fixed != nil {
+		if !retryRouteMatches(env, memEndpoint) {
+			return nil, withEnvelope(retryRouteLost(), &outbound{requestID: env.RequestID, mode: mode, envelope: env})
+		}
+	} else {
 		c.mu.Lock()
 		env.IssuedAt = gen.issuedAtNow()
 		env.DedupEpoch = gen.dedupEpoch
 		c.mu.Unlock()
+		if memEndpoint != "" {
+			env.DeliveryMode = memoryDeliveryMode
+			env.ReturnEndpointID = memEndpoint
+		} else {
+			env.DeliveryMode = "legacy"
+			env.ReturnEndpointID = ""
+		}
 	}
 	frame, ferr := encodeRequestFrame(env)
 	if ferr != nil {
 		return nil, ferr
 	}
-	// Never emit a frame the peer (or our own strict decoder) would reject.
+	// 发送前按接收端相同的规则检查完整帧。
 	if _, derr := decodeFrame(frame, DirectionOutbound); derr != nil {
 		return nil, derr
 	}
-	o := &outbound{requestID: env.RequestID, mode: mode, envelope: env, frame: frame, isRetry: fixed != nil, done: make(chan struct{}), acceptedDone: make(chan struct{})}
+	o := &outbound{
+		requestID: env.RequestID, mode: mode, envelope: env, frame: frame,
+		isRetry: fixed != nil, preparedGen: gen, memoryEndpointID: memEndpoint,
+		queuedCh: make(chan struct{}, 1), done: make(chan struct{}), acceptedDone: make(chan struct{}),
+	}
 	if c.diagnostics != nil {
 		o.trace = &requestWriteTrace{sink: c.diagnostics, created: created, event: RequestDiagnostic{
 			RequestID: env.RequestID, SessionID: gen.sessionID, ClientInstanceID: c.cfg.ClientInstanceID, Attempt: c.diagnostics.attempt.Add(1),
@@ -187,7 +261,73 @@ func (c *Client) prepareOutbound(mode Mode, so SendOptions, timeout time.Duratio
 	return o, nil
 }
 
-// withEnvelope attaches the immutable envelope to a pre-send failure.
+func (gen *activeConn) memoryEndpointFor(persist bool) string {
+	if !persist && gen.deliveryMode == memoryDeliveryMode {
+		return gen.returnEndpointID
+	}
+	return ""
+}
+
+func retryRouteMatches(envelope RetryEnvelope, endpoint string) bool {
+	switch envelope.DeliveryMode {
+	case memoryDeliveryMode:
+		return endpoint != "" && endpoint == envelope.ReturnEndpointID
+	case "":
+		// 旧版信封未记录投递模式，沿用首次准备时选定的路径。
+		return true
+	default:
+		return endpoint == ""
+	}
+}
+
+func retryRouteLost() *RelayError {
+	err := newRelayError(CodeRequestStateLost, "retry route differs from the original return endpoint")
+	// 本次未发送，也不能推断原请求未被受理。
+	err.Acceptance = AcceptanceUnknown
+	err.Execution = ExecutionUnknown
+	return err
+}
+
+func (c *Client) requestDeadline(started time.Time, mode Mode, timeout time.Duration) time.Time {
+	if mode == ModeAsync {
+		timeout = c.cfg.AcceptTimeout
+	}
+	return started.Add(timeout)
+}
+
+func requestExpiredBeforeWrite(mode Mode, retry bool) *RelayError {
+	code := CodeAcceptTimeout
+	if mode == ModeSync {
+		code = CodeResponseTimeout
+	}
+	return withLocalOutcome(newRelayError(code, "local deadline elapsed before writing the request"), retry)
+}
+
+// 重试帧尚未写出也不能排除原请求已被受理。已有 ACK 由 settleLocked 优先保留。
+func withLocalOutcome(err *RelayError, mayHaveReachedServer bool) *RelayError {
+	if mayHaveReachedServer {
+		err.Acceptance = AcceptanceUnknown
+		err.Execution = ExecutionUnknown
+	} else {
+		err.Acceptance = AcceptanceNotAccepted
+		err.Execution = ExecutionNotStarted
+	}
+	return err
+}
+
+func (o *outbound) cancelledBeforeWrite(cause error) *RelayError {
+	err := newRelayError(CodeCancelled, "request cancelled before write").WithCause(cause)
+	return withLocalOutcome(err, o.isRetry)
+}
+
+func (o *outbound) expiredBeforeWrite(now time.Time) *RelayError {
+	if o.rootDeadline.IsZero() || now.Before(o.rootDeadline) {
+		return nil
+	}
+	return requestExpiredBeforeWrite(o.mode, o.isRetry)
+}
+
+// 入队前失败也要携带调用方可保存的原始信封。
 func withEnvelope(err *RelayError, o *outbound) *RelayError {
 	if err == nil || o == nil {
 		return err
@@ -205,7 +345,7 @@ func withEnvelope(err *RelayError, o *outbound) *RelayError {
 	return err
 }
 
-// runOutbound registers, writes and then waits for one outbound request.
+// 注册与入队按连接串行，等待写出和回执时不持有分序锁。
 func (c *Client) runOutbound(ctx context.Context, o *outbound) (*Response, *RelayError) {
 	// 未进入写队列的失败也留诊断；不把未写成功推断为服务端未受理。
 	queued := false
@@ -215,11 +355,17 @@ func (c *Client) runOutbound(ctx context.Context, o *outbound) (*Response, *Rela
 		}
 	}()
 	if err := ctx.Err(); err != nil {
-		return nil, withEnvelope(newRelayError(CodeCancelled, "request context already ended").WithCause(err), o)
+		return nil, withEnvelope(o.cancelledBeforeWrite(err), o)
 	}
-	gen, cerr := c.checkUsable()
+	gen, cerr := c.connectionForSend(!o.isRetry && !o.envelope.Persist)
 	if cerr != nil {
 		return nil, withEnvelope(cerr, o)
+	}
+	if !o.isRetry && o.preparedGen != nil && gen != o.preparedGen {
+		return nil, withEnvelope(preparedConnectionChanged(), o)
+	}
+	if o.isRetry && o.memoryEndpointID != gen.memoryEndpointFor(o.envelope.Persist) {
+		return nil, withEnvelope(retryRouteLost(), o)
 	}
 
 	result, werr := c.enqueueOutbound(ctx, gen, o)
@@ -239,21 +385,24 @@ func (c *Client) runOutbound(ctx context.Context, o *outbound) (*Response, *Rela
 		return nil, public
 	}
 	queued = true
-	if werr := gen.writer.waitEnqueued(ctx, result); werr != nil {
-		public := withEnvelope(werr, o)
-		public.Acceptance = AcceptanceUnknown // 已入队但写出结果不明，不能声称未被IM受理。
-		c.trySettle(o, nil, nil, public)
-		// 回包可能先于写完成通知到达，不能用后到的取消覆盖已完成结果。
-		<-o.done
-		return o.result, o.err
-	}
-	c.mu.Lock()
-	o.written = true
-	o.frame = nil // writer 已完成；重试所需原始 Data 仍由 envelope 保留。
-	c.mu.Unlock()
+	return c.waitOutbound(ctx, o, result)
+}
 
-	resp, rerr := c.waitOutbound(ctx, o)
-	return resp, rerr
+// 写协程和超时回调都在同一把锁下判断是否已经交给网络，避免超时后从队列补发。
+func (c *Client) beginRequestWrite(ctx context.Context, o *outbound) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if o.settled {
+		return context.Canceled
+	}
+	if err := ctx.Err(); err != nil {
+		return o.cancelledBeforeWrite(err)
+	}
+	if err := o.expiredBeforeWrite(c.cfg.Clock.Now()); err != nil {
+		return err
+	}
+	o.writeStarted = true
+	return nil
 }
 
 // enqueueOutbound 将来源序号、编码和实际写队列入队串联为同一短临界区。
@@ -262,7 +411,7 @@ func (c *Client) enqueueOutbound(ctx context.Context, gen *activeConn, o *outbou
 	gen.requestMu.Lock()
 	defer gen.requestMu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return nil, newRelayError(CodeCancelled, "request context already ended").WithCause(err)
+		return nil, o.cancelledBeforeWrite(err)
 	}
 	if o.envelope.RequestFence != nil && gen.requestFenceMode != requestFenceSessionSeq {
 		return nil, newRelayError(CodeUnsupportedVersion, "frozen requestFence requires session_seq_v1")
@@ -293,9 +442,26 @@ func (c *Client) enqueueOutbound(ctx context.Context, gen *activeConn, o *outbou
 		c.mu.Unlock()
 		return nil, clientClosedError()
 	}
-	if c.conn != gen || gen.ctx.Err() != nil {
+	rotating := !o.isRetry && !o.envelope.Persist && c.rotating
+	if rotating || c.conn != gen || c.state != StateConnected || gen.ctx.Err() != nil {
 		c.mu.Unlock()
+		if !o.isRetry {
+			return nil, preparedConnectionChanged()
+		}
 		return nil, newRelayError(CodeConnectionLost, "request connection generation changed before enqueue")
+	}
+	// 准备请求和实际入队之间可能发生轮换。显式重试只能随原端点恢复，禁止改绑。
+	endpoint := gen.memoryEndpointFor(o.envelope.Persist)
+	if o.memoryEndpointID != endpoint || (endpoint != "" && c.memory.endpointID() != endpoint) {
+		c.mu.Unlock()
+		if o.isRetry {
+			return nil, retryRouteLost()
+		}
+		return nil, preparedConnectionChanged()
+	}
+	if err := o.expiredBeforeWrite(c.cfg.Clock.Now()); err != nil {
+		c.mu.Unlock()
+		return nil, err
 	}
 	if c.pendingSync[o.requestID] != nil || c.pendingAsync[o.requestID] != nil {
 		c.mu.Unlock()
@@ -306,7 +472,11 @@ func (c *Client) enqueueOutbound(ctx context.Context, gen *activeConn, o *outbou
 		return nil, err
 	}
 	if o.mode == ModeSync {
-		o.businessDeadline = c.cfg.Clock.Now().Add(o.envelope.Timeout)
+		deadline := c.cfg.Clock.Now().Add(o.envelope.Timeout)
+		if !o.rootDeadline.IsZero() && o.rootDeadline.Before(deadline) {
+			deadline = o.rootDeadline
+		}
+		o.businessDeadline = deadline
 		o.hasBusinessDeadline = true
 		c.pendingSync[o.requestID] = o
 	} else {
@@ -317,105 +487,164 @@ func (c *Client) enqueueOutbound(ctx context.Context, gen *activeConn, o *outbou
 	} else {
 		delete(c.broadcastSent, o.requestID)
 	}
-	o.enqueued = true // 从此处开始可能进入 writer，断连不能武断视为未受理。
+	o.enqueued = true
 	frameData := o.frame
+	o.frame = nil // 编码后的帧交给写队列，重试只依赖原始信封。
 	c.mu.Unlock()
 	if o.trace != nil {
 		o.trace.event.SessionID = gen.sessionID
 		o.trace.event.FrameBytes = len(frameData)
 	}
-	result, err := gen.writer.enqueueRequest(ctx, frameData, o.trace)
+	result, err := gen.writer.enqueueRequest(frameData, o.trace, func() error {
+		return c.beginRequestWrite(ctx, o)
+	})
 	if err != nil {
+		if errors.Is(err, errWriterClosed) && c.isClosed() {
+			return nil, clientClosedError()
+		}
 		return nil, gen.writer.mapEnqueueError(err)
 	}
 	return result, nil
 }
 
-// waitOutbound waits for the single terminal settlement of one outbound
-// request. Timers, context and the reader race through trySettle, so the
-// waiter settles exactly once.
-func (c *Client) waitOutbound(ctx context.Context, o *outbound) (*Response, *RelayError) {
-	acceptTimer := c.cfg.Clock.NewTimer(c.cfg.AcceptTimeout)
-	defer acceptTimer.Stop()
+// 排队和写出也消耗调用时限，不能等写协程返回后才开始计时。
+func (c *Client) waitOutbound(ctx context.Context, o *outbound, writeResult <-chan error) (*Response, *RelayError) {
+	acceptWait := c.cfg.AcceptTimeout
+	if o.mode == ModeAsync && !o.rootDeadline.IsZero() {
+		acceptWait = max(0, o.rootDeadline.Sub(c.cfg.Clock.Now()))
+	}
+	acceptTimer := c.cfg.Clock.NewTimer(acceptWait)
 	acceptCh := acceptTimer.C()
+	var bizTimer Timer
 	var bizCh <-chan time.Time
-	if o.hasBusinessDeadline {
-		delay := o.businessDeadline.Sub(c.cfg.Clock.Now())
+	defer func() {
+		acceptTimer.Stop()
+		if bizTimer != nil {
+			bizTimer.Stop()
+		}
+	}()
+	c.mu.Lock()
+	hasBizDeadline := o.hasBusinessDeadline
+	bizDeadline := o.businessDeadline
+	c.mu.Unlock()
+	if hasBizDeadline {
+		delay := bizDeadline.Sub(c.cfg.Clock.Now())
 		if delay < 0 {
 			delay = 0
 		}
-		bizTimer := c.cfg.Clock.NewTimer(delay)
-		defer bizTimer.Stop()
+		bizTimer = c.cfg.Clock.NewTimer(delay)
 		bizCh = bizTimer.C()
 	}
 	ackCh := o.acceptedDone
+	queuedCh := o.queuedCh
 	lifecycle := c.lifecycleDone()
 	for {
 		select {
 		case <-o.done:
 			return o.result, o.err
+		case writeErr := <-writeResult:
+			writeResult = nil
+			if writeErr != nil {
+				var failure *RelayError
+				if !errors.As(writeErr, &failure) {
+					failure = newRelayError(CodeConnectionLost, "writing the frame failed").WithCause(writeErr)
+				}
+				c.finishLocalWait(o, failure)
+				return o.result, o.err
+			}
+		case <-queuedCh:
+			queuedCh = nil
+			c.mu.Lock()
+			reqExp := o.memoryRequestExpiresAt
+			bizDeadline := o.businessDeadline
+			nowMs := c.serverNowMsLocked()
+			c.mu.Unlock()
+			if o.mode == ModeAsync {
+				acceptTimer.Stop()
+				d := time.Duration(reqExp-nowMs) * time.Millisecond
+				if d < 0 {
+					d = 0
+				}
+				acceptTimer = c.cfg.Clock.NewTimer(d)
+				acceptCh = acceptTimer.C()
+			} else {
+				acceptTimer.Stop()
+				acceptCh = nil
+				if o.hasBusinessDeadline && bizTimer != nil {
+					bizTimer.Stop()
+					d := bizDeadline.Sub(c.cfg.Clock.Now())
+					if d < 0 {
+						d = 0
+					}
+					bizTimer = c.cfg.Clock.NewTimer(d)
+					bizCh = bizTimer.C()
+				}
+			}
 		case <-ackCh:
 			acceptTimer.Stop()
 			acceptCh, ackCh = nil, nil
 		case <-ctx.Done():
-			err := withEnvelope(newRelayError(CodeCancelled, "local wait ended").WithCause(ctx.Err()), o)
-			if c.trySettle(o, nil, nil, err) {
-				c.sendCancelIntent(o.requestID, "caller")
-				return nil, err
-			}
+			c.finishLocalWait(o, newRelayError(CodeCancelled, "local wait ended").WithCause(ctx.Err()))
 			return o.result, o.err
 		case <-lifecycle:
-			err := withEnvelope(clientClosedError(), o)
-			if c.trySettle(o, nil, nil, err) {
-				return nil, err
-			}
+			c.finishLocalWait(o, clientClosedError())
 			return o.result, o.err
 		case <-acceptCh:
 			c.mu.Lock()
-			accepted := o.accepted
-			c.mu.Unlock()
-			if accepted {
+			// queued 或 ACK 可能先于通知通道写入，此时旧计时器不能覆盖服务端证据。
+			if o.accepted || (queuedCh != nil && o.memoryRequestExpiresAt != 0) {
+				c.mu.Unlock()
 				acceptCh = nil
 				continue
 			}
-			err := withEnvelope(newRelayError(CodeAcceptTimeout, "no admission within %s", c.cfg.AcceptTimeout), o)
-			err.Acceptance = AcceptanceUnknown
-			if c.trySettle(o, nil, nil, err) {
-				return nil, err
-			}
+			c.finishLocalWaitLocked(o, newRelayError(CodeAcceptTimeout, "no admission within %s", c.cfg.AcceptTimeout))
+			c.mu.Unlock()
 			return o.result, o.err
 		case <-bizCh:
-			bizCh = nil
-			c.mu.Lock()
-			accepted := o.accepted
-			c.mu.Unlock()
-			err := withEnvelope(newRelayError(CodeResponseTimeout, "sync deadline elapsed"), o)
-			if accepted {
-				err.Acceptance = AcceptanceAccepted
-			} else {
-				err.Acceptance = AcceptanceUnknown
-			}
-			err.Execution = ExecutionUnknown
-			if c.trySettle(o, nil, nil, err) {
-				if o.envelope.TimeoutPolicy == TimeoutPolicyCancel {
-					c.sendCancelIntent(o.requestID, "timeout")
-				}
-				return nil, err
-			}
+			c.finishLocalWait(o, newRelayError(CodeResponseTimeout, "sync deadline elapsed"))
 			return o.result, o.err
 		}
 	}
 }
 
-// trySettle applies the single terminal settlement of one outbound request.
-// Exactly one caller wins; everyone else observes the same result.
+// 写前拦截和等待协程可能同时发现取消。只由首次结算的一方在解锁后发送取消意图。
+func (c *Client) finishLocalWait(o *outbound, err *RelayError) {
+	c.mu.Lock()
+	notify := c.finishLocalWaitLocked(o, err)
+	c.mu.Unlock()
+	if !notify {
+		return
+	}
+	switch err.Code {
+	case CodeCancelled:
+		c.sendCancelIntent(o.requestID, "caller")
+	case CodeResponseTimeout:
+		if o.envelope.TimeoutPolicy == TimeoutPolicyCancel {
+			c.sendCancelIntent(o.requestID, "timeout")
+		}
+	}
+}
+
+func (c *Client) finishLocalWaitLocked(o *outbound, err *RelayError) bool {
+	if o.settled {
+		return false
+	}
+	// Close 先标记客户端关闭，再清空写队列。不能因写结果先于生命周期通知到达而误报断网。
+	if c.closed {
+		err = clientClosedError()
+	}
+	mayHaveReachedServer := o.writeStarted || o.isRetry
+	return c.settleLocked(o, nil, nil, withLocalOutcome(err, mayHaveReachedServer)) && mayHaveReachedServer && !c.closed
+}
+
+// 网络回包、超时与取消只允许第一个结果生效。
 func (c *Client) trySettle(o *outbound, resp *Response, receipt *Receipt, err *RelayError) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.settleLocked(o, resp, receipt, err)
 }
 
-// settleLocked is trySettle with the client lock already held.
+// 调用方持有客户端锁，只有首次结算才能释放发送预算。
 func (c *Client) settleLocked(o *outbound, resp *Response, receipt *Receipt, err *RelayError) bool {
 	if o.settled {
 		return false
@@ -442,7 +671,7 @@ func (c *Client) settleLocked(o *outbound, resp *Response, receipt *Receipt, err
 		if err.Acceptance == "" {
 			if o.accepted {
 				err.Acceptance = AcceptanceAccepted
-			} else if o.written || o.enqueued {
+			} else if o.enqueued {
 				err.Acceptance = AcceptanceUnknown
 			} else {
 				err.Acceptance = AcceptanceNotAccepted
@@ -538,16 +767,119 @@ func (c *Client) handleAck(gen *activeConn, f *frame) {
 	c.mu.Unlock()
 }
 
+func (c *Client) serverNowMsLocked() int64 {
+	return c.cfg.Clock.Now().Add(-c.serverTimeOffset).UnixMilli()
+}
+
+func (c *Client) loseMemoryEndpoint(endpoint string) {
+	if endpoint == "" {
+		return
+	}
+	c.mu.Lock()
+	var victims []*outbound
+	for _, o := range c.pendingSync {
+		if o.memoryEndpointID == endpoint {
+			victims = append(victims, o)
+		}
+	}
+	for _, o := range c.pendingAsync {
+		if o.memoryEndpointID == endpoint {
+			victims = append(victims, o)
+		}
+	}
+	c.mu.Unlock()
+	for _, o := range victims {
+		c.trySettle(o, nil, nil, newRelayError(CodeRequestStateLost, "original return endpoint is no longer recoverable"))
+	}
+}
+
+func (c *Client) handleQueued(gen *activeConn, f *frame) {
+	q, perr := parseQueuedFrame(f)
+	if perr != nil {
+		c.reportError(perr)
+		return
+	}
+	c.mu.Lock()
+	if c.conn != gen {
+		c.mu.Unlock()
+		return
+	}
+	o := c.pendingSync[q.RequestID]
+	if o == nil {
+		o = c.pendingAsync[q.RequestID]
+	}
+	if o == nil {
+		_, recent := c.recentSent[q.RequestID]
+		c.mu.Unlock()
+		if !recent {
+			c.reportError(errProtocol("queued for an unknown request"))
+		}
+		return
+	}
+	if o.memoryEndpointID == "" || o.memoryEndpointID != gen.returnEndpointID {
+		c.mu.Unlock()
+		c.reportError(errProtocol("queued requires the original memory endpoint"))
+		return
+	}
+	if q.ReplyExpiresAt > gen.returnEndpointExpiresAt {
+		c.mu.Unlock()
+		c.reportError(errProtocol("queued reply exceeds return endpoint lifetime"))
+		return
+	}
+	if o.memoryReplyExpiresAt != 0 {
+		if o.memoryRequestExpiresAt != q.RequestExpiresAt || o.memoryReplyExpiresAt != q.ReplyExpiresAt || o.dedupExpiresAt != q.DedupExpiresAt {
+			c.mu.Unlock()
+			c.reportError(errProtocol("queued deadlines changed"))
+			return
+		}
+		c.mu.Unlock()
+		return
+	}
+	o.memoryRequestExpiresAt = q.RequestExpiresAt
+	o.memoryReplyExpiresAt = q.ReplyExpiresAt
+	o.dedupExpiresAt = q.DedupExpiresAt
+	c.releaseAdmissionLocked(o)
+	if o.mode == ModeSync && o.hasBusinessDeadline {
+		nowMs := c.serverNowMsLocked()
+		rem := time.Duration(q.RequestExpiresAt-nowMs) * time.Millisecond
+		if rem < 0 {
+			rem = 0
+		}
+		candidate := c.cfg.Clock.Now().Add(rem)
+		if candidate.Before(o.businessDeadline) {
+			o.businessDeadline = candidate
+		}
+	}
+	ch := o.queuedCh
+	c.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // failPending settles every in-flight request when the connection or the
-// client ends. Acceptance is filled from the evidence already collected.
+// client ends. Requests bound to an active recoverable memory_wait_v1 return
+// endpoint survive transient disconnects until resume, deadline, or loss.
 func (c *Client) failPending(code ErrorCode, message string) {
 	c.mu.Lock()
 	closed := c.closed
+	activeMemEndpoint := c.memory.endpointID()
 	pending := make([]*outbound, 0, len(c.pendingSync)+len(c.pendingAsync))
 	for _, o := range c.pendingSync {
+		if !closed && o.memoryEndpointID != "" && o.memoryEndpointID == activeMemEndpoint {
+			c.releaseAdmissionLocked(o)
+			continue
+		}
 		pending = append(pending, o)
 	}
 	for _, o := range c.pendingAsync {
+		if !closed && o.memoryEndpointID != "" && o.memoryEndpointID == activeMemEndpoint {
+			c.releaseAdmissionLocked(o)
+			continue
+		}
 		pending = append(pending, o)
 	}
 	c.mu.Unlock()

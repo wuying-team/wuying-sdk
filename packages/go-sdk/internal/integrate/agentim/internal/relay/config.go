@@ -166,6 +166,9 @@ type Config struct {
 	// AdvertiseHandlerCapabilities negotiates whether this session can handle
 	// synchronous requests. Legacy clients omit the capability.
 	AdvertiseHandlerCapabilities bool
+	// DisableMemoryDelivery disables negotiating deliveryMode="memory_wait_v1"
+	// (enabled by default when ClientInstanceID is non-empty).
+	DisableMemoryDelivery bool
 	// CredentialProvider may be set here or passed to New; the New argument
 	// wins when both are present.
 	CredentialProvider CredentialProvider

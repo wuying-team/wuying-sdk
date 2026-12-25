@@ -13,6 +13,7 @@
 
 import { agMessageError, clientClosedError, isStorageError, linkOfflineError, type AgMessageError } from './errors';
 import {
+  DURABLE_BATCH_LEGACY_MAX_REQUEST_BYTES, DURABLE_BATCH_MAX_REQUEST_BYTES,
   DURABLE_BATCH_OPERATION, assertSendableBatch, buildDurableBatchRequest, durableBatchRequestBytes,
   parseDurableBatchResult, validateDurableBatchRecord,
   type DurableBatchRecord, type DurableBatchResultItem,
@@ -143,19 +144,48 @@ export class DurableBatchSender {
   private pumpRunning = false;
   private pumpAgain = false;
   private rotation = 0;
+  private readonly explicitMaxRequestBytes: boolean;
   /** 自适应短等待只看当前并发调用数，不充当持久队列事实。 */
   private activePublishers = 0;
+  private negotiatedMaxRequestBytes: number | null = null;
+
+  /**
+   * 仅当服务端显式回显 dataLimitMode='256k_v1' 且 maxPublishDataBytes > 32768 时
+   * 放宽封批上限（默认配置直接升至 480 KiB；显式指定上限则取 max(custom, dataCap+4 KiB) 封顶 480 KiB）；
+   * 否则严格守住 192 KiB，确保阶段 1/2 可单步回滚。
+   */
+  setNegotiatedDataLimit(dataLimit256K: boolean, maxPublishDataBytes: number): void {
+    if (dataLimit256K && maxPublishDataBytes > 32768) {
+      this.negotiatedMaxRequestBytes = this.explicitMaxRequestBytes
+        ? Math.min(
+          DURABLE_BATCH_MAX_REQUEST_BYTES,
+          Math.max(this.options.maxRequestBytes, maxPublishDataBytes + 4096),
+        )
+        : DURABLE_BATCH_MAX_REQUEST_BYTES;
+      return;
+    }
+    this.negotiatedMaxRequestBytes = Math.min(this.options.maxRequestBytes, DURABLE_BATCH_LEGACY_MAX_REQUEST_BYTES);
+  }
+
+  private effectiveMaxRequestBytes(): number {
+    if (this.negotiatedMaxRequestBytes !== null) {
+      return this.negotiatedMaxRequestBytes;
+    }
+    return Math.min(this.options.maxRequestBytes, DURABLE_BATCH_LEGACY_MAX_REQUEST_BYTES);
+  }
 
   constructor(init: {
     store: DurableBatchStore;
     options: NormalizedDurableBatchOptions;
     ownerId: string;
     ports: DurableBatchSenderPorts;
+    explicitMaxRequestBytes?: boolean;
   }) {
     this.store = init.store;
     this.options = init.options;
     this.ownerId = init.ownerId;
     this.ports = init.ports;
+    this.explicitMaxRequestBytes = init.explicitMaxRequestBytes ?? false;
   }
 
   /** welcome后调用：取得单写权、恢复暂停群并按原批次优先继续。 */
@@ -622,7 +652,7 @@ export class DurableBatchSender {
           batchId: this.ports.newFrameId(),
           nowMs: this.ports.now(),
           maxItems: this.options.maxItems,
-          maxRequestBytes: this.options.maxRequestBytes,
+          maxRequestBytes: this.effectiveMaxRequestBytes(),
         },
         this.ports.now(),
         this.options.claimLeaseMs,
@@ -643,7 +673,7 @@ export class DurableBatchSender {
       groupId: record.groupId,
       items: record.items,
     });
-    if (durableBatchRequestBytes(request) > this.options.maxRequestBytes) {
+    if (durableBatchRequestBytes(request) > this.effectiveMaxRequestBytes()) {
       await this.exhaustGroup(groupId, 'the frozen durable batch exceeds the configured request budget');
       return;
     }

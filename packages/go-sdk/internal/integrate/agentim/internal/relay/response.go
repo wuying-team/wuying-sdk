@@ -38,6 +38,11 @@ func (c *Client) handleResponse(gen *activeConn, f *frame) {
 		o = c.pendingAsync[resp.RequestID]
 	}
 	if o != nil && !o.settled {
+		if o.memoryEndpointID != "" && (o.memoryEndpointID != gen.returnEndpointID || resp.SenderUserID != o.envelope.TargetUserID) {
+			c.mu.Unlock()
+			c.reportError(errProtocol("response does not match the retained return endpoint"))
+			return
+		}
 		if !c.markResponseSeenLocked(resp.DeliveryID) {
 			c.mu.Unlock()
 			return

@@ -16,7 +16,10 @@ import (
 	"github.com/aliyun/wuying-sdk-go/internal/integrate/agentim/internal/jcs"
 )
 
-// Frame type names of relay/v1.
+// 服务端对解码后的恢复令牌按 UTF-8 字节计数，独立于登录令牌。
+const maxResumeTokenBytes = 2048
+
+// Relay v1 的能力标识和帧类型。
 const (
 	deliveryDedupServerOnce       = "server_once_v1"
 	requestFenceSessionSeq        = "session_seq_v1"
@@ -26,6 +29,7 @@ const (
 	framePing                     = "ping"
 	framePong                     = "pong"
 	frameRequest                  = "request"
+	frameQueued                   = "queued"
 	frameAck                      = "ack"
 	frameDelivery                 = "delivery"
 	frameResponse                 = "response"
@@ -45,7 +49,7 @@ const (
 
 var knownFrameTypes = map[string]bool{
 	frameHello: true, frameWelcome: true, framePing: true, framePong: true,
-	frameRequest: true, frameAck: true, frameDelivery: true, frameResponse: true,
+	frameRequest: true, frameQueued: true, frameAck: true, frameDelivery: true, frameResponse: true,
 	frameResponseAck: true, frameDeliveryRelese: true, frameCancel: true,
 	frameCancelAck: true, frameCancelResult: true, frameRequestGet: true,
 	frameRequestState: true, frameHistoryGet: true, frameHistoryPage: true,
@@ -61,6 +65,7 @@ var frameDirections = map[string]struct{ sdkToIM, imToSDK bool }{
 	framePing:           {true, true},
 	framePong:           {true, true},
 	frameRequest:        {true, false},
+	frameQueued:         {false, true},
 	frameAck:            {false, true},
 	frameDelivery:       {false, true},
 	frameResponse:       {true, true},
@@ -81,11 +86,12 @@ var frameDirections = map[string]struct{ sdkToIM, imToSDK bool }{
 // frameAdditionallyAllowedFields lists the frame-specific top-level fields
 // besides version/type/data taken from each schema/*.json.
 var frameAllowedFields = map[string][]string{
-	frameHello:          {"frameId", "auth", "peerKind", "clientInstanceId", "handlerCapacity", "inboundCapacity", "acceptSyncRequests", "clientInfo", "maxDataBytes", "deliveryDedupMode", "requestFenceMode"},
-	frameWelcome:        {"frameId", "sessionId", "userId", "serverTime", "dedupEpoch", "limits", "acceptSyncRequests", "deliveryDedupMode", "requestFenceMode"},
+	frameHello:          {"frameId", "auth", "peerKind", "clientInstanceId", "handlerCapacity", "inboundCapacity", "acceptSyncRequests", "clientInfo", "maxDataBytes", "deliveryDedupMode", "requestFenceMode", "deliveryMode", "resumeToken"},
+	frameWelcome:        {"frameId", "sessionId", "userId", "serverTime", "dedupEpoch", "limits", "acceptSyncRequests", "deliveryDedupMode", "requestFenceMode", "deliveryMode", "returnEndpointId", "returnEndpointExpiresAt", "resumeToken"},
 	framePing:           {"frameId"},
 	framePong:           {"frameId"},
 	frameRequest:        {"requestId", "targetUserId", "mode", "timeoutMs", "timeoutPolicy", "persist", "allowHistoryPull", "issuedAt", "dedupEpoch", "requestFence"},
+	frameQueued:         {"requestId", "requestExpiresAt", "replyExpiresAt", "dedupExpiresAt"},
 	frameAck:            {"requestId", "groupId", "status", "acceptedAt", "dedupExpiresAt", "persisted", "error"},
 	frameDelivery:       {"requestId", "senderUserId", "targetUserId", "groupId", "deliveryId", "acceptedAt", "deadlineAt", "mode", "timeoutMs", "timeoutPolicy", "persist", "allowHistoryPull", "issuedAt", "dedupEpoch", "requestFence"},
 	frameResponse:       {"requestId", "deliveryId", "groupId", "senderUserId", "status", "persisted", "acceptedAt", "error"},
@@ -111,6 +117,7 @@ var frameRequiredFields = map[string][]string{
 	framePing:           {"frameId"},
 	framePong:           {"frameId"},
 	frameRequest:        {"requestId", "targetUserId", "mode", "issuedAt", "dedupEpoch"},
+	frameQueued:         {"requestId", "requestExpiresAt", "replyExpiresAt", "dedupExpiresAt"},
 	frameAck:            {"requestId", "groupId", "status", "acceptedAt", "dedupExpiresAt", "persisted"},
 	frameDelivery:       {"requestId", "senderUserId", "targetUserId", "groupId", "deliveryId", "acceptedAt", "mode", "issuedAt", "dedupEpoch"},
 	frameResponse:       {"requestId", "deliveryId", "groupId", "senderUserId", "status", "persisted"},
@@ -131,7 +138,7 @@ var frameRequiredFields = map[string][]string{
 // frameNullOnlyData marks frames whose data member must be exactly null.
 var frameNullOnlyData = map[string]bool{
 	frameHello: true, frameWelcome: true, framePing: true, framePong: true,
-	frameAck: true, frameResponseAck: true, frameDeliveryRelese: true,
+	frameQueued: true, frameAck: true, frameResponseAck: true, frameDeliveryRelese: true,
 	frameCancel: true, frameCancelAck: true, frameCancelResult: true,
 	frameRequestGet: true, frameHistoryGet: true, framePresenceGet: true, framePresenceState: true,
 }
@@ -718,6 +725,8 @@ func (f *frame) validateType() *RelayError {
 		return err
 	case frameRequest:
 		return f.validateRequest()
+	case frameQueued:
+		return f.validateQueued()
 	case frameAck:
 		return f.validateAck()
 	case frameDelivery:
@@ -844,6 +853,30 @@ func (f *frame) validateHello() *RelayError {
 	if err := f.validateDeliveryDedupMode(); err != nil {
 		return err
 	}
+	memMode, hasMemMode, err := f.optText("deliveryMode")
+	if err != nil {
+		return err
+	}
+	if hasMemMode && memMode != memoryDeliveryMode {
+		return errProtocol("hello deliveryMode must be %s", memoryDeliveryMode)
+	}
+	resumeTok, hasResume, err := f.optText("resumeToken")
+	if err != nil {
+		return err
+	}
+	if hasResume && (len(resumeTok) < 1 || len(resumeTok) > maxResumeTokenBytes) {
+		return errInvalid("hello resumeToken out of range")
+	}
+	if hasResume && memMode != memoryDeliveryMode {
+		return errInvalid("resume requires memory mode")
+	}
+	if memMode == memoryDeliveryMode {
+		inst, hasInst, _ := f.optText("clientInstanceId")
+		fenceMode, _, _ := f.optText("requestFenceMode")
+		if !hasInst || inst == "" || fenceMode != requestFenceSessionSeq {
+			return errInvalid("memory hello requires instance and fence")
+		}
+	}
 	if limit, ok, err := f.optInteger("maxDataBytes"); err != nil {
 		return err
 	} else if ok && (limit < 1 || limit > MaxDataBytes) {
@@ -948,6 +981,34 @@ func (f *frame) validateWelcome() *RelayError {
 	if _, err := f.text("dedupEpoch"); err != nil {
 		return err
 	}
+	memMode, hasMemMode, merr := f.optText("deliveryMode")
+	if merr != nil {
+		return merr
+	}
+	if hasMemMode && memMode != memoryDeliveryMode {
+		return errProtocol("welcome deliveryMode must be %s", memoryDeliveryMode)
+	}
+	ep, hasEP, eperr := f.optText("returnEndpointId")
+	if eperr != nil {
+		return eperr
+	}
+	exp, hasExp, experr := f.optInteger("returnEndpointExpiresAt")
+	if experr != nil {
+		return experr
+	}
+	tok, hasTok, tokerr := f.optText("resumeToken")
+	if tokerr != nil {
+		return tokerr
+	}
+	if memMode == memoryDeliveryMode {
+		fenceMode, _, _ := f.optText("requestFenceMode")
+		serverTime, _ := f.integer("serverTime")
+		if fenceMode != requestFenceSessionSeq || !hasEP || len(ep) < 1 || len(ep) > 128 || !hasExp || exp <= serverTime || !hasTok || len(tok) < 1 || len(tok) > maxResumeTokenBytes {
+			return errProtocol("memory welcome requires endpoint, recovery and fence fields")
+		}
+	} else if hasEP || hasExp || hasTok {
+		return errProtocol("recovery fields require memory mode")
+	}
 	limits := f.field("limits")
 	if limits.kind != kindObject {
 		return errProtocol("welcome limits must be an object")
@@ -970,6 +1031,55 @@ func (f *frame) validateWelcome() *RelayError {
 		}
 	}
 	return nil
+}
+
+func (f *frame) validateQueued() *RelayError {
+	id, err := f.text("requestId")
+	if err != nil {
+		return err
+	}
+	if err := formatCheckRequestID(id); err != nil {
+		return err
+	}
+	reqExp, err := f.integer("requestExpiresAt")
+	if err != nil {
+		return err
+	}
+	repExp, err := f.integer("replyExpiresAt")
+	if err != nil {
+		return err
+	}
+	dedupExp, err := f.integer("dedupExpiresAt")
+	if err != nil {
+		return err
+	}
+	if reqExp <= 0 || repExp <= 0 || dedupExp <= 0 || reqExp > repExp || repExp > dedupExp {
+		return errProtocol("queued deadline order invalid")
+	}
+	return nil
+}
+
+type queuedInfo struct {
+	RequestID        string
+	RequestExpiresAt int64
+	ReplyExpiresAt   int64
+	DedupExpiresAt   int64
+}
+
+func parseQueuedFrame(f *frame) (*queuedInfo, *RelayError) {
+	if err := f.validateQueued(); err != nil {
+		return nil, err
+	}
+	id, _ := f.text("requestId")
+	reqExp, _ := f.integer("requestExpiresAt")
+	repExp, _ := f.integer("replyExpiresAt")
+	dedupExp, _ := f.integer("dedupExpiresAt")
+	return &queuedInfo{
+		RequestID:        id,
+		RequestExpiresAt: reqExp,
+		ReplyExpiresAt:   repExp,
+		DedupExpiresAt:   dedupExp,
+	}, nil
 }
 
 func formatCheckRequestID(id string) *RelayError {
@@ -1842,8 +1952,7 @@ func itoa(v int64) string {
 	return string(buf[i:])
 }
 
-// encodeHello builds the first frame of a connection. The token appears only
-// here.
+// 登录凭据只随连接的首帧发送。
 func encodeHello(frameID string, cred Credential, peerKind PeerKind, clientInstanceID string, handlerCapacity, inboundCapacity int) ([]byte, *RelayError) {
 	return encodeHelloCapabilities(frameID, cred, peerKind, clientInstanceID, handlerCapacity, inboundCapacity, nil)
 }
@@ -1857,6 +1966,10 @@ func encodeHelloDeliveryDedup(frameID string, cred Credential, peerKind PeerKind
 }
 
 func encodeHelloSafetyModes(frameID string, cred Credential, peerKind PeerKind, clientInstanceID string, handlerCapacity, inboundCapacity int, acceptSync *bool, deliveryDedupMode, fenceMode string, metadata ...sdkinfo.Info) ([]byte, *RelayError) {
+	return encodeHelloWithMemoryModes(frameID, cred, peerKind, clientInstanceID, handlerCapacity, inboundCapacity, acceptSync, deliveryDedupMode, fenceMode, "", "", metadata...)
+}
+
+func encodeHelloWithMemoryModes(frameID string, cred Credential, peerKind PeerKind, clientInstanceID string, handlerCapacity, inboundCapacity int, acceptSync *bool, deliveryDedupMode, fenceMode, memoryMode, resumeToken string, metadata ...sdkinfo.Info) ([]byte, *RelayError) {
 	b := newFrameBuilder(frameHello)
 	b.str("frameId", frameID)
 	b.buf.WriteString(`,"auth":{`)
@@ -1880,6 +1993,15 @@ func encodeHelloSafetyModes(frameID string, cred Credential, peerKind PeerKind, 
 	}
 	if deliveryDedupMode != "" {
 		b.str("deliveryDedupMode", deliveryDedupMode)
+	}
+	if memoryMode != "" {
+		b.str("deliveryMode", memoryMode)
+		if resumeToken != "" {
+			if len(resumeToken) > maxResumeTokenBytes {
+				return nil, errInvalid("hello resumeToken out of range")
+			}
+			b.str("resumeToken", resumeToken)
+		}
 	}
 	b.str("peerKind", string(peerKind))
 	b.str("clientInstanceId", clientInstanceID)

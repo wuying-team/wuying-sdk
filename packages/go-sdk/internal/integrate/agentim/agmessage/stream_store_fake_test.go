@@ -58,6 +58,89 @@ func (m *memStore) SettleStreamPacket(_ context.Context, group, id string, seq u
 	m.outbound[env.ClientMessageID] = env
 	return nil
 }
+
+func (m *memStore) BeginStreamBatch(_ context.Context, group string, envs []OutboundEnvelope, sends []StreamSend, issued int64) ([]OutboundEnvelope, error) {
+	if len(envs) == 0 || len(envs) != len(sends) {
+		return nil, newError(CodeInvalidArgument, "stream batch mismatch")
+	}
+	streamID := sends[0].ID
+	seen := make(map[string]struct{}, len(envs))
+	hasEnd := false
+	for i := range envs {
+		if sends[i].ID != streamID {
+			return nil, newError(CodeInvalidArgument, "stream id mismatch")
+		}
+		if _, dup := seen[envs[i].ClientMessageID]; dup {
+			return nil, newError(CodeConflict, "duplicate clientMessageId")
+		}
+		seen[envs[i].ClientMessageID] = struct{}{}
+		if hasEnd {
+			return nil, newError(CodeConflict, "end must be last in batch")
+		}
+		if sends[i].Phase == StreamPhaseEnd {
+			hasEnd = true
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := group + "\x00" + streamID
+	s, ok := m.streamsends[key]
+	if !ok {
+		if sends[0].Phase != StreamPhaseStart {
+			return nil, newError(CodeConflict, "missing start")
+		}
+		s = StreamSendState{GroupID: group, StreamID: streamID, NextSeq: 1, Unresolved: map[uint64]string{}}
+	} else {
+		if s.Closing || s.Ended || s.Broken {
+			return nil, newError(CodeConflict, "stream closed")
+		}
+		if hasEnd && len(s.Unresolved) > 0 {
+			return nil, newError(CodeConflict, "prior packets unresolved")
+		}
+	}
+	out := make([]OutboundEnvelope, len(envs))
+	for i := range envs {
+		send := sends[i]
+		if (send.Phase == StreamPhaseStart) != (s.NextSeq == 1) {
+			return nil, newError(CodeConflict, "invalid phase order")
+		}
+		if s.NextSeq > StreamSafetyMaxSeq {
+			return nil, newError(CodeConflict, "sequence overflow")
+		}
+		env := envs[i]
+		env.Stream = &StreamMeta{ID: streamID, Phase: send.Phase, Seq: s.NextSeq, SeqString: strconv.FormatUint(s.NextSeq, 10), IssuedAtMs: issued}
+		s.Unresolved[s.NextSeq] = env.ClientMessageID
+		s.NextSeq++
+		if send.Phase == StreamPhaseEnd {
+			s.Closing = true
+		}
+		m.outbound[env.ClientMessageID] = env
+		out[i] = env
+	}
+	m.streamsends[key] = s
+	return out, nil
+}
+
+func (m *memStore) SettleStreamBatch(_ context.Context, group, id string, outcome StreamPacketOutcome, envs []OutboundEnvelope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := group + "\x00" + id
+	s, ok := m.streamsends[key]
+	if !ok {
+		return newError(CodeConflict, "missing state")
+	}
+	for _, env := range envs {
+		delete(s.Unresolved, env.Stream.Seq)
+		if outcome == StreamPacketBroken {
+			s.Broken = true
+		} else if env.Stream.Phase == StreamPhaseEnd {
+			s.Ended = true
+		}
+		m.outbound[env.ClientMessageID] = env
+	}
+	m.streamsends[key] = s
+	return nil
+}
 func (m *memStore) LoadStreamSendState(_ context.Context, group, id string) (StreamSendState, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

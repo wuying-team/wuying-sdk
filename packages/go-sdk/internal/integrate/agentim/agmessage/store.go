@@ -231,3 +231,14 @@ type AtomicStreamOutboxStore interface {
 	SettleStreamPacket(ctx context.Context, groupID, streamID string, seq uint64, outcome StreamPacketOutcome, env OutboundEnvelope) error
 	LoadStreamSendState(ctx context.Context, groupID, streamID string) (StreamSendState, bool, error)
 }
+
+// AtomicStreamBatchOutboxStore is an optional extension of AtomicStreamOutboxStore
+// that allocates and settles a contiguous batch of stream packets (including a
+// trailing end packet) in a single atomic transaction. Stores that do not
+// implement this interface remain fully supported: streamBatchSender flushes
+// earlier packets and settles Unresolved before sending end alone.
+type AtomicStreamBatchOutboxStore interface {
+	AtomicStreamOutboxStore
+	BeginStreamBatch(ctx context.Context, groupID string, envs []OutboundEnvelope, sends []StreamSend, issuedAtMs int64) ([]OutboundEnvelope, error)
+	SettleStreamBatch(ctx context.Context, groupID, streamID string, outcome StreamPacketOutcome, envs []OutboundEnvelope) error
+}
