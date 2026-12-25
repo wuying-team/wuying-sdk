@@ -167,10 +167,15 @@ func (b *durableBatchSender) enqueue(ctx context.Context, env OutboundEnvelope) 
 	return results[0], nil
 }
 
-// 同一短窗口的本地写入共用事务；每条正文仍单独保存，不复制整个队列。
 func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []OutboundEnvelope) ([]OutboundEnvelope, error) {
-	results := make([]OutboundEnvelope, len(envelopes))
-	err := b.store.UpdateDurableBatch(ctx, func(tx DurableBatchTx) error {
+	result := b.persistEnvelopes(ctx, envelopes, true)
+	return result.envs, result.err
+}
+
+// 只有显式切片声明了项间顺序。自动攒批内的独立调用允许夹杂旧消息的幂等重试。
+func (b *durableBatchSender) persistEnvelopes(ctx context.Context, envelopes []OutboundEnvelope, ordered bool) batchEnqueueResult {
+	queued := batchEnqueueResult{envs: make([]OutboundEnvelope, len(envelopes))}
+	queued.err = b.store.UpdateDurableBatch(ctx, func(tx DurableBatchTx) error {
 		if err := b.lease(tx, b.now(), false); err != nil {
 			return err
 		}
@@ -204,6 +209,7 @@ func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []Outbou
 		}
 		updates := map[string]DurableBatchEntry{}
 		put := func(key string, v any) { entry := batchValue(key, v); updates[key] = entry; rows[key] = entry.Value }
+		var lastPendingOrder uint64
 		for i, env := range envelopes {
 			gkey := "group/" + env.GroupID
 			outkey := "outbound/" + env.ClientMessageID
@@ -215,8 +221,20 @@ func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []Outbou
 				if err := outboundConflict(result, env.GroupID, env.ConversationID, env.DeliveryClass, env.DataHash, nil); err != nil {
 					return err
 				}
-				if result.Accepted || result.Persisted || result.DurableBatchOrder > 0 && result.State != "cancelled" {
-					results[i] = result
+				if result.Accepted || result.Persisted {
+					queued.envs[i] = result
+					continue
+				}
+				if result.DurableBatchOrder > 0 && result.State != "cancelled" {
+					if ordered && result.DurableBatchOrder <= lastPendingOrder {
+						return newError(CodeConflict, "durable batch order conflicts with earlier pending item")
+					}
+					lastPendingOrder = result.DurableBatchOrder
+					if queued.reused == nil {
+						queued.reused = make(map[string]bool)
+					}
+					queued.reused[env.ClientMessageID] = true
+					queued.envs[i] = result
 					continue
 				}
 				if result.DurableBatchOrder == 0 {
@@ -234,6 +252,10 @@ func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []Outbou
 				return newError(CodeInternal, "durable batch local sequence exhausted")
 			}
 			meta.Next++
+			if ordered && meta.Next <= lastPendingOrder {
+				return newError(CodeConflict, "durable batch order conflicts with earlier pending item")
+			}
+			lastPendingOrder = meta.Next
 			env.DurableBatchOrder = meta.Next
 			meta.Count++
 			meta.Bytes += len(env.Data)
@@ -243,7 +265,7 @@ func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []Outbou
 			group.Count++
 			group.Bytes += len(env.Data)
 			key := fmt.Sprintf("pending/%s/%020d", env.GroupID, meta.Next)
-			results[i] = env
+			queued.envs[i] = env
 			put(gkey, group)
 			put(outkey, env)
 			put(key, batchQueueIndex{env.ClientMessageID, len(env.Data)})
@@ -270,7 +292,7 @@ func (b *durableBatchSender) enqueueMany(ctx context.Context, envelopes []Outbou
 		}
 		return nil
 	})
-	return results, err
+	return queued
 }
 
 func (b *durableBatchSender) seal(ctx context.Context, groupID string) (storedBatch, error) {
@@ -360,7 +382,7 @@ func (b *durableBatchSender) freezeInTx(tx DurableBatchTx, groupID string) (stor
 			if len(r.Items) > 0 {
 				candidateBytes++
 			}
-			if candidateBytes > b.cfg.MaxBytes {
+			if candidateBytes > b.effectiveSealMaxBytes() {
 				if len(r.Items) == 0 {
 					return newError(CodeDataTooLarge, "single durable message cannot fit batch")
 				}

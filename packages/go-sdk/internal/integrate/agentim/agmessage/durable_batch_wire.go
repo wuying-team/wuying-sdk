@@ -76,7 +76,7 @@ func canonicalBatchRequest(r *batchRequest, verify bool) ([]byte, error) {
 	wire.WriteString(hash)
 	wire.WriteString(`",`)
 	wire.Write(payload.Bytes()[1:])
-	if wire.Len() > 192*1024 {
+	if wire.Len() > DurableBatchMaxBytes {
 		return nil, newError(CodeDataTooLarge, "durable batch request exceeds limit")
 	}
 	// call外层还会增加一级，不能只检查单条data的嵌套深度。

@@ -35,10 +35,10 @@
 
 | 接入方 | 公开入口 | 能力 |
 | --- | --- | --- |
-| 使用统一 SDK 的 Go/移动端业务 | 根包 `wuying.Client`、`config`、`model` | 可选启用 `Streaming`，通过 `OnStreamEvent` 接收原始流事件；仍使用已有 Manager 发业务命令 |
+| 使用统一 SDK 的 Go/移动端业务 | 根包 `wuying.Client`、`config`、`model` | 可选启用 `Streaming`（`UserConfig.Streaming.OnEvent`）接收原始流事件；仍使用已有 Manager 发业务命令 |
 | 已自行持有 IM Token、持久 Store 的 AG/MindCenter 宿主 | `transport/agmessage` | 发送流包、接收流包及查询短期回放 |
 
-`ConversationManager.SendMessageStream` 是已有业务命令与 Turn 结果接口；`OnStreamEvent` 是原始传输观察接口。启用后不会自动把业务内容改成流包，AG 发布侧仍须接线。不要再创建一套旧 OpenIM/V2 Client。
+`ConversationManager.SendMessageStream` 是已有业务命令与 Turn 结果接口；`agmessage.Client.SubscribeStreamEvents`（兼容保留 `Deprecated` 别名 `OnStreamEvent`）与根 `UserConfig.Streaming.OnEvent` 是原始传输观察接口。启用后不会自动把业务内容改成流包，AG 发布侧仍须接线。不要再创建一套旧 OpenIM/V2 Client。
 
 ## 2. 运行前提和确认语义
 
@@ -181,7 +181,7 @@ func RetryUnknown(ctx context.Context, client *agmessage.Client, original error,
 
 ## 5. 接收、回放和生命周期
 
-根 Client 和低层 Client 都暴露 `OnStreamEvent`，但签名不同：根入口传 `ctx, handler`，低层入口只传 `handler`。低层接收需启用接收模式并在 Connect 前注册已有 durable 处理器；`ReceivePublishOnly` 不接收流。低层流处理器只能注册一个，重复注册报 `CONFLICT`；根入口支持多个订阅。
+低层 `agmessage.Client` 暴露 `SubscribeStreamEvents(handler)`（兼容保留 `Deprecated` 别名 `OnStreamEvent(handler)`）；根 `wuying.Client` 通过 `UserConfig.Streaming=&config.StreamingConfig{Enabled:true, OnEvent:...}` 配置流事件回调。低层接收需启用接收模式并在 Connect 前注册已有 durable 处理器；`ReceivePublishOnly` 不接收流。低层流处理器只能注册一个，重复注册报 `CONFLICT`。
 
 `StreamHandler` 签名是 `func(context.Context, agmessage.StreamEvent) error`。`event.Type` 为 `packet` 时，读取 `GroupID/SenderUserID/ClientMessageID/MessageID/Data` 及 `Stream.ID/Seq/SeqString/Phase/IssuedAtMs`。`Type=lifecycle` 时读取 `Status`，不把它当正文。
 
@@ -240,7 +240,7 @@ func RetryUnknown(ctx context.Context, client *agmessage.Client, original error,
 3. 业务消息分片时，每个实际IM包各占一个stream.seq，并使用独立、稳定clientMessageId。若start正文被分片，仅首片为start，其余为delta；若end正文被分片，前片为delta，**最后一片才是end**。不能每一片都标start/end。
 4. 32KiB按完整 `data` 的规范JSON UTF-8计算，包含业务信封、JSON转义与base64膨胀；不是原始正文长度。2000包/8MiB不是发送端累计预算。
 5. 同一行拆成多片，只有所有片均确认accepted，该行才能完成。重试先加载原计划：已accepted片幂等复用，unknown片恢复原包，不重新分配整批。
-6. `.batch/.chunk`仍是AG与接收业务方的内容协议；原始 `OnStreamEvent` 不会自动调用旧durable业务投影或分片组装器。若业务继续使用分片，接收业务层必须明确复用/实现相应组装，不能只换发送类型却期待原消息列表自动更新。
+6. `.batch/.chunk`仍是AG与接收业务方的内容协议；原始 `SubscribeStreamEvents`（兼容别名 `OnStreamEvent`）不会自动调用旧durable业务投影或分片组装器。若业务继续使用分片，接收业务层必须明确复用/实现相应组装，不能只换发送类型却期待原消息列表自动更新。
 
 ### 7.3 发布与回执校验参考
 
@@ -301,6 +301,38 @@ func PublishFrozen(ctx context.Context, client PacketPublisher, p FrozenPacket) 
 ```
 
 现有 `Publisher` 接口还包含 `CreateVirtualGroup`，扩展时保留它以及所有mock；不要直接用上面的最小示例替换整个现有接口。返回accepted后推进的是**这一片/这一行的发送完成事实**，不是整条流结束、不是Redis已清理、也不是接收业务已应用。
+
+### 7.4 同流保序批量提交（PublishStreamBatch，2026-12-23）
+
+当宿主已在同一 `(groupID, streamID)` 下准备好连续多包（例如 Standalone 事件的 `[start, end]` 或多片 `delta`）时，可使用原生保序批量入口消除逐包串行 RTT：
+
+```go
+type StreamPublishItem struct {
+    ClientMessageID string
+    Phase           string
+    Data            json.RawMessage
+}
+
+// 示例：一次按序提交同流切片（最多 256 条）。
+res, err := client.PublishStreamBatch(ctx, groupID, "", streamID, streamItems)
+if res.ConfirmedPrefix > 0 {
+    markPacketsAccepted(streamItems[:res.ConfirmedPrefix])
+}
+if err != nil {
+    var agErr *agmessage.AGMessageError
+    if errors.As(err, &agErr) && agErr.Code == agmessage.CodeUnsupportedVersion {
+        // 面向尚未协商 streamBatchMode="ordered_v1" 的旧网关，可回退既有单包 PublishStreamTransient。
+    }
+    return err
+}
+```
+
+行为边界与安全约束：
+
+1. **单批校验与范围**：单次调用面向同一 `(groupID, streamID)`，长度 `[1, 256]`；同批内 `start` 只能位于首项、`end` 只能位于末项，批内重复 `ClientMessageID` 或超出协商单条字节上限时提交前整批拒绝。
+2. **原子分配与旧 Store 兼容**：整批在单个互斥临界区内按序追加进同流队列，不被并发单包插队；若自定义 `Store` 实现 `AtomicStreamBatchOutboxStore`（`BeginStreamBatch` / `SettleStreamBatch`），预算内的 `[start, delta..., end]` 可合并为 1 次 `stream_batch_publish_v1` RTT；仅实现 `AtomicStreamOutboxStore` 时自动在 `end` 前截断分批发送。
+3. **失败严格止损与恢复顺序**：任一前序包出现冲突、超时 `PERSISTENCE_UNKNOWN`、过载 `OVERLOADED` 或本地结算落盘失败（统一返回 `CodePersistenceUnknown` 阻止误推游标）时，后续尚未分配序号的包立即短路中止（`PublishStateNotAccepted`，不分配 `seq`、不发网）。跨调用恢复时，SDK 通过本地 `Unresolved` 账本强制先从最早的未决序号按原序重试，防止跳号把整条流打成 `broken`。
+4. **老网关兼容**：连接未协商 `streamBatchMode="ordered_v1"`（例如指向尚未升级的 `0.1.3` 网关）时明确返回 `CodeUnsupportedVersion`，不会静默降级；宿主可在该错误码下回退既有单包 `PublishStreamTransient`。
 
 ## 8. 自定义 Store：字段、原子事务和清理
 

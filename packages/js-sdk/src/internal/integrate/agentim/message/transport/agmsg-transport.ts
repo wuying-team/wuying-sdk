@@ -59,6 +59,7 @@ export class AgMessageTransport {
   private socket: WebSocketLike | null = null;
   private detach: (() => void) | null = null;
   private reconnectAttempt = 0;
+  private pendingDrain: { jitterMinMs: number; jitterMaxMs: number; reason: string } | null = null;
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -137,6 +138,13 @@ export class AgMessageTransport {
     void this.drain();
   }
 
+  /** Record a server drain frame so the following close uses smooth jitter without penalizing backoff. */
+  noteServerDrain(jitterMinMs = 200, jitterMaxMs = 3000, reason = 'gateway_shutdown'): void {
+    const minMs = Number.isFinite(jitterMinMs) && jitterMinMs >= 0 ? jitterMinMs : 200;
+    const maxMs = Number.isFinite(jitterMaxMs) && jitterMaxMs >= minMs ? jitterMaxMs : Math.max(3000, minMs);
+    this.pendingDrain = { jitterMinMs: minMs, jitterMaxMs: maxMs, reason };
+  }
+
   /** Test/diagnostic: total reconnects scheduled so far. */
   get reconnectCount(): number {
     return this.reconnectAttempt;
@@ -165,7 +173,18 @@ export class AgMessageTransport {
     this.detach = attachSocketHandlers(socket, {
       open: () => this.handleOpen(),
       message: (text) => this.handleMessage(text),
-      close: () => this.failAttempt(agMessageError('INTERNAL', `${this.options.url} socket closed`)),
+      close: (info) => {
+        const drain = this.pendingDrain;
+        this.pendingDrain = null;
+        if (drain || info?.code === 1001) {
+          this.failAttempt(
+            agMessageError('INTERNAL', `${this.options.url} server draining (${drain?.reason ?? info?.reason ?? '1001'})`),
+            drain ?? { jitterMinMs: 200, jitterMaxMs: 3000, reason: info?.reason ?? 'going_away' },
+          );
+          return;
+        }
+        this.failAttempt(agMessageError('INTERNAL', `${this.options.url} socket closed`));
+      },
       error: (error) => this.failAttempt(error),
     });
   }
@@ -193,24 +212,31 @@ export class AgMessageTransport {
     }
   }
 
-  private failAttempt(error: AgMessageError): void {
+  private failAttempt(error: AgMessageError, drain?: { jitterMinMs: number; jitterMaxMs: number; reason: string }): void {
     if (this.stopped) return;
     const hadSocket = this.socket !== null;
     this.linkReady = false;
+    this.pendingDrain = null;
     this.stopHeartbeat();
     this.teardownSocket();
     if (!hadSocket) return;
     this.failQueue(agMessageError('INTERNAL', 'ag-message connection ended before queued frames were written'));
     this.options.onSocketGone(error);
-    this.scheduleReconnect(error);
+    this.scheduleReconnect(error, drain);
   }
 
-  private scheduleReconnect(error: AgMessageError): void {
+  private scheduleReconnect(error: AgMessageError, drain?: { jitterMinMs: number; jitterMaxMs: number; reason: string }): void {
     if (this.stopped) return;
-    const { reconnectInitialBackoffMs, reconnectMaxBackoffMs } = this.options.timing;
-    const cap = Math.min(reconnectMaxBackoffMs, reconnectInitialBackoffMs * 2 ** Math.min(this.reconnectAttempt, 16));
-    const delay = Math.floor(this.options.random() * cap);
-    this.reconnectAttempt += 1;
+    let delay: number;
+    if (drain) {
+      const span = Math.max(1, drain.jitterMaxMs - drain.jitterMinMs + 1);
+      delay = drain.jitterMinMs + Math.floor(this.options.random() * span);
+    } else {
+      const { reconnectInitialBackoffMs, reconnectMaxBackoffMs } = this.options.timing;
+      const cap = Math.min(reconnectMaxBackoffMs, reconnectInitialBackoffMs * 2 ** Math.min(this.reconnectAttempt, 16));
+      delay = Math.floor(this.options.random() * cap);
+      this.reconnectAttempt += 1;
+    }
     this.options.onStateChange('reconnecting');
     this.options.onError(error);
     this.reconnectTimer = setTimeout(() => {

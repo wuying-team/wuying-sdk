@@ -62,7 +62,7 @@ it.each(['sender','group','controller','machine','envelope-root','row-root','row
  if(mode==='row-group')packet.data.row.GroupID='foreign';
  if(mode==='internal'){frame.visibility='internal';packet.data.row.Payload=JSON.stringify(frame);}
  if(mode==='malformed')packet.data.row.Payload='{"invalid"';
- if(mode==='oversize'){frame.body.content.input='x'.repeat(33000);packet.data.row.Payload=JSON.stringify(frame);}
+ if(mode==='oversize'){frame.body.content.input='x'.repeat(263000);packet.data.row.Payload=JSON.stringify(frame);}
  f.accept(mode==='old-client'?{...f.client}:f.client,{type:'packet',packet});
  expect((await f.manager.listExecutionActivity({},ref)).items).toEqual([]);
  expect(f.service.replica.previewRows(testScope,'native_outbox')).toEqual([]);

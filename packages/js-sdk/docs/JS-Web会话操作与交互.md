@@ -94,7 +94,7 @@ await conversations.sendMessage({}, {
 
 历史 permission.agent_id 可能承载 Hook/协议路由标识。SDK 仅在相同 Runtime 的权威目录唯一证明适配器别名，且该请求的 owner conversation + Turn 唯一 Agent 与 Hub 完全一致时，使用规范 Agent 身份构造版本。目录缺失、其他 Turn、其他 Runtime 或真正不同 Agent 仍拒绝。不改写原始 Store 表，不硬编码 genericws/acp 到单个 Agent。新旧单聊/群聊使用同一判断，回复继续调用真实执行 owner。
 
-Store permission 未包含题干/选项时，只有 Store 行而无详情保持 DETAIL_NOT_SYNCHRONIZED。调用 `refreshPendingInteractions(ctx, ref)` 显式恢复详情，再调用 listInteractions/保持 subscribeInteractions。此方法使用 Gateway 已有的 listPendingInteractions，按当前 Store 的真实 owner 查询；仅接纳同请求、同 owner/Turn/kind 的结果，Agent 仍需 Turn/目录唯一映射。最多32个 owner、每 owner 512个响应、单详情32KB，总展示缓存最多2048项、120秒过期；没有新轮询或逐帧日志。结果 recovered=0 仅表示本次未恢复详情，不能当作 Store 交互已解决。
+Store permission 未包含题干/选项时，只有 Store 行而无详情保持 DETAIL_NOT_SYNCHRONIZED。调用 `refreshPendingInteractions(ctx, ref)` 显式恢复详情，再调用 listInteractions/保持 subscribeInteractions。此方法使用 Gateway 已有的 listPendingInteractions，按当前 Store 的真实 owner 查询；仅接纳同请求、同 owner/Turn/kind 的结果，Agent 仍需 Turn/目录唯一映射。最多32个 owner、每 owner 512个响应、单详情 256 KiB（262144 字节，随 `256k_v1` 扩容由 32KB 放宽），总展示缓存最多2048项、120秒过期；没有新轮询或逐帧日志。结果 recovered=0 仅表示本次未恢复详情，不能当作 Store 交互已解决。
 
 恢复详情进入独立 interaction_details 内存展示投影，不写 IndexedDB 原表、不伪造 Hub 帧/sequence，不推进 Store/Hub 游标。该查询可重复；回复校验读取同一获权、未过期的内存详情，仍必须用当前 writeVersion。连接/授权代际变化会拒绝迟到结果，过期详情需要重新恢复；终态 Store 会压过旧详情，不使已答卡片复活。多选每题多个值的 Gateway codec 仍不支持，SDK明确返回 UNSUPPORTED。
 

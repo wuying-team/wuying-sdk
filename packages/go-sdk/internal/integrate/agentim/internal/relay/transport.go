@@ -79,12 +79,12 @@ func (d *productionDialer) DialTransport(ctx context.Context, rawURL string, hea
 	return &producerConn{conn: conn, writeTimeout: d.writeTimeout}, nil
 }
 
-// outboundFrame is one queued frame plus the result of its write.
+// 业务帧可能在队列中耗尽时限，实际写出前需要再次确认。
 type outboundFrame struct {
-	data           []byte
-	requestContext context.Context
-	done           chan error
-	trace          *requestWriteTrace
+	data        []byte
+	beforeWrite func() error
+	done        chan error
+	trace       *requestWriteTrace
 }
 
 // frameWriter serializes all outbound frames through one goroutine with a
@@ -123,34 +123,31 @@ func newFrameWriter(conn TransportConn, writeTimeout time.Duration) *frameWriter
 	}
 }
 
-// enqueue adds one frame. The returned channel receives nil after the frame
-// was written, or the write error. A nil channel is returned for frames whose
-// write result is not observed (control replies).
+// 只有需要观察写结果的帧才分配回执通道。
 func (w *frameWriter) enqueue(data []byte, control bool, observe bool) (<-chan error, error) {
 	return w.enqueueTraced(data, control, observe, nil)
 }
 
 // 诊断信息只挂在本地队列元素；控制帧与其它调用仍走原路径。
 func (w *frameWriter) enqueueTraced(data []byte, control bool, observe bool, trace *requestWriteTrace) (<-chan error, error) {
-	return w.enqueueWithContext(data, control, observe, trace, nil)
+	return w.enqueueFrame(&outboundFrame{data: data, trace: trace}, control, observe)
 }
 
-func (w *frameWriter) enqueueRequest(ctx context.Context, data []byte, trace *requestWriteTrace) (<-chan error, error) {
-	return w.enqueueWithContext(data, false, true, trace, ctx)
+func (w *frameWriter) enqueueRequest(data []byte, trace *requestWriteTrace, beforeWrite func() error) (<-chan error, error) {
+	return w.enqueueFrame(&outboundFrame{data: data, trace: trace, beforeWrite: beforeWrite}, false, true)
 }
 
-func (w *frameWriter) enqueueWithContext(data []byte, control, observe bool, trace *requestWriteTrace, requestContext context.Context) (<-chan error, error) {
+func (w *frameWriter) enqueueFrame(f *outboundFrame, control, observe bool) (<-chan error, error) {
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
 		return nil, errWriterClosed
 	}
-	if w.frames >= OutboundQueueFrames || w.bytes+len(data) > OutboundQueueBytes ||
+	if w.frames >= OutboundQueueFrames || w.bytes+len(f.data) > OutboundQueueBytes ||
 		(control && len(w.high) >= ControlQueueFrames) {
 		w.mu.Unlock()
 		return nil, errWriterFull
 	}
-	f := &outboundFrame{data: data, trace: trace, requestContext: requestContext}
 	if observe {
 		f.done = make(chan error, 1)
 	}
@@ -160,8 +157,8 @@ func (w *frameWriter) enqueueWithContext(data []byte, control, observe bool, tra
 		w.low = append(w.low, f)
 	}
 	w.frames++
-	w.bytes += len(data)
-	trace.emit("enqueued", false)
+	w.bytes += len(f.data)
+	f.trace.emit("enqueued", false)
 	w.mu.Unlock()
 	select {
 	case w.notify <- struct{}{}:
@@ -223,7 +220,7 @@ func (w *frameWriter) err() error {
 	return w.failed
 }
 
-// run drains the queue until Close, a write failure, or ctx end.
+// 单条请求在排队期间失效时只丢弃该帧，不中断共用连接。
 func (w *frameWriter) run(ctx context.Context) {
 	for {
 		w.mu.Lock()
@@ -247,14 +244,15 @@ func (w *frameWriter) run(ctx context.Context) {
 				return
 			}
 		}
-		// 本地取消且尚未交给 socket 的请求不再写出；调用方仍保留保守的未知受理语义。
-		if f.requestContext != nil && f.requestContext.Err() != nil {
-			f.trace.emit("dropped_before_write", true)
-			w.finishFrame(f)
-			if f.done != nil {
-				f.done <- f.requestContext.Err()
+		if f.beforeWrite != nil {
+			if err := f.beforeWrite(); err != nil {
+				f.trace.emit("dropped_before_write", true)
+				w.finishFrame(f)
+				if f.done != nil {
+					f.done <- err
+				}
+				continue
 			}
-			continue
 		}
 		writeCtx := ctx
 		var cancel context.CancelFunc

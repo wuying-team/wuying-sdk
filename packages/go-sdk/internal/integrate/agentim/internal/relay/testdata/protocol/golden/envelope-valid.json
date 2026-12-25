@@ -1266,6 +1266,24 @@
         "verdict": "accept",
         "type": "request"
       }
+    },
+    {
+      "id": "memory-wait-queued",
+      "kind": "normal",
+      "direction": "im_to_sdk",
+      "frame": {
+        "version": 1,
+        "type": "queued",
+        "requestId": "memory-1",
+        "requestExpiresAt": 1794535300000,
+        "replyExpiresAt": 1794535330000,
+        "dedupExpiresAt": 1794535331000,
+        "data": null
+      },
+      "expect": {
+        "verdict": "accept",
+        "type": "queued"
+      }
     }
   ]
 }

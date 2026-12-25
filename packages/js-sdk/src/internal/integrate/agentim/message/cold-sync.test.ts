@@ -61,7 +61,7 @@ describe('full cold-start snapshot synchronization', () => {
     const server=new FakeAgmsgServer({groups:[group('a')],history:{[GROUP_A]:large},historyPageSizes:Array(10).fill(6)});
     const h=setup(server);await h.client.connect();
     const requests=server.framesOfType<{maxRecords:number}>('history_get');
-    expect(requests.map(r=>r.maxRecords)).toEqual([20,6]);
+    expect(requests.map(r=>r.maxRecords)).toEqual([20,16]);
     expect((await h.store.loadCursors(GROUP_A)).receivedSeq).toBe('12');
   });
 
@@ -69,7 +69,7 @@ describe('full cold-start snapshot synchronization', () => {
     const mixed=records(40).map((row,i)=>i>=20&&i<23?{...row,data:{type:'large',text:'a'.repeat(32000)}}:row);
     const server=new FakeAgmsgServer({groups:[group('a')],history:{[GROUP_A]:mixed},historyPageSizes:[20,3,3,14]});
     const h=setup(server);await h.client.connect();
-    expect(server.framesOfType<{maxRecords:number}>('history_get').map(r=>r.maxRecords)).toEqual([20,500,6,500]);
+    expect(server.framesOfType<{maxRecords:number}>('history_get').map(r=>r.maxRecords)).toEqual([20,500,16,500]);
     expect((await h.store.loadCursors(GROUP_A)).receivedSeq).toBe('40');
     expect(await h.store.loadDurable(GROUP_A,'0',50)).toHaveLength(40);
   });
@@ -182,18 +182,18 @@ describe('full cold-start snapshot synchronization', () => {
     expect(newRequests.filter(s => s === '0')).toHaveLength(1);
   });
 
-  it('accepts a real 180 KiB history frame and still rejects over-limit data', () => {
-    expect(AGMSG_DEFAULTS.frameBytes).toBe(204800);
-    expect(AGMSG_DEFAULTS.dataBytes).toBe(32768);
+  it('accepts a real 480 KiB history frame and still rejects over-limit data', () => {
+    expect(AGMSG_DEFAULTS.frameBytes).toBe(524288);
+    expect(AGMSG_DEFAULTS.dataBytes).toBe(262144);
     const rows = records(6).map(r => ({ ...r, data: { type: 'large', text: 'a'.repeat(30000) } }));
     const raw = JSON.stringify({ t: 'history_page', frameId: 'f', groupId: GROUP_A, snapshotMaxSeq: '6', nextAfterSeq: '6', more: false, records: rows });
     expect(new TextEncoder().encode(raw).length).toBeGreaterThan(102400);
     expect(decodeFrame(raw, { direction: 'im_to_sdk' }).t).toBe('history_page');
-    const exact = raw + ' '.repeat(204800 - new TextEncoder().encode(raw).length);
+    const exact = raw + ' '.repeat(524288 - new TextEncoder().encode(raw).length);
     expect(decodeFrame(exact, { direction: 'im_to_sdk' }).t).toBe('history_page');
     expect(() => decodeFrame(exact + ' ', { direction: 'im_to_sdk' })).toThrow();
-    expect(() => decodeFrame(raw + ' '.repeat(204800), { direction: 'im_to_sdk' })).toThrow();
-    rows[0]!.data.text = 'a'.repeat(33000);
+    expect(() => decodeFrame(raw + ' '.repeat(524288), { direction: 'im_to_sdk' })).toThrow();
+    rows[0]!.data.text = 'a'.repeat(263000);
     expect(() => decodeFrame(JSON.stringify({ t: 'history_page', frameId: 'f', groupId: GROUP_A, snapshotMaxSeq: '6', nextAfterSeq: '6', more: false, records: rows }), { direction: 'im_to_sdk' })).toThrow();
   });
 });

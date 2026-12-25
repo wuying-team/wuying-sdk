@@ -121,9 +121,9 @@ describe('strict frame decode', () => {
   });
 
   it('enforces the frame and data byte limits', () => {
-    const frame = `{"t":"publish","frameId":"f","groupId":"agv_a","clientMessageId":"c","deliveryClass":"durable","data":{"type":"t","pad":"${'x'.repeat(51300)}"}}`;
+    const frame = `{"t":"publish","frameId":"f","groupId":"agv_a","clientMessageId":"c","deliveryClass":"durable","data":{"type":"t","pad":"${'x'.repeat(262200)}"}}`;
     expect(reject(frame).code).toBe('DATA_TOO_LARGE');
-    expect(() => validateBusinessData({ type: 't', pad: 'x'.repeat(32768) })).toThrow(/DATA_TOO_LARGE|32768/);
+    expect(() => validateBusinessData({ type: 't', pad: 'x'.repeat(262144) })).toThrow(/DATA_TOO_LARGE|262144/);
     expect(() => validateBusinessData({ type: 't', pad: 'x'.repeat(100) })).not.toThrow();
   });
 

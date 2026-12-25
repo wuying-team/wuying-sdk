@@ -9,7 +9,7 @@ import (
 )
 
 const activityPreviewTTL = 120 * time.Second
-const activityPreviewRowBytes = 32768
+const activityPreviewRowBytes = 262144
 const activityPreviewMaxRows = 2048
 const activityPreviewMaxBytes = 8 * 1024 * 1024
 

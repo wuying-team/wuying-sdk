@@ -113,3 +113,44 @@ cfg.DurableBatch.Diagnostics = func(e agmessage.DurableBatchDiagnostic) {
 - `CompletedAtMs`不等于回执刚收到。回执可能早于Write返回，`ReplyBeforeWriteDone=true`时Write与SocketRoundTrip重叠，不可简单相加。Us字段用单调时钟，AtMs墙钟只作检索，禁止直接相减作为跨机器网络延迟。
 
 不记录正文、凭据、摘要或原始错误文本。只采集新批次；原单条durable、transient/流式、目录和历史补拉不生成这些事件。Node/Web接收端无需变更。
+
+## 7 原生保序批量提交接口（PublishDurableBatch，2026-12-23）
+
+机器宿主（如 AG Outbox）手持一组同群有序待发消息时，若在循环里逐条同步调用 `PublishDurable` 等待回执，会导致 SDK 在途并发数始终为 1，线上的 `durable_batch_publish_v1` 退化为单条批（`messages: 1`）；而直接并发起多个 goroutine 调用单条接口则无法保证入队顺序。为此 SDK 在 `agmessage.Client` 上新增了保序切片批量提交入口，原有单条接口保持不变：
+
+```go
+const MaxBatchPublishItems = 256
+
+type DurablePublishItem struct {
+    ClientMessageID string
+    Data            json.RawMessage
+}
+
+type PublishItemResult struct {
+    ClientMessageID string
+    Receipt         PublishReceipt
+    Err             error
+}
+
+type BatchPublishResult struct {
+    Items           []PublishItemResult
+    ConfirmedPrefix int
+}
+
+// 示例：一次提交同群连续持久消息，并仅推进已连续确认的前缀游标。
+res, err := client.PublishDurableBatch(ctx, groupID, "", batchItems)
+if res.ConfirmedPrefix > 0 {
+    advanceOutboxCursor(batchRows[res.ConfirmedPrefix-1].ID)
+}
+if err != nil {
+    // 保留 batchRows[res.ConfirmedPrefix:] 的原 ClientMessageID / Retry 句柄按原序恢复。
+    return err
+}
+```
+
+关键行为契约：
+
+1. **原子按序入队、不插队、零 `MaxDelay` 等待**：显式 `PublishDurableBatch` 将整个切片（`1..256` 条，满足单事务 KV 写入上限）作为一个任务投入单写 `intake`，跳过 `2ms` `MaxDelay` 短等待，并在同一次 `UpdateDurableBatch` 事务内按切片顺序连续分配 `DurableBatchOrder`。并发的其他单条或批量请求只能排在整批之前或之后，绝不插进切片中间。
+2. **自动拆批与同群单批在途**：超出 `32` 条或当前协商封批上限（阶段 1/2 为 `192 KiB`，协商 `256k_v1` 且 `maxPublishDataBytes > 32768` 时默认 `480 KiB`）时自动按序拆批；同群同一时刻最多 1 个冻结批次在途，前批拿到服务端 `accepted` 并落盘结算后才发出下一批。
+3. **部分成功与前缀推进**：`Items` 与输入切片严格一一对应。`ConfirmedPrefix == len(items)` 时顶层 `err == nil`；部分成功（`0 <= ConfirmedPrefix < len(items)`）时，顶层 `err` 返回 `Items[ConfirmedPrefix].Err`。调用方只推进前 `ConfirmedPrefix` 条游标，剩余未决项保留原冻结批次与原 `ClientMessageID`（通过重连、原 ID 重提或 `RetryPublish` 恢复，禁止换新 ID 或跳过未决项）。
+4. **取消安全与前置校验**：提交前校验参数、批内重复 `ClientMessageID`、JCS 合法性及协商字节上限（任一项不合法整批拒绝、零落盘、不暂停群队列）；调用方 `ctx` 取消时，仅从同群 `pending` 实际队尾单事务逆序撤销尚未封批且无共享等待者的连续后缀（`State = PublishStateNotAccepted`），已封批在途项保持 `PERSISTENCE_UNKNOWN` 继续恢复，绝不产生中间序列空洞。未开启机器合批或 `RoleHuman` 调用时明确返回 `UNSUPPORTED_VERSION`，不静默降级单发。

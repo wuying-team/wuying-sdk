@@ -25,7 +25,7 @@ JS `src/` 清单摘要 SHA-256 为 `8db84bec1dec87d3b6df4bb1a68ad894bc13fd91d5df
 | 发送/Composer | ClientCommandID、InputParts、Mentions；保留文本/成员引用顺序、转义文字中的标记、只引用当前群的 active 成员；GetComposerCapabilities、SteerTurn、命令回执 |
 | 执行 | List/SubscribeActiveExecutions、CancelExecution；执行 ID / revision 来自 owner+Turn；取消前在同一 Runtime 授权代际内刷新目录并校验精确 owner、Turn、版本 |
 | 历史展示 | GetMessagePresentation 的 cache/refresh 与分页；类型化过程、工具输入/结果、独立 answer/process coverage、实际 timing；只消费 Gateway 授权 span，不把未知或内部内容当公开文本 |
-| 审批/问题 | RefreshPendingInteractions；最多 32 owner、每 owner 512 条，单条详情 32 KiB；绑定 Store pending 行、精确 Turn 与目录证明的 Agent，缺详情仍显示不可执行卡片；最大单选/文本限制与 JS 一致 |
+| 审批/问题 | RefreshPendingInteractions；最多 32 owner、每 owner 512 条，单条详情 256 KiB（随 `256k_v1` 扩容由 32 KiB 放宽）；绑定 Store pending 行、精确 Turn 与目录证明的 Agent，缺详情仍显示不可执行卡片；最大单选/文本限制与 JS 一致 |
 | 草稿附件 | Stage/List/Commit/DiscardDraftAttachments、GetDraftAttachmentPreview；持久 draftId、稳定 uploadId、精确草稿归属，未配置远程上传明确报告不可用；已提交附件从只读副本验证归属，重启后不依赖本地临时上传绑定 |
 | 工作区 | ListWorkspaces、CreateWorkspace；只传 opaque workspaceRef，不将显示路径当执行引用 |
 

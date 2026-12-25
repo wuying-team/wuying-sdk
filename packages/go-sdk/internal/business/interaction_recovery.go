@@ -117,7 +117,7 @@ func (s *Service) RefreshInteractions(ctx context.Context, r m.ConversationRef) 
 			}
 			item := interactionPreview{Root: r.ConversationID, Owner: owner, Turn: turn, Agent: agent, ID: id, Kind: kind, Props: props, Revision: strconv.FormatInt(time.Now().UnixMilli(), 10)}
 			b, _ := json.Marshal(item)
-			if len(b) <= 32768 {
+			if len(b) <= 262144 {
 				previews = append(previews, item)
 			}
 		}

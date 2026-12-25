@@ -415,6 +415,142 @@ func (s *State) SettleStreamPacket(ctx context.Context, groupID, streamID string
 	})
 }
 
+// BeginStreamBatch 在单个事务内为同一条流分配严格连续的 seq（支持批尾携带 end），
+// 并原子落盘所有信封与流发送状态。若前批仍有未决包且本批包含 end，则拒绝分配。
+func (s *State) BeginStreamBatch(ctx context.Context, groupID string, envs []sdk.OutboundEnvelope, sends []sdk.StreamSend, issuedAtMs int64) ([]sdk.OutboundEnvelope, error) {
+	if len(envs) == 0 || len(envs) != len(sends) {
+		return nil, errors.New("stream batch envs and sends must be non-empty and match in length")
+	}
+	streamID := sends[0].ID
+	if streamID == "" {
+		return nil, errors.New("stream id is required")
+	}
+	seenIDs := make(map[string]struct{}, len(envs))
+	hasEnd := false
+	for i := range envs {
+		if envs[i].DeliveryClass != sdk.DeliveryClassTransient {
+			return nil, errors.New("stream packets are always transient")
+		}
+		if sends[i].ID != streamID {
+			return nil, errors.New("stream batch sends must share one stream id")
+		}
+		if _, dup := seenIDs[envs[i].ClientMessageID]; dup {
+			return nil, streamConflict("duplicate clientMessageId in stream batch")
+		}
+		seenIDs[envs[i].ClientMessageID] = struct{}{}
+		if hasEnd {
+			return nil, streamConflict("stream end must be the last packet in a batch")
+		}
+		if sends[i].Phase == sdk.StreamPhaseEnd {
+			hasEnd = true
+		}
+	}
+	results := make([]sdk.OutboundEnvelope, len(envs))
+	err := s.update(ctx, func(b *bolt.Bucket) error {
+		state, e := loadStreamSendState(b, groupID, streamID)
+		if e != nil {
+			return e
+		}
+		if state == nil {
+			if sends[0].Phase != sdk.StreamPhaseStart {
+				return streamConflict("stream " + streamID + " is not tracked; a stream must start locally with phase=start")
+			}
+			state = &sdk.StreamSendState{GroupID: groupID, StreamID: streamID, NextSeq: 1, Unresolved: map[uint64]string{}}
+		} else {
+			if state.Closing {
+				return streamConflict("stream end is already pending")
+			}
+			if state.Ended {
+				return streamConflict("stream " + streamID + " already ended; a closed stream cannot reopen with the same id")
+			}
+			if state.Broken {
+				return streamConflict("stream " + streamID + " was broken by a failed packet; a new stream requires a new id")
+			}
+			if hasEnd && len(state.Unresolved) > 0 {
+				return streamConflict("stream " + streamID + " cannot end yet: earlier packets are not definitely accepted")
+			}
+		}
+		for i := range envs {
+			send := sends[i]
+			switch send.Phase {
+			case sdk.StreamPhaseStart:
+				if state.NextSeq != 1 {
+					return streamConflict("stream " + streamID + " already started; a new stream must use a new id")
+				}
+			case sdk.StreamPhaseDelta, sdk.StreamPhaseEnd:
+				if state.NextSeq == 1 {
+					return streamConflict("stream " + streamID + " is not tracked; a stream must start locally with phase=start")
+				}
+			default:
+				return streamConflict("invalid stream phase: " + send.Phase)
+			}
+			if state.NextSeq > sdk.StreamSafetyMaxSeq {
+				return streamConflict(fmt.Sprintf("stream %s has reached the maximum replay seq %d", streamID, uint64(sdk.StreamSafetyMaxSeq)))
+			}
+			seq := state.NextSeq
+			res := envs[i]
+			res.Stream = &sdk.StreamMeta{ID: streamID, Phase: send.Phase, Seq: seq, SeqString: strconv.FormatUint(seq, 10), IssuedAtMs: issuedAtMs}
+			if e = saveOutbound(b, res); e != nil {
+				return e
+			}
+			results[i] = res
+			state.NextSeq = seq + 1
+			if send.Phase == sdk.StreamPhaseEnd {
+				state.Closing = true
+			}
+			state.Unresolved[seq] = res.ClientMessageID
+		}
+		return put(b, streamSendKey(groupID, streamID), state)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// SettleStreamBatch 在单个事务内批量结算同一条流多个已定局包。幂等。
+func (s *State) SettleStreamBatch(ctx context.Context, groupID, streamID string, outcome sdk.StreamPacketOutcome, envs []sdk.OutboundEnvelope) error {
+	if len(envs) == 0 {
+		return errors.New("stream batch envs must be non-empty")
+	}
+	if outcome != sdk.StreamPacketAccepted && outcome != sdk.StreamPacketBroken {
+		return errors.New("unknown stream packet outcome")
+	}
+	for i := range envs {
+		if envs[i].Stream == nil || envs[i].Stream.ID != streamID {
+			return errors.New("stream envelope does not match the settled batch")
+		}
+	}
+	return s.update(ctx, func(b *bolt.Bucket) error {
+		state, e := loadStreamSendState(b, groupID, streamID)
+		if e != nil {
+			return e
+		}
+		if state == nil {
+			return streamConflict("stream state was removed; refusing late settlement")
+		}
+		for i := range envs {
+			env := envs[i]
+			if env.Stream.Seq >= state.NextSeq {
+				return streamConflict("stream packet was not allocated")
+			}
+			if err := saveOutbound(b, env); err != nil {
+				return err
+			}
+			delete(state.Unresolved, env.Stream.Seq)
+			switch outcome {
+			case sdk.StreamPacketAccepted:
+				if env.Stream.Phase == sdk.StreamPhaseEnd {
+					state.Ended = true
+				}
+			case sdk.StreamPacketBroken:
+				state.Broken = true
+			}
+		}
+		return put(b, streamSendKey(groupID, streamID), state)
+	})
+}
+
 func (s *State) LoadStreamSendState(ctx context.Context, groupID, streamID string) (v sdk.StreamSendState, ok bool, err error) {
 	err = s.view(ctx, func(b *bolt.Bucket) error {
 		var e error
@@ -468,4 +604,5 @@ func (s *State) CleanupGroup(ctx context.Context, id string) error {
 var _ sdk.MessageStateStore = (*State)(nil)
 var _ sdk.AtomicInstanceIDStore = (*State)(nil)
 var _ sdk.AtomicStreamOutboxStore = (*State)(nil)
+var _ sdk.AtomicStreamBatchOutboxStore = (*State)(nil)
 var _ sdk.DirectoryStateStore = (*State)(nil)

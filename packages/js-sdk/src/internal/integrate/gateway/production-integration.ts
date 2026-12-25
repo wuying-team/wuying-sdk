@@ -1438,7 +1438,7 @@ export class ProductionIntegration implements Integration {
         if (agents.size !== 1) continue;
         const props = { ...d, ...(typeof d.metadata === 'string' ? object(JSON.parse(d.metadata)) : d.metadata && typeof d.metadata === 'object' ? d.metadata as object : {}) };
         const data = { rootConversationId: root, ownerConversationId: owner, turnId, agentId: [...agents][0], requestId: id, kind, props, expiresAt: d.expiresAtMs };
-        if (new TextEncoder().encode(JSON.stringify(data)).byteLength > 32768) continue;
+        if (new TextEncoder().encode(JSON.stringify(data)).byteLength > 262144) continue;
         previews.push({ table: 'interaction_details', key: 'interaction-detail:' + JSON.stringify([root, owner, turnId, id]), version: String(Date.now()), data });
       }
     }

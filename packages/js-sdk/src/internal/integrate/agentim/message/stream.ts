@@ -47,7 +47,9 @@ const MAX_REPLAY_PAGES = 64;
 const MAX_REPLAY_ATTEMPTS = 5;
 const MAX_HASH_WINDOW = 4096;
 const MAX_STREAM_BUFFER = 256;
-const MAX_BUFFER_BYTES = 1024 * 1024;
+const MAX_BUFFER_BYTES = 4 * 1024 * 1024;
+const TAIL_SILENCE_DELAYS_MS = [8_000, 16_000, 32_000] as const;
+const TAIL_SILENCE_TICK_MS = 2_000;
 const MAX_CURSORS = 64;
 const MAX_CONCURRENT_REPLAYS = 2;
 const MAX_QUEUED_REPLAYS = MAX_CURSORS;
@@ -127,6 +129,8 @@ interface ReceiveCursor {
   /** One explicit stall report per recovery episode; never a silent complete. */
   stalledReported: boolean;
   lastActivityMs: number;
+  silenceProbeCount: number;
+  lastProbeAtMs: number;
   readonly notified: Set<StreamLifecycleStatus>;
 }
 
@@ -335,6 +339,7 @@ export class StreamReceive {
   private readonly queuedReplays = new Set<ReceiveCursor>();
   private readonly replayQueue: ReceiveCursor[] = [];
   private closed = false;
+  private silenceTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly ports: StreamReceivePorts) {}
 
@@ -357,6 +362,7 @@ export class StreamReceive {
     };
     const cursor = this.cursorFor(frame.groupId, frame.senderUserId, meta.id);
     cursor.receiving = true;
+    this.ensureSilenceTimer();
     this.accept(cursor, packet, packetHash(packet));
   }
 
@@ -387,6 +393,8 @@ export class StreamReceive {
     for (const cursor of [...this.cursors.values()]) {
       if (!cursor.receiving || this.isTerminal(cursor)) continue;
       cursor.lastActivityMs = Date.now();
+      cursor.silenceProbeCount = 0;
+      cursor.lastProbeAtMs = 0;
       cursor.replayAttempts = 0;
       cursor.stalledReported = false;
       if (this.activeReplays.has(cursor)) cursor.catchUpRequested = true;
@@ -404,9 +412,41 @@ export class StreamReceive {
   /** Client close: every stream track is gone; in-flight replays fence out. */
   close(): void {
     this.closed = true;
+    if (this.silenceTimer !== null) {
+      clearInterval(this.silenceTimer);
+      this.silenceTimer = null;
+    }
     this.cursors.clear();
     this.replayQueue.length = 0;
     this.queuedReplays.clear();
+  }
+
+  private ensureSilenceTimer(): void {
+    if (this.closed || this.silenceTimer !== null) return;
+    this.silenceTimer = setInterval(() => this.probeSilentTails(), TAIL_SILENCE_TICK_MS);
+    (this.silenceTimer as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * 配套网关 slow_session 跳帧：若活跃未闭合流长时间无任何新帧到达且连接在线，
+   * 按 8s -> 16s -> 32s 指数退避触发 stream_history 探测，避免仅跳过 end 尾帧时 UI 长期卡在“生成中”。
+   */
+  private probeSilentTails(): void {
+    if (this.closed) return;
+    const now = Date.now();
+    for (const cursor of this.cursors.values()) {
+      if (!cursor.receiving || this.isTerminal(cursor)) continue;
+      if (this.activeReplays.has(cursor) || this.queuedReplays.has(cursor)) continue;
+      if (cursor.silenceProbeCount >= TAIL_SILENCE_DELAYS_MS.length) continue;
+      const delayMs = TAIL_SILENCE_DELAYS_MS[cursor.silenceProbeCount]!;
+      const refMs = cursor.silenceProbeCount > 0
+        ? Math.max(cursor.lastActivityMs, cursor.lastProbeAtMs)
+        : cursor.lastActivityMs;
+      if (now - refMs < delayMs) continue;
+      cursor.silenceProbeCount += 1;
+      cursor.lastProbeAtMs = now;
+      this.scheduleReplay(cursor);
+    }
   }
 
   private cursorFor(groupId: string, senderUserId: string, streamId: string): ReceiveCursor {
@@ -430,6 +470,8 @@ export class StreamReceive {
         replayAttempts: 0,
         stalledReported: false,
         lastActivityMs: Date.now(),
+        silenceProbeCount: 0,
+        lastProbeAtMs: 0,
         notified: new Set(),
       };
       this.cursors.set(key, cursor);
@@ -462,7 +504,6 @@ export class StreamReceive {
   }
 
   private accept(cursor: ReceiveCursor, packet: StreamDeliveryPacket, hash: string): void {
-    cursor.lastActivityMs = Date.now();
     const seq = BigInt(packet.seq);
     const known = cursor.hashes.get(packet.seq);
     if (known !== undefined) {
@@ -479,6 +520,10 @@ export class StreamReceive {
         `stream seq ${packet.seq} was already buffered with different content`, { groupId: cursor.groupId }));
       return;
     }
+    // 仅在真正接纳新包时复位静默探测退避计数，避免重复包或空回放打断退避。
+    cursor.lastActivityMs = Date.now();
+    cursor.silenceProbeCount = 0;
+    cursor.lastProbeAtMs = 0;
     // 先验证重复包一致性，冲突包不能伪造 end 并提前封住补拉。
     if (seq > cursor.targetSeq) cursor.targetSeq = seq;
     if (packet.phase === 'end' && (cursor.closedSeq === undefined || seq > cursor.closedSeq)) cursor.closedSeq = seq;

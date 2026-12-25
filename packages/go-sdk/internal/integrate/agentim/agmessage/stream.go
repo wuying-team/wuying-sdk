@@ -132,6 +132,14 @@ func (c *Client) SubscribeStreamEvents(handler StreamHandler) (func(), error) {
 	}, nil
 }
 
+// OnStreamEvent is a backward-compatible alias for SubscribeStreamEvents kept
+// for hosts that probe stream capability via runtime interface assertions.
+//
+// Deprecated: Use SubscribeStreamEvents.
+func (c *Client) OnStreamEvent(handler StreamHandler) (func(), error) {
+	return c.SubscribeStreamEvents(handler)
+}
+
 func (c *Client) streamHandlerFn() StreamHandler {
 	c.handlerMu.Lock()
 	defer c.handlerMu.Unlock()

@@ -304,6 +304,10 @@ type requestFence struct {
 // change requestId/issuedAt/dedupEpoch to retry a request whose outcome is
 // unknown.
 type RetryEnvelope struct {
+	// DeliveryMode / ReturnEndpointID bind a retry to the original memory return
+	// route when negotiated. ResumeToken is strictly private and never stored here.
+	DeliveryMode     string `json:"deliveryMode,omitempty"`
+	ReturnEndpointID string `json:"returnEndpointId,omitempty"`
 	// SDK 内部冻结的来源凭据；旧保存数据缺省时仍合法，重试绝不能补发新凭据。
 	RequestFence *requestFence `json:"requestFence,omitempty"`
 	RequestID    string

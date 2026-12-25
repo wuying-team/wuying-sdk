@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/aliyun/wuying-sdk-go/internal/integrate/agentim/internal/backoff"
+	"nhooyr.io/websocket"
 )
 
 var errRetryLegacyDedupHello = errors.New("retry relay hello without deliveryDedupMode")
+var errRetryMemoryHello = errors.New("retry relay hello after memory delivery negotiation rejection")
 var errServerRejectedDedupHelloField = errors.New("server explicitly rejected deliveryDedupMode hello field")
 
 // connectError is the sanitized failure of one connection attempt. It never
@@ -112,6 +114,10 @@ func (c *Client) Close() error {
 	c.supDone = nil
 	conn := c.conn
 	c.state = StateClosed
+	c.memory.clear()
+	c.deliveryMode = ""
+	c.returnEndpointID = ""
+	c.returnEndpointExpiresAt = 0
 	waiters := c.connectWaiters
 	c.connectWaiters = nil
 	c.mu.Unlock()
@@ -168,17 +174,30 @@ func (c *Client) supervise(ctx context.Context) {
 		c.mu.Lock()
 		everUp := c.everUp
 		c.mu.Unlock()
+		welcomed := false
 		if everUp {
 			c.setState(StateReconnecting)
 		} else {
 			c.setState(StateConnecting)
 		}
-		err := c.runConnection(ctx)
-		if errors.Is(err, errRetryLegacyDedupHello) {
+		err := c.runConnection(ctx, &welcomed)
+		if errors.Is(err, errRetryLegacyDedupHello) || errors.Is(err, errRetryMemoryHello) || errors.Is(err, errRotateMemoryEndpoint) {
 			continue
 		}
 		if ctx.Err() != nil {
 			return
+		}
+		if welcomed {
+			// 连接完成 welcome 握手后立即重置指数退避计数，避免长驻进程历经多轮滚版后吃满最大退避。
+			attempt = 0
+		}
+		if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+			c.failPending(CodeConnectionLost, "relay server draining")
+			delay := relayDrainJitterDelay(c.cfg.Rand)
+			if sleepErr := sleepWithClock(ctx, c.cfg.Clock, delay); sleepErr != nil {
+				return
+			}
+			continue
 		}
 		if err != nil {
 			c.noteConnectFailure(err)
@@ -239,7 +258,17 @@ func (c *Client) noteConnectSuccess() {
 
 // runConnection performs one dial + hello + welcome exchange and then pumps
 // frames until the connection ends.
-func (c *Client) runConnection(ctx context.Context) error {
+func relayDrainJitterDelay(rng Rand) time.Duration {
+	const minMs = int64(200)
+	const span = int64(2801)
+	offset := span / 2
+	if rng != nil {
+		offset = rng.Int63n(span)
+	}
+	return time.Duration(minMs+offset) * time.Millisecond
+}
+
+func (c *Client) runConnection(ctx context.Context, welcomed *bool) error {
 	c.setState(StateConnecting)
 	cred, err := c.provider.GetCredential(ctx)
 	if err != nil {
@@ -270,10 +299,6 @@ func (c *Client) runConnection(ctx context.Context) error {
 	}
 	gen.lastInbound.Store(c.cfg.Clock.Now().UnixNano())
 
-	c.mu.Lock()
-	c.conn = gen
-	c.mu.Unlock()
-
 	defer func() {
 		c.mu.Lock()
 		if c.conn == gen {
@@ -298,14 +323,19 @@ func (c *Client) runConnection(ctx context.Context) error {
 		acceptsSync = &value
 	}
 	c.mu.Lock()
+	expiredEndpoint := c.memory.expire(c.serverNowMsLocked())
 	deliveryMode := deliveryDedupServerOnce
 	fenceMode := requestFenceSessionSeq
 	if c.legacyDedupHello {
 		deliveryMode = ""
 		fenceMode = ""
 	}
+	memMode, resumeTok := c.memory.hello(!c.legacyDedupHello && !c.cfg.DisableMemoryDelivery && c.cfg.ClientInstanceID != "")
 	c.mu.Unlock()
-	hello, encErr := encodeHelloSafetyModes(helloFrameID, cred, c.cfg.PeerKind, c.cfg.ClientInstanceID, c.cfg.HandlerConcurrency, c.cfg.InboundCapacity, acceptsSync, deliveryMode, fenceMode, sdkinfo.New(c.cfg.ClientID))
+	if expiredEndpoint != "" {
+		c.loseMemoryEndpoint(expiredEndpoint)
+	}
+	hello, encErr := encodeHelloWithMemoryModes(helloFrameID, cred, c.cfg.PeerKind, c.cfg.ClientInstanceID, c.cfg.HandlerConcurrency, c.cfg.InboundCapacity, acceptsSync, deliveryMode, fenceMode, memMode, resumeTok, sdkinfo.New(c.cfg.ClientID))
 	if encErr != nil {
 		return newConnectError(encErr.Code, encErr.Message)
 	}
@@ -314,6 +344,15 @@ func (c *Client) runConnection(ctx context.Context) error {
 	}
 	welcome, herr := c.awaitWelcome(genCtx, gen, helloFrameID)
 	if herr != nil {
+		c.mu.Lock()
+		handled, lost := c.memory.rejection(herr.Code, herr.Message)
+		c.mu.Unlock()
+		if handled {
+			if lost != "" {
+				c.loseMemoryEndpoint(lost)
+			}
+			return errRetryMemoryHello
+		}
 		// 旧严格解码器明确拒绝该新字段时才降级；鉴权/网络失败不能改变防重模式。
 		if deliveryMode != "" && errors.Is(herr, errServerRejectedDedupHelloField) {
 			c.mu.Lock()
@@ -342,6 +381,10 @@ func (c *Client) runConnection(ctx context.Context) error {
 	}
 
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return context.Canceled
+	}
 	if cred.UserID != "" && cred.UserID != welcome.UserID {
 		c.mu.Unlock()
 		return newConnectError(CodeUnauthorized, "welcome user does not match the credential declaration")
@@ -350,27 +393,262 @@ func (c *Client) runConnection(ctx context.Context) error {
 		c.mu.Unlock()
 		return newConnectError(CodeUnauthorized, "authenticated identity changed on reconnect; create a new relay client")
 	}
-	c.userID = welcome.UserID
-	c.sessionID = welcome.SessionID
-	c.dedupEpoch = welcome.DedupEpoch
-	c.serverTimeOffset = welcome.serverTimeOffset
-	c.mu.Unlock()
+	lostMem, merr := c.memory.welcome(welcome, c.cfg.Clock.Now().Add(-welcome.serverTimeOffset).UnixMilli())
+	if merr != nil {
+		c.mu.Unlock()
+		return newConnectError(merr.Code, merr.Message)
+	}
+	// 所有 gen 能力字段必须在 c.mu 锁内、发布 c.conn = gen 和 c.state = StateConnected 之前完成初始化，
+	// 确保并发 Send/Request/ensureMemoryEndpointFresh 不会与握手写入发生数据竞争。
 	gen.deliveryDedupMode = welcome.DeliveryDedupMode
 	gen.requestFenceMode = welcome.RequestFenceMode
+	gen.deliveryMode = welcome.DeliveryMode
+	gen.returnEndpointID = welcome.ReturnEndpointID
+	gen.returnEndpointExpiresAt = welcome.ReturnEndpointExpiresAt
 	gen.authUserID = welcome.UserID
 	gen.sessionID = welcome.SessionID
 	gen.dedupEpoch = welcome.DedupEpoch
 	gen.serverTimeOffset = welcome.serverTimeOffset
-
 	if gen.ctx.Err() != nil {
+		c.mu.Unlock()
+		if gen.rotateRequested.Load() {
+			return errRotateMemoryEndpoint
+		}
 		return gen.ctx.Err()
 	}
+	c.userID = welcome.UserID
+	c.sessionID = welcome.SessionID
+	c.dedupEpoch = welcome.DedupEpoch
+	c.serverTimeOffset = welcome.serverTimeOffset
+	c.deliveryMode = welcome.DeliveryMode
+	c.returnEndpointID = welcome.ReturnEndpointID
+	c.returnEndpointExpiresAt = welcome.ReturnEndpointExpiresAt
+	c.conn = gen
+	c.state = StateConnected
+	c.mu.Unlock()
+	if lostMem != "" {
+		c.loseMemoryEndpoint(lostMem)
+	}
+	if welcomed != nil {
+		*welcomed = true
+	}
 	c.noteConnectSuccess()
-	c.setState(StateConnected)
+	c.emitState(StateConnected)
 	gen.writerStartHeartbeat()
 
 	// Read loop: it owns the connection until it fails or ctx ends.
 	return c.readLoop(gen)
+}
+
+var errRotateMemoryEndpoint = errors.New("rotate memory return endpoint")
+
+func (c *Client) hasActiveMemoryWork() bool {
+	c.mu.Lock()
+	active := len(c.pendingSync) > 0 || len(c.pendingAsync) > 0 || len(c.controlCalls) > 0
+	c.mu.Unlock()
+	if active {
+		return true
+	}
+	return c.inbound != nil && c.inbound.activeCount() > 0
+}
+
+const maxServerTransientReplyWindow = 300 * time.Second
+
+func memoryRotationWindow(mode Mode, normTimeout time.Duration, normPolicy TimeoutPolicy) time.Duration {
+	if mode == ModeSync && normPolicy == TimeoutPolicyCancel {
+		if normTimeout <= 0 {
+			normTimeout = DefaultSyncTimeout
+		}
+		return normTimeout + 2*time.Second
+	}
+	// Server retention.transientRequestSeconds allows 30..300s; use the protocol
+	// upper bound (+2s skew margin) so async and continue requests rotate safely
+	// even when the server is configured above the 30s default.
+	base := maxServerTransientReplyWindow
+	if normTimeout > base {
+		base = normTimeout
+	}
+	return base + 2*time.Second
+}
+
+func (c *Client) ensureMemoryEndpointFresh(ctx context.Context, mode Mode, endpointWindow, callerWait time.Duration) *RelayError {
+	if ctx.Err() != nil {
+		return nil // let prepareOutbound + runOutbound return CodeCancelled with RetryEnvelope
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return clientClosedError()
+	}
+	needsRotate := c.conn != nil && c.state == StateConnected && c.conn.deliveryMode == memoryDeliveryMode && c.memory.needsRotation(c.serverNowMsLocked(), endpointWindow.Milliseconds())
+	if !c.rotating && !needsRotate {
+		c.mu.Unlock()
+		return nil
+	}
+	if !c.rotating {
+		oldGen := c.conn
+		oldEndpoint := c.memory.endpointID()
+		oldExpiresAt := c.memory.expiresAtMs()
+		supCtx := c.supCtx
+		done := make(chan struct{})
+		c.rotating = true
+		c.rotateDone = done
+		c.rotateErr = nil
+		go c.rotateMemoryEndpoint(supCtx, oldGen, oldEndpoint, oldExpiresAt, endpointWindow.Milliseconds(), done)
+	}
+	done := c.rotateDone
+	c.mu.Unlock()
+
+	timeoutCode := CodeResponseTimeout
+	if mode == ModeAsync {
+		timeoutCode = CodeAcceptTimeout
+	}
+	if callerWait <= 0 {
+		return newRelayError(timeoutCode, "local deadline elapsed before endpoint rotation completed")
+	}
+	timer := c.cfg.Clock.NewTimer(callerWait)
+	defer timer.Stop()
+	lifecycle := c.lifecycleDone()
+	select {
+	case <-done:
+		c.mu.Lock()
+		rerr := c.rotateErr
+		c.mu.Unlock()
+		return rerr
+	case <-ctx.Done():
+		return newRelayError(CodeCancelled, "caller cancelled before endpoint rotation completed").WithCause(ctx.Err())
+	case <-lifecycle:
+		return clientClosedError()
+	case <-timer.C():
+		return newRelayError(timeoutCode, "local deadline elapsed before endpoint rotation completed")
+	}
+}
+
+func (c *Client) rotateMemoryEndpoint(supCtx context.Context, oldGen *activeConn, oldEndpoint string, oldExpiresAt, reqWindowMs int64, done chan struct{}) {
+	finish := func(err *RelayError) {
+		c.mu.Lock()
+		c.rotating = false
+		c.rotateErr = err
+		if c.rotateDone == done {
+			c.rotateDone = nil
+		}
+		c.mu.Unlock()
+		close(done)
+	}
+	if supCtx == nil {
+		supCtx = context.Background()
+	}
+	for c.hasActiveMemoryWork() {
+		c.mu.Lock()
+		closed := c.closed
+		nowMs := c.serverNowMsLocked()
+		c.mu.Unlock()
+		if closed {
+			finish(clientClosedError())
+			return
+		}
+		if oldExpiresAt > 0 && nowMs >= oldExpiresAt {
+			break
+		}
+		if err := sleepWithClock(supCtx, c.cfg.Clock, 10*time.Millisecond); err != nil {
+			finish(clientClosedError())
+			return
+		}
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		finish(clientClosedError())
+		return
+	}
+	curEndpoint := c.memory.endpointID()
+	target := c.conn
+	if target != nil && c.state == StateConnected && target.deliveryMode == memoryDeliveryMode && curEndpoint != "" && curEndpoint != oldEndpoint {
+		if c.memory.needsRotation(c.serverNowMsLocked(), reqWindowMs) {
+			c.mu.Unlock()
+			finish(newRelayError(CodeRequestExpired, "fresh return endpoint lifetime cannot satisfy request window"))
+			return
+		}
+		c.mu.Unlock()
+		finish(nil)
+		return
+	}
+	var lost string
+	var cancelledGen *activeConn
+	if curEndpoint == oldEndpoint || (target != nil && target == oldGen) {
+		lost = c.memory.clear()
+		c.returnEndpointID = ""
+		c.returnEndpointExpiresAt = 0
+		if target != nil {
+			cancelledGen = target
+			target.rotateRequested.Store(true)
+		}
+	}
+	c.mu.Unlock()
+	if lost != "" {
+		c.loseMemoryEndpoint(lost)
+	}
+	if cancelledGen != nil {
+		cancelledGen.cancel()
+	}
+	deadline := c.cfg.Clock.Now().Add(c.cfg.AcceptTimeout + 3*HelloWait)
+	for {
+		c.mu.Lock()
+		closed := c.closed
+		cur := c.conn
+		ep := c.memory.endpointID()
+		var reCancel *activeConn
+		var reLost string
+		ready := false
+		var fatalErr *RelayError
+		if cur != nil && cur != oldGen && cur != cancelledGen && c.state == StateConnected && cur.ctx.Err() == nil {
+			if cur.deliveryMode != memoryDeliveryMode {
+				ready = true
+			} else if ep != "" && ep != oldEndpoint {
+				if c.memory.needsRotation(c.serverNowMsLocked(), reqWindowMs) {
+					// 新协商出的端点总寿命仍不足以满足请求窗口：立即停止无效重连并返回明确错误。
+					fatalErr = newRelayError(CodeRequestExpired, "fresh return endpoint lifetime cannot satisfy request window")
+				} else {
+					ready = true
+				}
+			} else {
+				// 轮换期间断线可能用 resumeToken 恢复了同一旧端点；清除并重新触发无 resume 握手。
+				reLost = c.memory.clear()
+				c.returnEndpointID = ""
+				c.returnEndpointExpiresAt = 0
+				cancelledGen = cur
+				cur.rotateRequested.Store(true)
+				reCancel = cur
+			}
+		}
+		c.mu.Unlock()
+		if reLost != "" {
+			c.loseMemoryEndpoint(reLost)
+		}
+		if reCancel != nil {
+			reCancel.cancel()
+		}
+		if closed {
+			finish(clientClosedError())
+			return
+		}
+		if fatalErr != nil {
+			finish(fatalErr)
+			return
+		}
+		if ready {
+			finish(nil)
+			return
+		}
+		if !c.cfg.Clock.Now().Before(deadline) {
+			finish(newRelayError(CodeLocalOffline, "return endpoint rotation did not reconnect in time"))
+			return
+		}
+		if err := sleepWithClock(supCtx, c.cfg.Clock, 10*time.Millisecond); err != nil {
+			finish(clientClosedError())
+			return
+		}
+	}
 }
 
 // readLoop pumps inbound frames. Decode failures are reported locally and
@@ -379,6 +657,9 @@ func (c *Client) readLoop(gen *activeConn) error {
 	for {
 		data, err := gen.conn.Read(gen.ctx)
 		if err != nil {
+			if gen.rotateRequested.Load() {
+				return errRotateMemoryEndpoint
+			}
 			if gen.ctx.Err() != nil {
 				return gen.ctx.Err()
 			}
@@ -423,15 +704,19 @@ func (g *activeConn) writerStartHeartbeat() {
 
 // welcomeInfo is the decoded welcome frame.
 type welcomeInfo struct {
-	RequestFenceMode   string
-	DeliveryDedupMode  string
-	AcceptSyncRequests *bool
-	FrameID            string
-	SessionID          string
-	UserID             string
-	ServerTime         int64
-	DedupEpoch         string
-	serverTimeOffset   time.Duration
+	RequestFenceMode        string
+	DeliveryDedupMode       string
+	DeliveryMode            string
+	ReturnEndpointID        string
+	ReturnEndpointExpiresAt int64
+	ResumeToken             string
+	AcceptSyncRequests      *bool
+	FrameID                 string
+	SessionID               string
+	UserID                  string
+	ServerTime              int64
+	DedupEpoch              string
+	serverTimeOffset        time.Duration
 }
 
 // awaitWelcome reads until the matching welcome or error frame, bounded by
@@ -503,6 +788,26 @@ func parseWelcomeFrame(f *frame, now time.Time) (*welcomeInfo, *RelayError) {
 	} else if ok {
 		info.DeliveryDedupMode = mode
 	}
+	if mode, ok, err := f.optText("deliveryMode"); err != nil {
+		return nil, err
+	} else if ok {
+		info.DeliveryMode = mode
+	}
+	if ep, ok, err := f.optText("returnEndpointId"); err != nil {
+		return nil, err
+	} else if ok {
+		info.ReturnEndpointID = ep
+	}
+	if exp, ok, err := f.optInteger("returnEndpointExpiresAt"); err != nil {
+		return nil, err
+	} else if ok {
+		info.ReturnEndpointExpiresAt = exp
+	}
+	if tok, ok, err := f.optText("resumeToken"); err != nil {
+		return nil, err
+	} else if ok {
+		info.ResumeToken = tok
+	}
 	if value, ok, err := f.optBoolean("acceptSyncRequests"); err != nil {
 		return nil, err
 	} else if ok {
@@ -539,6 +844,8 @@ func (c *Client) dispatchFrame(gen *activeConn, f *frame) {
 		}
 	case framePong:
 		// liveness already recorded
+	case frameQueued:
+		c.handleQueued(gen, f)
 	case frameAck:
 		c.handleAck(gen, f)
 	case frameDelivery:

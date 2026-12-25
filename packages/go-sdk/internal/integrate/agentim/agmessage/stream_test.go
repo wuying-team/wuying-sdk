@@ -939,3 +939,81 @@ func TestStreamReceiveBoundedBufferAndMetadataConflict(t *testing.T) {
 		t.Fatalf("MESSAGE_CONFLICT reports = %d, want 2 (changed metadata and phase)", got)
 	}
 }
+
+type legacyStreamCapability interface {
+	OnStreamEvent(StreamHandler) (func(), error)
+	SubscribeStreamEvents(StreamHandler) (func(), error)
+}
+
+type legacyGroupSyncCapability interface {
+	OnGroupSyncState(func(GroupSyncState)) func()
+	SubscribeGroupSyncStates(func(GroupSyncState)) func()
+}
+
+var (
+	_ legacyStreamCapability    = (*Client)(nil)
+	_ legacyGroupSyncCapability = (*Client)(nil)
+)
+
+func TestLegacySubscriptionAliasesAndInterfaceAssertion(t *testing.T) {
+	p := newFakePeer(t)
+	c := connectStreamClient(t, p, newMemStore())
+
+	sc, ok := any(c).(interface {
+		OnStreamEvent(StreamHandler) (func(), error)
+	})
+	if !ok {
+		t.Fatal("Client does not satisfy legacy OnStreamEvent interface")
+	}
+	gs, ok := any(c).(interface {
+		OnGroupSyncState(func(GroupSyncState)) func()
+	})
+	if !ok {
+		t.Fatal("Client does not satisfy legacy OnGroupSyncState interface")
+	}
+
+	var mu sync.Mutex
+	var got []StreamEvent
+	stopStream, err := sc.OnStreamEvent(func(ctx context.Context, e StreamEvent) error {
+		mu.Lock()
+		got = append(got, e)
+		mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("OnStreamEvent: %v", err)
+	}
+
+	// Canonical and legacy aliases share the single stream outlet.
+	if _, err := c.SubscribeStreamEvents(func(context.Context, StreamEvent) error { return nil }); err == nil {
+		t.Fatal("expected CodeConflict on second stream subscription")
+	} else {
+		var ae *AGMessageError
+		if !errors.As(err, &ae) || ae.Code != CodeConflict {
+			t.Fatalf("second subscription error = %v, want CodeConflict", err)
+		}
+	}
+
+	p.pushStreamDelivery(p.lastConn(), "agv_alias", "m1", "cm1", "user-9",
+		streamData(map[string]any{"ok": true}),
+		&StreamMeta{ID: "s-alias", Phase: StreamPhaseStart, Seq: 1, SeqString: "1", IssuedAtMs: 100})
+	if !waitFor(t, 5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got) == 1 && got[0].Stream.Seq == 1
+	}) {
+		mu.Lock()
+		t.Fatalf("legacy OnStreamEvent did not receive seq 1: %+v", got)
+		mu.Unlock()
+	}
+
+	stopStream()
+	stopStream2, err := c.SubscribeStreamEvents(func(context.Context, StreamEvent) error { return nil })
+	if err != nil {
+		t.Fatalf("SubscribeStreamEvents after legacy unsubscribe: %v", err)
+	}
+	stopStream2()
+
+	stopSync := gs.OnGroupSyncState(func(GroupSyncState) {})
+	stopSync()
+}

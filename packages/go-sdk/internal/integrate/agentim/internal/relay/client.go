@@ -24,10 +24,17 @@ type Client struct {
 	supDone   chan struct{}
 
 	// 仅未知新字段导致握手拒绝时，下一次连接退回旧协议；一个实例最多降级一次。
-	legacyDedupHello bool
-	everUp           bool
-	connectWaiters   []chan error
-	lastConnectErr   error
+	legacyDedupHello        bool
+	memory                  memorySession
+	deliveryMode            string
+	returnEndpointID        string
+	returnEndpointExpiresAt int64
+	rotating                bool
+	rotateDone              chan struct{}
+	rotateErr               *RelayError
+	everUp                  bool
+	connectWaiters          []chan error
+	lastConnectErr          error
 
 	// Identity facts from the current welcome.
 	userID           string
@@ -77,11 +84,15 @@ type activeConn struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	lastInbound atomic.Int64 // unix nanos of the last inbound frame
+	lastInbound     atomic.Int64 // unix nanos of the last inbound frame
+	rotateRequested atomic.Bool
 
 	// 能力属于本条认证连接，旧会话的回调不能读取新会话模式。
-	deliveryDedupMode string
-	requestFenceMode  string
+	deliveryDedupMode       string
+	requestFenceMode        string
+	deliveryMode            string
+	returnEndpointID        string
+	returnEndpointExpiresAt int64
 	// 序号与实际入队顺序在同一短临界区冻结；不在该锁内等待写出或回执。
 	requestMu       sync.Mutex
 	requestSequence int64
@@ -101,9 +112,11 @@ type controlCall struct {
 	reply chan *frame
 }
 
-// outbound is one in-flight request sent by this client.
+// outbound 只属于一次发送尝试，重试时仍保留原始信封。
 type outbound struct {
 	admission     *activeConn
+	preparedGen   *activeConn
+	rootDeadline  time.Time
 	budgetHeld    bool
 	retainedBytes int
 	trace         *requestWriteTrace
@@ -123,7 +136,7 @@ type outbound struct {
 	result         *Response
 	receipt        *Receipt
 	err            *RelayError
-	written        bool
+	writeStarted   bool
 	accepted       bool
 	groupID        string
 	acceptedAt     int64
@@ -134,9 +147,13 @@ type outbound struct {
 	execution      Execution
 	waiterState    WaiterState
 
-	// local business deadline
-	businessDeadline    time.Time
-	hasBusinessDeadline bool
+	// 服务端的 queued 可以缩短同步业务期限。
+	businessDeadline       time.Time
+	hasBusinessDeadline    bool
+	memoryEndpointID       string
+	memoryRequestExpiresAt int64
+	memoryReplyExpiresAt   int64
+	queuedCh               chan struct{}
 }
 
 // New validates the configuration and returns a client. It performs no I/O,
@@ -190,6 +207,27 @@ func (c *Client) UserID() string {
 	return c.userID
 }
 
+// DeliveryMode returns the negotiated relay delivery mode (e.g. "memory_wait_v1").
+func (c *Client) DeliveryMode() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.deliveryMode
+}
+
+// ReturnEndpointID returns the current recoverable memory return endpoint id, if any.
+func (c *Client) ReturnEndpointID() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.returnEndpointID
+}
+
+// ReturnEndpointExpiresAt returns the Unix millis expiration of the current memory endpoint.
+func (c *Client) ReturnEndpointExpiresAt() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.returnEndpointExpiresAt
+}
+
 // ClientInstanceID returns the stable per-instance id declared in hello.
 func (c *Client) ClientInstanceID() string { return c.cfg.ClientInstanceID }
 
@@ -216,14 +254,22 @@ func (c *Client) isClosed() bool {
 	return c.closed
 }
 
-// checkUsable rejects operations on a closed client or while offline.
+// 控制调用只检查连接是否可用，不参与业务请求的端点轮换。
 func (c *Client) checkUsable() (*activeConn, *RelayError) {
+	return c.connectionForSend(false)
+}
+
+func (c *Client) connectionForSend(requireFreshEndpoint bool) (*activeConn, *RelayError) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return nil, clientClosedError()
 	}
-	if c.conn == nil {
+	// 轮换可能在首次检查通过后才开始。尚未入队的新请求可以等轮换完成后重新准备。
+	if requireFreshEndpoint && c.rotating {
+		return nil, preparedConnectionChanged()
+	}
+	if c.conn == nil || c.state != StateConnected {
 		return nil, newRelayError(CodeLocalOffline, "relay client is not connected")
 	}
 	return c.conn, nil

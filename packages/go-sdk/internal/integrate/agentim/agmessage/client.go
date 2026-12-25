@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/aliyun/wuying-sdk-go/internal/sdkinfo"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -52,9 +53,15 @@ type activeConn struct {
 
 	// streamOK is true only after the welcome of this generation echoed the
 	// negotiated stream mode; stream packets are refused before that echo.
-	streamOK      atomic.Bool
-	batchOK       atomic.Bool
-	clockOffsetMs atomic.Int64
+	streamOK            atomic.Bool
+	batchOK             atomic.Bool
+	welcomed            atomic.Bool
+	drainV1             atomic.Bool
+	streamBatchOK       atomic.Bool
+	dataLimit256K       atomic.Bool
+	maxPublishDataBytes atomic.Int64
+	drainNotice         atomic.Pointer[drainInfo]
+	clockOffsetMs       atomic.Int64
 
 	sessionID    string
 	userID       string
@@ -87,7 +94,9 @@ type Client struct {
 	supCtx           context.Context
 	supCancel        context.CancelFunc
 	supDone          chan struct{}
-	everUp           bool
+	lastDisconnectedAt time.Time
+	lastConnWelcomed   bool
+	everUp             bool
 	connectWaiters   []chan error
 	clientInstanceID string
 	userID           string
@@ -111,6 +120,7 @@ type Client struct {
 	// store; nil means stream publishes fail closed before any frame is
 	// written.
 	streamOutbox AtomicStreamOutboxStore
+	streamBatch  *streamBatchSender
 	batchSender  *durableBatchSender
 
 	inbound *inboundManager
@@ -167,6 +177,7 @@ func New(cfg Config, credentials CredentialProvider) (*Client, error) {
 	c.inbound = newInboundManager(c)
 	c.streams = newStreamSendLocks(normalized.Clock)
 	c.streamOutbox, _ = normalized.Store.(AtomicStreamOutboxStore)
+	c.streamBatch = newStreamBatchSender(c)
 	if normalized.DurableBatch != nil && normalized.DurableBatch.Enabled {
 		if normalized.Role != RoleMachine || normalized.DisableGroupMessage {
 			return nil, errors.New("durable batch requires machine message role")
@@ -175,11 +186,13 @@ func New(cfg Config, credentials CredentialProvider) (*Client, error) {
 		if !ok {
 			return nil, errors.New("durable batch requires AtomicDurableBatchStore")
 		}
+		explicitMaxBytes := normalized.DurableBatch.MaxBytes > 0
 		cfg, e := normalized.DurableBatch.effective()
 		if e != nil {
 			return nil, e
 		}
 		c.batchSender = newDurableBatchSender(c, store, cfg)
+		c.batchSender.explicitMaxBytes = explicitMaxBytes
 	}
 	if !c.publishOnly() && !normalized.InitialSync.WaitForAllGroups {
 		c.demand = newOnDemand(c)
@@ -533,6 +546,49 @@ func (c *Client) startSupervisorLocked() {
 	}
 }
 
+type drainDisconnectError struct {
+	reason      string
+	jitterMinMs int
+	jitterMaxMs int
+}
+
+func (e *drainDisconnectError) Error() string {
+	if e.reason != "" {
+		return "server draining: " + e.reason
+	}
+	return "server draining (1001)"
+}
+
+func (c *Client) effectivePublishDataBytes() int {
+	c.mu.Lock()
+	gen := c.groupLink
+	c.mu.Unlock()
+	if gen != nil && gen.dataLimit256K.Load() {
+		if n := int(gen.maxPublishDataBytes.Load()); n > 0 && n <= MaxDataBytes {
+			return n
+		}
+	}
+	return DefaultPublishDataBytes
+}
+
+func (c *Client) drainJitterDelay(minMs, maxMs int) time.Duration {
+	if minMs <= 0 {
+		minMs = defaultDrainJitterMinMs
+	}
+	if maxMs < minMs {
+		maxMs = max(defaultDrainJitterMaxMs, minMs)
+	}
+	if maxMs == minMs {
+		return time.Duration(minMs) * time.Millisecond
+	}
+	span := int64(maxMs - minMs + 1)
+	offset := span / 2
+	if c.cfg.Rand != nil {
+		offset = c.cfg.Rand.Int63n(span)
+	}
+	return time.Duration(int64(minMs)+offset) * time.Millisecond
+}
+
 // supervise is the client-owned lifecycle: connect, run, reconnect.
 func (c *Client) supervise(ctx context.Context) {
 	attempt := 0
@@ -542,6 +598,7 @@ func (c *Client) supervise(ctx context.Context) {
 		}
 		c.mu.Lock()
 		everUp := c.everUp
+		c.lastConnWelcomed = false
 		c.mu.Unlock()
 		if everUp {
 			c.setGroupState(LinkDegraded)
@@ -551,6 +608,23 @@ func (c *Client) supervise(ctx context.Context) {
 		err := c.runConnection(ctx)
 		if ctx.Err() != nil {
 			return
+		}
+		c.mu.Lock()
+		welcomed := c.lastConnWelcomed
+		if welcomed {
+			c.lastDisconnectedAt = c.cfg.Clock.Now()
+		}
+		c.mu.Unlock()
+		if welcomed {
+			// 连接完成过 welcome 握手后清零指数退避，防止长驻进程历经多轮滚版后吃满最大退避。
+			attempt = 0
+		}
+		var drainErr *drainDisconnectError
+		if errors.As(err, &drainErr) {
+			if sleepErr := c.sleep(ctx, c.drainJitterDelay(drainErr.jitterMinMs, drainErr.jitterMaxMs)); sleepErr != nil {
+				return
+			}
+			continue
 		}
 		if err != nil {
 			c.noteConnectFailure(err)
@@ -653,25 +727,76 @@ func (c *Client) runConnection(ctx context.Context) error {
 	if encErr != nil {
 		return newConnectError(encErr.Code, encErr.Message)
 	}
-	suffix := ""
+	baseHello := append([]byte(nil), hello...)
+	baseSuffix := ""
 	if c.batchSender != nil {
-		suffix += `,"durableBatchMode":"ordered_v1"`
+		baseSuffix += `,"durableBatchMode":"ordered_v1"`
 	}
 	if c.demand != nil {
-		suffix += `,"groupSyncMode":"on_demand"`
+		baseSuffix += `,"groupSyncMode":"on_demand"`
 	}
 	if c.cfg.StreamMode != "" {
-		suffix += `,"streamMode":"` + StreamModeReplayV1 + `"`
+		baseSuffix += `,"streamMode":"` + StreamModeReplayV1 + `"`
 	}
-	if suffix != "" {
-		hello = append(hello[:len(hello)-1], []byte(suffix+"}")...)
+	// 严格按服务端特性上线顺序追加可选扩展，供老网关同连接 0ms 精准截断降级（严禁使用 map 序列化）。
+	extDrain := true
+	extStreamBatch := c.cfg.StreamMode == StreamModeReplayV1
+	extDataLimit := true
+	buildHello := func() []byte {
+		s := baseSuffix
+		if extDrain {
+			s += `,"drainMode":"` + DrainModeV1 + `"`
+		}
+		if extStreamBatch {
+			s += `,"streamBatchMode":"` + StreamBatchModeOrderedV1 + `"`
+		}
+		if extDataLimit {
+			s += `,"dataLimitMode":"` + DataLimitMode256KV1 + `"`
+		}
+		if s == "" {
+			return baseHello
+		}
+		out := make([]byte, 0, len(baseHello)+len(s))
+		out = append(out, baseHello[:len(baseHello)-1]...)
+		out = append(out, s...)
+		out = append(out, '}')
+		return out
 	}
-	if werr := gen.writer.write(genCtx, hello); werr != nil {
+	if werr := gen.writer.write(genCtx, buildHello()); werr != nil {
 		return newConnectError(CodeInternal, "writing hello failed")
 	}
-	welcome, herr := c.awaitWelcome(genCtx, gen)
+	welcome, herr := c.awaitWelcome(genCtx, gen, func(errMsg string) ([]byte, bool) {
+		if !extDrain && !extStreamBatch && !extDataLimit {
+			return nil, false
+		}
+		switch {
+		case strings.Contains(errMsg, "dataLimitMode"):
+			extDataLimit = false
+		case strings.Contains(errMsg, "streamBatchMode"):
+			extStreamBatch = false
+			extDataLimit = false
+		default:
+			extDrain = false
+			extStreamBatch = false
+			extDataLimit = false
+		}
+		return buildHello(), true
+	})
 	if herr != nil {
 		return newConnectError(herr.Code, herr.Message)
+	}
+	gen.drainV1.Store(welcome.DrainMode == DrainModeV1)
+	gen.streamBatchOK.Store(c.cfg.StreamMode == StreamModeReplayV1 && welcome.StreamBatchMode == StreamBatchModeOrderedV1)
+	if welcome.DataLimitMode == DataLimitMode256KV1 && welcome.MaxPublishDataBytes > 0 {
+		limit := welcome.MaxPublishDataBytes
+		if limit > MaxDataBytes {
+			limit = MaxDataBytes
+		}
+		gen.dataLimit256K.Store(true)
+		gen.maxPublishDataBytes.Store(limit)
+	} else {
+		gen.dataLimit256K.Store(false)
+		gen.maxPublishDataBytes.Store(DefaultPublishDataBytes)
 	}
 	if c.demand != nil && welcome.GroupSyncMode != "on_demand" {
 		return newConnectError(CodeUnsupportedVersion, "server did not negotiate on-demand synchronization")
@@ -717,7 +842,9 @@ func (c *Client) runConnection(ctx context.Context) error {
 	}
 	c.userID = welcome.UserID
 	c.sessionID = welcome.SessionID
+	c.lastConnWelcomed = true
 	c.mu.Unlock()
+	gen.welcomed.Store(true)
 	gen.userID = welcome.UserID
 	gen.sessionID = welcome.SessionID
 	gen.serverTimeMs = welcome.ServerTimeMs
@@ -776,9 +903,12 @@ func (c *Client) ensureInstanceID(ctx context.Context) (string, *AGMessageError)
 }
 
 // awaitWelcome reads until the welcome frame, bounded by HelloWait.
-func (c *Client) awaitWelcome(ctx context.Context, gen *activeConn) (*welcomeInfo, *AGMessageError) {
+// 遇到老网关拒绝未知扩展字段（frameId="" + INVALID_ARGUMENT 且不断连）时，
+// 同一物理连接最多执行 1 次 0ms 裁剪补发兼容 hello，避免首连失败或超时。
+func (c *Client) awaitWelcome(ctx context.Context, gen *activeConn, fallbackHello func(errMsg string) ([]byte, bool)) (*welcomeInfo, *AGMessageError) {
 	waitCtx, cancel := context.WithTimeout(ctx, HelloWait)
 	defer cancel()
+	fallbackSent := false
 	for {
 		data, err := gen.conn.Read(waitCtx)
 		if err != nil {
@@ -797,6 +927,19 @@ func (c *Client) awaitWelcome(ctx context.Context, gen *activeConn) (*welcomeInf
 			return parseWelcomeFrame(f)
 		case frameError:
 			we := parseErrorFrame(f)
+			if !fallbackSent && fallbackHello != nil && (we.Code == CodeInvalidArgument || we.Code == CodeUnsupportedVersion) {
+				if retryRaw, ok := fallbackHello(we.Message); ok {
+					fallbackSent = true
+					cancel()
+					retryCtx, retryCancel := context.WithTimeout(ctx, HelloWait)
+					defer retryCancel()
+					waitCtx = retryCtx
+					if werr := gen.writer.write(waitCtx, retryRaw); werr != nil {
+						return nil, newError(CodeInternal, "writing fallback hello failed")
+					}
+					continue
+				}
+			}
 			return nil, we.toError("")
 		case framePing:
 			c.replyPong(gen, f)
@@ -818,6 +961,12 @@ func (c *Client) readLoop(gen *activeConn) error {
 		if err != nil {
 			if gen.ctx.Err() != nil {
 				return gen.ctx.Err()
+			}
+			if dn := gen.drainNotice.Load(); dn != nil {
+				return &drainDisconnectError{reason: dn.Reason, jitterMinMs: dn.JitterMinMs, jitterMaxMs: dn.JitterMaxMs}
+			}
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+				return &drainDisconnectError{reason: "going_away", jitterMinMs: defaultDrainJitterMinMs, jitterMaxMs: defaultDrainJitterMaxMs}
 			}
 			return newConnectError(CodeInternal, "connection was lost")
 		}
@@ -854,6 +1003,10 @@ func (c *Client) dispatchFrame(gen *activeConn, f *frame) {
 		c.settlePendingByFrameID(f)
 	case frameError:
 		c.handleErrorFrame(f)
+	case frameDrain:
+		if info, err := parseDrainFrame(f); err == nil {
+			gen.drainNotice.Store(info)
+		}
 	case frameWelcome:
 		c.reportError(newError(CodeInvalidArgument, "unexpected welcome frame"))
 	default:
@@ -1102,6 +1255,49 @@ func (c *Client) runInitialSync(ctx context.Context, gen *activeConn) error {
 		return nil
 	}
 	c.setGroupState(LinkSyncing)
+	c.mu.Lock()
+	disconnectedAt := c.lastDisconnectedAt
+	c.mu.Unlock()
+	explicitWaitAll := c.cfg.InitialSync != nil && c.cfg.InitialSync.WaitForAllGroups
+	shortReconnect := !explicitWaitAll && !disconnectedAt.IsZero() && c.cfg.Clock.Now().Sub(disconnectedAt) < shortDisconnectSyncThreshold
+	if shortReconnect {
+		if cached, cerr := c.store.LoadVisibleGroups(ctx); cerr == nil && len(cached) > 0 {
+			if rerr := c.reconcileGroups(ctx); rerr == nil && ctx.Err() == nil {
+				c.mu.Lock()
+				current := !c.closed && c.groupLink == gen
+				c.mu.Unlock()
+				if current {
+					c.setGroupState(LinkReady)
+					p := c.InitialSyncProgress()
+					p.Phase = "complete"
+					p.DiscoveryComplete = false
+					c.reportSyncProgress(gen, p)
+					c.noteConnectSuccess()
+					// 短断连（< 15s）先基于本地缓存群轻量补拉立即恢复可用态，再随机延后 15~45s 低优对账全量目录。
+					delay := deferredFullSyncMinDelay + c.drainJitterDelay(0, int((deferredFullSyncMaxDelay-deferredFullSyncMinDelay)/time.Millisecond))
+					go func() {
+						if err := c.sleep(ctx, delay); err != nil {
+							return
+						}
+						if err := c.refreshVisibleGroups(ctx); err == nil {
+							if err := c.reconcileGroups(ctx); err == nil {
+								c.mu.Lock()
+								stillCurrent := !c.closed && c.groupLink == gen
+								c.mu.Unlock()
+								if stillCurrent {
+									dp := c.InitialSyncProgress()
+									dp.Phase = "complete"
+									dp.DiscoveryComplete = true
+									c.reportSyncProgress(gen, dp)
+								}
+							}
+						}
+					}()
+					return nil
+				}
+			}
+		}
+	}
 	for ctx.Err() == nil {
 		err := c.refreshVisibleGroups(ctx)
 		if err == nil {

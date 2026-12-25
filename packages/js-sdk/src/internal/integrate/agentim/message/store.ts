@@ -134,6 +134,8 @@ export interface StreamSendState {
   bytes: number;
   /** Set while an allocated packet awaits a definite outcome; blocks new seqs until retried. */
   unresolvedClientMessageId: string | null;
+  /** Set while an ordered stream batch awaits a definite outcome (additive; keeps IndexedDB schema unchanged). */
+  unresolvedClientMessageIds?: string[];
   lastClientMessageId: string;
   /** Last allocated decimal seq; `0` before the first packet. */
   lastSeq: string;
@@ -316,8 +318,12 @@ export interface AgMessageStore {
 	loadStreamSend?(groupId: string, streamId: string): Promise<StreamSendState | null>;
 	/** Allocate one seq and persist the packet envelope in ONE transaction. */
 	beginStreamPacket?(input: BeginStreamPacketInput): Promise<StreamSendState>;
+	/** Allocate contiguous seqs for one ordered stream batch in ONE transaction. */
+	beginStreamBatch?(inputs: BeginStreamPacketInput[]): Promise<OutboundEnvelope[]>;
 	/** Persist the settled stream state and envelope in ONE transaction. */
 	settleStreamPacket?(state: StreamSendState, envelope: OutboundEnvelope): Promise<void>;
+	/** Persist the settled stream state and batch envelopes in ONE transaction. */
+	settleStreamBatch?(state: StreamSendState, envelopes: OutboundEnvelope[]): Promise<void>;
 	deleteStreamSend?(groupId: string, streamId: string): Promise<void>;
 	/** 机器durable批量可选能力；缺失时严格批量模式不能启用。 */
 	claimDurableBatchWriter?(ownerId: string, nowMs: number, leaseMs: number): Promise<DurableBatchLeaseRecord | null>;
@@ -1033,10 +1039,12 @@ export class IndexedDbAgMessageStore implements AgMessageStore {
       if (state.status === 'broken') {
         throw agMessageError('CONFLICT', 'stream was broken by a failed packet; a new stream must use a new id', { groupId: input.groupId });
       }
-      if (state.unresolvedClientMessageId !== null) {
+      if (state.unresolvedClientMessageId !== null
+        || (state.unresolvedClientMessageIds !== undefined && state.unresolvedClientMessageIds.length > 0)) {
+        const pendingId = state.unresolvedClientMessageId ?? state.unresolvedClientMessageIds?.[0] ?? '';
         throw agMessageError('PERSISTENCE_UNKNOWN', 'stream has a packet with an unknown outcome; retry it before sending more', {
           groupId: input.groupId,
-          clientMessageId: state.unresolvedClientMessageId,
+          clientMessageId: pendingId,
         });
       }
       if (BigInt(state.lastSeq) > 0n && input.nowMs - state.updatedAtMs > STREAM_DEFAULTS.idleTtlMs) {
@@ -1075,6 +1083,115 @@ export class IndexedDbAgMessageStore implements AgMessageStore {
       try { tx.abort?.(); } catch { /* already aborted/completed */ }
       await done.catch(() => undefined);
       throw isStorageError(cause) ? storageFailure(cause, 'allocating a stream packet failed') : cause;
+    }
+  }
+
+  /** Allocate contiguous seqs and persist all batch envelopes in ONE transaction. */
+  async beginStreamBatch(inputs: BeginStreamPacketInput[]): Promise<OutboundEnvelope[]> {
+    if (inputs.length === 0) return [];
+    const first = inputs[0]!;
+    for (const input of inputs) {
+      if (input.envelope.deliveryClass !== 'transient') {
+        throw agMessageError('INVALID_ARGUMENT', 'stream packets are always transient');
+      }
+      if (input.groupId !== first.groupId || input.streamId !== first.streamId) {
+        throw agMessageError('INVALID_ARGUMENT', 'stream batch inputs must share one (groupId, streamId)');
+      }
+    }
+    const db = await this.open();
+    const tx = db.transaction([STREAMS, OUTBOUND], 'readwrite');
+    const done = transactionDone(tx);
+    try {
+      const streams = tx.objectStore(STREAMS);
+      const outbound = tx.objectStore(OUTBOUND);
+      const key = streamKey(first.groupId, first.streamId);
+      const existing = await requestDone<StreamSendState | undefined>(streams.get(key));
+      const state = existing ?? defaultStreamSendState(first.groupId, first.streamId, first.nowMs);
+      if (state.status === 'closed') {
+        throw agMessageError('CONFLICT', 'stream is closed; a new stream must use a new id', { groupId: first.groupId });
+      }
+      if (state.status === 'broken') {
+        throw agMessageError('CONFLICT', 'stream was broken by a failed packet; a new stream must use a new id', { groupId: first.groupId });
+      }
+      if (state.unresolvedClientMessageId !== null
+        || (state.unresolvedClientMessageIds !== undefined && state.unresolvedClientMessageIds.length > 0)) {
+        const pendingId = state.unresolvedClientMessageId ?? state.unresolvedClientMessageIds?.[0] ?? '';
+        throw agMessageError('PERSISTENCE_UNKNOWN', 'stream has a packet with an unknown outcome; retry it before sending more', {
+          groupId: first.groupId,
+          clientMessageId: pendingId,
+        });
+      }
+      if (BigInt(state.lastSeq) > 0n && first.nowMs - state.updatedAtMs > STREAM_DEFAULTS.idleTtlMs) {
+        throw agMessageError('NOT_FOUND', 'stream is no longer open after the idle TTL; start a new stream id', { groupId: first.groupId });
+      }
+      let nextSeqBig = BigInt(state.nextSeq);
+      let packets = state.packets;
+      let bytes = state.bytes;
+      let sawEnd = false;
+      const envelopes: OutboundEnvelope[] = [];
+      for (const input of inputs) {
+        if (sawEnd) {
+          throw agMessageError('CONFLICT', 'stream is closed; a new stream must use a new id', { groupId: input.groupId });
+        }
+        const allocatedSeq = nextSeqBig.toString();
+        if ((input.phase === 'start') !== (allocatedSeq === '1')) {
+          throw agMessageError('INVALID_ARGUMENT', 'stream seq 1 must be phase start and phase start must be seq 1', { groupId: input.groupId });
+        }
+        if (nextSeqBig > BigInt(STREAM_SEQ_MAX)) {
+          throw agMessageError('CONFLICT', 'stream reached the maximum packet seq; a new stream id is required', { groupId: input.groupId });
+        }
+        const env: OutboundEnvelope = {
+          ...input.envelope,
+          groupId: input.envelope.groupId || input.groupId,
+          stream: { id: input.streamId, phase: input.phase, seq: allocatedSeq, issuedAtMs: input.issuedAtMs },
+        };
+        envelopes.push(env);
+        await requestDone(outbound.put(env));
+        nextSeqBig += 1n;
+        packets += 1;
+        bytes += input.dataBytes;
+        if (input.phase === 'end') sawEnd = true;
+      }
+      const last = envelopes[envelopes.length - 1]!;
+      const updated: StreamSendState = {
+        ...state,
+        key,
+        groupId: first.groupId,
+        streamId: first.streamId,
+        nextSeq: nextSeqBig.toString(),
+        packets,
+        bytes,
+        unresolvedClientMessageId: envelopes[0]!.clientMessageId,
+        unresolvedClientMessageIds: envelopes.map((e) => e.clientMessageId),
+        lastClientMessageId: last.clientMessageId,
+        lastSeq: last.stream!.seq,
+        updatedAtMs: first.nowMs,
+      };
+      await requestDone(streams.put(updated));
+      await done;
+      return envelopes;
+    } catch (cause) {
+      try { tx.abort?.(); } catch { /* already aborted/completed */ }
+      await done.catch(() => undefined);
+      throw isStorageError(cause) ? storageFailure(cause, 'allocating a stream batch failed') : cause;
+    }
+  }
+
+  /** Persist the settled stream state and all batch envelopes in ONE transaction. */
+  async settleStreamBatch(state: StreamSendState, envelopes: OutboundEnvelope[]): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction([STREAMS, OUTBOUND], 'readwrite');
+    const done = transactionDone(tx);
+    try {
+      const outbound = tx.objectStore(OUTBOUND);
+      for (const envelope of envelopes) {
+        await requestDone(outbound.put(envelope));
+      }
+      await requestDone(tx.objectStore(STREAMS).put(state));
+      await done;
+    } catch (cause) {
+      await done.catch(() => undefined);
+      throw isStorageError(cause) ? storageFailure(cause, 'settling a stream batch failed') : cause;
     }
   }
 

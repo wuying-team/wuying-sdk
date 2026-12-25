@@ -43,8 +43,8 @@ export const GROUP_TYPE = 1002;
 export const CONVERSATION_TYPE = 1002;
 
 export const AGMSG_DEFAULTS = {
-  dataBytes: 32768,
-  frameBytes: 204800,
+  dataBytes: 262144,
+  frameBytes: 524288,
   maxDepth: 64,
   requestIdMaxBytes: 128,
   clientMessageIdMaxBytes: 128,
@@ -53,7 +53,7 @@ export const AGMSG_DEFAULTS = {
   presenceLeaseMs: 45000,
   writeTimeoutMs: 5000,
   outboundQueueFrames: 128,
-  outboundQueueBytes: 1048576,
+  outboundQueueBytes: 4 * 1024 * 1024,
   maxOutstandingPerConn: 64,
   historyPageDefaultLimit: 20,
   historyPageMaxLimit: 500,
@@ -62,6 +62,15 @@ export const AGMSG_DEFAULTS = {
   reconnectInitialBackoffMs: 500,
   reconnectMaxBackoffMs: 30000,
 } as const;
+
+export const DEFAULT_PUBLISH_DATA_BYTES = 32768;
+export const DRAIN_MODE_V1 = 'v1';
+export const STREAM_BATCH_MODE_ORDERED_V1 = 'ordered_v1';
+export const STREAM_BATCH_OPERATION = 'stream_batch_publish_v1';
+export const DATA_LIMIT_MODE_256K_V1 = '256k_v1';
+export const STREAM_BATCH_MAX_ITEMS = 32;
+export const STREAM_BATCH_LEGACY_CUTOFF_BYTES = 160 * 1024;
+export const STREAM_BATCH_EXPANDED_CUTOFF_BYTES = 448 * 1024;
 
 export const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 export const SEQ_PATTERN = /^[0-9]{1,20}$/;
@@ -102,7 +111,7 @@ export const STREAM_DEFAULTS = {
 export const FRAME_TYPES = [
 	'group_changed',
   'hello', 'welcome', 'ping', 'pong', 'publish', 'publish_result', 'delivery',
-  'history_get', 'history_page', 'publish_state_get', 'call', 'call_result', 'error',
+  'history_get', 'history_page', 'publish_state_get', 'call', 'call_result', 'error', 'drain',
 ] as const;
 export type FrameType = typeof FRAME_TYPES[number];
 
@@ -123,6 +132,7 @@ export const FRAME_DIRECTIONS: Record<FrameType, readonly FrameDirection[]> = {
   call: ['sdk_to_im'],
   call_result: ['im_to_sdk'],
   error: ['im_to_sdk'],
+  drain: ['im_to_sdk'],
 };
 
 export const DELIVERY_CLASSES: readonly DeliveryClass[] = ['durable', 'transient'];
@@ -135,7 +145,8 @@ export const CALL_OPERATIONS = [
   'list_virtual_groups_v1', 'get_virtual_groups_v1', 'list_group_changes_v1', 'resolve_virtual_group_v1',
   // 流式补拉为只读操作；只读集合，不进入CALL_WRITE_OPERATIONS，无proof。
   'stream_list', 'stream_state', 'stream_history',
-  // 机器durable有序批量；复用call传输，仍由Gateway能力与机器身份守卫。
+  // 流式有序批量发布与机器durable有序批量；复用call传输。
+  STREAM_BATCH_OPERATION,
   DURABLE_BATCH_OPERATION,
 ] as const;
 export type CallOperation = typeof CALL_OPERATIONS[number];
@@ -168,6 +179,9 @@ export interface HelloFrame {
   streamMode?: 'replay_v1';
   /** 机器durable有序批量协商；只随 identityKind='desktop' 发送。 */
   durableBatchMode?: 'ordered_v1';
+  drainMode?: 'v1';
+  streamBatchMode?: 'ordered_v1';
+  dataLimitMode?: '256k_v1';
   t: 'hello';
   v: 1;
   clientInstanceId: string;
@@ -186,6 +200,10 @@ export interface WelcomeFrame {
   streamMode?: 'replay_v1';
   /** 服务端对有序批量协商的明确回显；缺失表示该连接不支持批量。 */
   durableBatchMode?: 'ordered_v1';
+  drainMode?: 'v1';
+  streamBatchMode?: 'ordered_v1';
+  dataLimitMode?: '256k_v1';
+  maxPublishDataBytes?: number;
   t: 'welcome';
   v: 1;
   sessionId: string;
@@ -312,11 +330,18 @@ export interface ErrorFrame {
   clientMessageId?: string;
 }
 
+export interface DrainFrame {
+  t: 'drain';
+  reason: string;
+  jitterMinMs?: number;
+  jitterMaxMs?: number;
+}
+
 export type AgMessageClientFrame = HelloFrame | PingFrame | PongFrame | PublishFrame | HistoryGetFrame
   | PublishStateGetFrame | CallFrame;
 export type AgMessageServerFrame = WelcomeFrame | PingFrame | PongFrame | PublishResultFrame | DeliveryFrame
   | import('./on-demand').GroupChange
-  | HistoryPageFrame | CallResultFrame | ErrorFrame;
+  | HistoryPageFrame | CallResultFrame | ErrorFrame | DrainFrame;
 
 export type AgMessageFrame = AgMessageClientFrame | AgMessageServerFrame;
 
@@ -577,13 +602,14 @@ const FRAME_FIELDS: Record<FrameType, readonly FieldRule[]> = {
   hello: [
     uint('v', true), str('clientInstanceId', true), str('capability', true), str('runForm', true), obj('auth', true),
     str('identityKind'), bool('receiveGroupMessages'), obj('clientInfo'), str('groupSyncMode'), str('streamMode'),
-    str('durableBatchMode'),
+    str('durableBatchMode'), str('drainMode'), str('streamBatchMode'), str('dataLimitMode'),
   ],
   welcome: [
     uint('v', true), str('sessionId', true), str('userId', true), uint('platformId', true),
     str('clientType'), uint('serverTimeMs', true), str('capability', true), str('runForm'),
     str('identityKind'), bool('receiveGroupMessages'), str('groupSyncMode'), str('streamMode'),
-    str('durableBatchMode'), str('durableBatchOwnerUserId'),
+    str('durableBatchMode'), str('durableBatchOwnerUserId'), str('drainMode'), str('streamBatchMode'),
+    str('dataLimitMode'), uint('maxPublishDataBytes'),
   ],
   ping: [uint('tsMs', true)],
   pong: [uint('tsMs', true)],
@@ -609,6 +635,7 @@ const FRAME_FIELDS: Record<FrameType, readonly FieldRule[]> = {
   call: [str('frameId', true), str('operation', true), obj('request', true), obj('proof')],
   call_result: [str('frameId', true), str('operation', true), obj('result', true)],
   error: [str('frameId'), str('code', true), str('message'), bool('retryable', true), str('clientMessageId')],
+  drain: [str('reason', true), uint('jitterMinMs'), uint('jitterMaxMs')],
 };
 
 function typeOf(value: JSONValue): JsonTypeName {
@@ -892,6 +919,31 @@ function validateFrameType(frame: { [key: string]: JSONValue }, type: FrameType)
       }
       if (frame.clientType !== undefined) textField(frame, 'clientType');
       if (frame.runForm !== undefined) textField(frame, 'runForm');
+      if (frame.drainMode !== undefined && frame.drainMode !== DRAIN_MODE_V1) {
+        fail('INVALID_ARGUMENT', 'invalid drainMode');
+      }
+      if (frame.streamBatchMode !== undefined && frame.streamBatchMode !== STREAM_BATCH_MODE_ORDERED_V1) {
+        fail('INVALID_ARGUMENT', 'invalid streamBatchMode');
+      }
+      if (frame.dataLimitMode !== undefined && frame.dataLimitMode !== DATA_LIMIT_MODE_256K_V1) {
+        fail('INVALID_ARGUMENT', 'invalid dataLimitMode');
+      }
+      if (frame.maxPublishDataBytes !== undefined) {
+        const cap = integerField(frame, 'maxPublishDataBytes');
+        if (cap < 1024 || cap > AGMSG_DEFAULTS.dataBytes) {
+          fail('INVALID_ARGUMENT', 'invalid maxPublishDataBytes');
+        }
+      }
+      return;
+    }
+    case 'drain': {
+      textField(frame, 'reason', 1, 128);
+      if (frame.jitterMinMs !== undefined && integerField(frame, 'jitterMinMs') < 0) {
+        fail('INVALID_ARGUMENT', 'jitterMinMs must be non-negative');
+      }
+      if (frame.jitterMaxMs !== undefined && integerField(frame, 'jitterMaxMs') < 0) {
+        fail('INVALID_ARGUMENT', 'jitterMaxMs must be non-negative');
+      }
       return;
     }
     case 'ping':

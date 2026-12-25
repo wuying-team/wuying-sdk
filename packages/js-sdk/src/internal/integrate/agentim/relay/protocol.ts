@@ -611,7 +611,7 @@ export function strictParseJson(text: string): JSONValue {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Field rule engine                                                           */
+/* 字段校验规则 */
 /* -------------------------------------------------------------------------- */
 
 type JsonTypeName = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
@@ -624,12 +624,13 @@ interface FieldRule {
   const?: string | number | boolean | null;
   minLength?: number;
   maxLength?: number;
+  maxUtf8Bytes?: number;
   pattern?: RegExp;
   minimum?: number;
   maximum?: number;
-  /** Nested object rule; its properties are whitelisted and validated recursively. */
+  /** 嵌套对象按字段白名单递归校验。 */
   object?: readonly FieldRule[];
-  /** Array item rule: every item is an object validated by `items`. */
+  /** 数组中的每个元素都必须是符合 items 规则的对象。 */
   items?: readonly FieldRule[];
   maxItems?: number;
 }
@@ -687,6 +688,9 @@ function validateField(value: JSONValue, rule: FieldRule, path: string): void {
   if (typeof value === 'string') {
     if (rule.minLength !== undefined && value.length < rule.minLength) fail('argument-format', `${path} too short`);
     if (rule.maxLength !== undefined && value.length > rule.maxLength) fail('argument-format', `${path} too long`);
+    if (rule.maxUtf8Bytes !== undefined && utf8ByteLength(value) > rule.maxUtf8Bytes) {
+      fail('argument-format', `${path} too long`);
+    }
     if (rule.pattern && !rule.pattern.test(value)) fail('argument-format', `${path} format`);
   }
   if (typeof value === 'number') {
@@ -708,7 +712,7 @@ function validateField(value: JSONValue, rule: FieldRule, path: string): void {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Frame rule tables                                                           */
+/* 各类帧的字段规则 */
 /* -------------------------------------------------------------------------- */
 
 const str = (key: string, extra: Partial<FieldRule> = {}): FieldRule => ({ key, types: ['string'], ...extra });
@@ -722,6 +726,8 @@ const REQUEST_ID = str('requestId', { required: true, pattern: REQUEST_ID_PATTER
 const GROUP_ID = str('groupId', { required: true, minLength: 1, maxLength: 128 });
 const DELIVERY_ID = str('deliveryId', { required: true, minLength: 1, maxLength: 128 });
 const EPOCH = str('dedupEpoch', { required: true, minLength: 1, maxLength: 128 });
+// 服务端对恢复凭据按 UTF-8 字节限长，不能用 JS 的 UTF-16 码元数代替。
+const RESUME_TOKEN = str('resumeToken', { minLength: 1, maxUtf8Bytes: 2048 });
 // 内部凭据采用闭集结构；空session、非安全整数、null和额外字段均不得降级忽略。
 const REQUEST_FENCE: FieldRule = {
   key: 'requestFence', types: ['object'], object: [
@@ -811,7 +817,7 @@ const FRAME_SPECS: Record<FrameType, FrameSpec> = {
   hello: {
     rules: [
       { key: 'deliveryMode', types: ['string'], const: MEMORY_DELIVERY_MODE },
-      str('resumeToken', { minLength: 1, maxLength: 4096 }),
+      RESUME_TOKEN,
       FRAME_ID,
       {
         key: 'auth',
@@ -848,7 +854,7 @@ const FRAME_SPECS: Record<FrameType, FrameSpec> = {
       { key: 'deliveryMode', types: ['string'], const: MEMORY_DELIVERY_MODE },
       str('returnEndpointId', { minLength: 1, maxLength: 128 }),
       uint('returnEndpointExpiresAt'),
-      str('resumeToken', { minLength: 1, maxLength: 4096 }),
+      RESUME_TOKEN,
       { key: 'acceptSyncRequests', types: ['boolean'] },
       { key: 'deliveryDedupMode', types: ['string'], const: SERVER_ONCE_DEDUP_MODE },
       { key: 'requestFenceMode', types: ['string'], const: SESSION_SEQUENCE_FENCE_MODE },

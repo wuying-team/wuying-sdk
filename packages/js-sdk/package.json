@@ -26,6 +26,7 @@
     "docs/流式消息接入指南-v1.md",
     "docs/群目录分页与元数据对账接入指南-V1.md",
     "docs/消息合批升级与接入变更指南-V1.md",
+    "docs/AG消息256KiB扩容与传输优化接入指南-V1.md",
     "docs/JS-新版交互接入.md",
     "docs/JS-OpenIM退役与迁移.md"
   ],

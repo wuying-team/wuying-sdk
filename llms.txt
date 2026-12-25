@@ -28,6 +28,7 @@
 - [V1–V3 迁移](packages/js-sdk/docs/V1-V3-迁移接口对照.md): 区分复用与真实变更。
 - [流式消息](packages/js-sdk/docs/流式消息接入指南-v1.md): 原始事件、回放、顺序补拉与结束条件。
 - [消息合批升级](packages/js-sdk/docs/消息合批升级与接入变更指南-V1.md): 默认开关、存储前提及必须适配项。
+- [Node AG 256 KiB 与传输优化](packages/js-sdk/docs/AG消息256KiB扩容与传输优化接入指南-V1.md): `256k_v1` 扩容、流式有序合批、平滑排空错峰重连与老网关降级。
 - [群目录分页](packages/js-sdk/docs/群目录分页与元数据对账接入指南-V1.md): 分页、单群同步与目录对账。
 
 ## Go 与移动端
@@ -37,6 +38,8 @@
 - [统一移动绑定合同](packages/go-sdk/docs/MOBILE_BINDING.md): 移动方法清单、所有权、预算与错误语义。
 - [Go 流式消息](packages/go-sdk/docs/流式消息接入指南-v1.md): 根业务接收与机器宿主发布合同。
 - [Go 消息合批升级](packages/go-sdk/docs/消息合批升级与接入变更指南-V1.md): 存储、协商、构建依赖与验证。
+- [Go AG 256 KiB 与传输优化](packages/go-sdk/docs/AG消息256KiB扩容与传输优化接入指南-V1.md): `256k_v1` 扩容、流式有序合批、平滑排空错峰重连与老网关降级。
+- [Go 中继内存投递](packages/go-sdk/docs/Go中继内存投递接入与验证-V1.0.md): `memory_wait_v1` 自动协商与私有 `resumeToken` 断连恢复。
 - [Go 群目录分页](packages/go-sdk/docs/群目录分页与元数据对账接入指南-V1.md): 群管理与低频对账。
 - [Android SDK](packages/android-sdk/README.md): Java 包装、主机测试与原生制品要求。
 - [iOS SDK](packages/ios-sdk/README.md): Swift 包装、宿主合同与完整 Xcode 前置。

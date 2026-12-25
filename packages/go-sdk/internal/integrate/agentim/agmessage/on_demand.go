@@ -184,7 +184,7 @@ func (c *Client) ListGroupSyncStates() []GroupSyncState {
 	return out
 }
 
-// OnGroupSyncState注册时立即重放当前状态；回调应保持短小，不在回调内同步等待另一个任务。
+// SubscribeGroupSyncStates 注册时立即重放当前状态；回调应保持短小，不在回调内同步等待另一个任务。
 func (c *Client) SubscribeGroupSyncStates(fn func(GroupSyncState)) func() {
 	if c.demand == nil || fn == nil {
 		return func() {}
@@ -203,6 +203,14 @@ func (c *Client) SubscribeGroupSyncStates(fn func(GroupSyncState)) func() {
 		invokeGroupSync(fn, s)
 	}
 	return func() { d.mu.Lock(); delete(d.subs, id); d.mu.Unlock() }
+}
+
+// OnGroupSyncState is a backward-compatible alias for SubscribeGroupSyncStates
+// kept for hosts that probe sync-state capability via runtime interface assertions.
+//
+// Deprecated: Use SubscribeGroupSyncStates.
+func (c *Client) OnGroupSyncState(fn func(GroupSyncState)) func() {
+	return c.SubscribeGroupSyncStates(fn)
 }
 func invokeGroupSync(fn func(GroupSyncState), s GroupSyncState) {
 	defer func() { _ = recover() }()
