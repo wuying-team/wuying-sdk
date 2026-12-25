@@ -64,6 +64,17 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertNotIn("platform", package)
         self.assertNotIn("WUYING_ARCHIVE_GH_READ_TOKEN", agentic + skill)
 
+    def test_archive_evidence_recheck_only_runs_in_certification(self):
+        job = (ROOT / '.aoneci/include/jobs/changelog-check.yaml').read_text(encoding='utf-8')
+        self.assertIn('validation_args+=(--offline-evidence)', job)
+        self.assertIn('[[ "$CI_MODE" == "change" ]]', job)
+        for line in job.splitlines():
+            if 'WUYING_ARCHIVE_' in line or 'GH_TOKEN:' in line:
+                self.assertIn("envs.CI_MODE == 'certification'", line)
+        validator = (ROOT / 'scripts/release/validate-changes.mjs').read_text(encoding='utf-8')
+        self.assertIn("'offline-evidence'", validator)
+        self.assertIn("verifyEvidence: values['offline-evidence']", validator)
+
     def test_aone_runs_internal_and_materialized_public_contracts(self):
         docs_job = (ROOT / ".aoneci/include/jobs/docs-check.yaml").read_text(encoding="utf-8")
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")

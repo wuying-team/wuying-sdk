@@ -5,7 +5,7 @@ import process from 'node:process';
 import { validateRepository } from './change-fragment.mjs';
 
 function usage() {
-  return '用法：node scripts/release/validate-changes.mjs [--base <git-ref>] [--head <git-ref>] [--root <path>]';
+  return '用法：node scripts/release/validate-changes.mjs [--base <git-ref>] [--head <git-ref>] [--root <path>] [--offline-evidence]';
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -17,6 +17,7 @@ export async function main(argv = process.argv.slice(2)) {
         base: { type: 'string' },
         head: { type: 'string', default: 'HEAD' },
         root: { type: 'string', default: process.cwd() },
+        'offline-evidence': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
       strict: true,
@@ -28,7 +29,10 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(usage());
     return true;
   }
-  const result = await validateRepository(values);
+  const result = await validateRepository({
+    ...values,
+    verifyEvidence: values['offline-evidence'] ? async () => {} : undefined,
+  });
   if (!result.ok) {
     console.error(result.errors.map((error) => `- ${error}`).join('\n'));
     return false;
