@@ -256,7 +256,7 @@ function requiresFragment(relativePath) {
     || relativePath === 'Makefile';
 }
 
-export async function validateRepository({ root = process.cwd(), base, head = 'HEAD' } = {}) {
+export async function validateRepository({ root = process.cwd(), base, head = 'HEAD', verifyEvidence } = {}) {
   const errors = [];
   const files = await listFragmentFiles(root);
   for (const file of files) {
@@ -275,7 +275,7 @@ export async function validateRepository({ root = process.cwd(), base, head = 'H
     let generated = false;
     try {
       const { validateGeneratedRequest } = await import('./release-plan.mjs');
-      generated = await validateGeneratedRequest({ root, base, changed });
+      generated = await validateGeneratedRequest({ root, base, changed, verifyEvidence });
       const { historyIndex, hash } = await import('./release-history.mjs');
       const { stdout } = await execFileAsync('git', ['rev-parse', `${base}^{commit}`], { cwd: root, encoding: 'utf8' });
       const index = await historyIndex(root, { ref: stdout.trim() });
