@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "purpose": "reauthorize-unpublished-cli",
+  "batchId": "20261224.1",
+  "preparation": {
+    "sourceCommit": "911dc4f5f9ad3dffe81eb0bba7bfc6480e0cea9e"
+  },
+  "planSha256": "9f604af1fc4773ba2fe194779ad03f71449cc31844c3081eb74c6e32e4ef631e"
+}

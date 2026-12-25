@@ -80,7 +80,7 @@ class BatchTests(unittest.TestCase):
                     files = {'package.json': b.json_bytes({'name': b.d.PUBLIC_CLI_NAME, 'version': '1.0.0',
                                 'repository': {'type': 'git', 'url': 'https://github.com/' + b.d.REPOSITORY},
                                 'bin': {'wuying': 'bin/wuying.mjs'}, 'bundleDependencies': [b.d.PUBLIC_NAME]}),
-                             'bin/wuying.mjs': b'// CLI fixture', 'src/sdk-build.json': b.json_bytes({'revision': Q}),
+                             'bin/wuying.mjs': b'// CLI fixture', 'src/sdk-build.json': b.json_bytes({'revision': Q, 'includesUncommittedSource': False}),
                              **{'node_modules/@wuying-team/wuying-sdk/' + name: value for name, value in sdk.items()}}
                 output = io.BytesIO()
                 with tarfile.open(fileobj=output, mode='w:gz') as archive:
@@ -125,6 +125,48 @@ class BatchTests(unittest.TestCase):
             with self.assertRaises(ValueError): b.validate_bundle(plan, changed, directory)
             (directory / 'SHA256SUMS').write_text('伪造校验值')
             with self.assertRaises(ValueError): b.validate_bundle(plan, mapping, directory)
+
+    def test_renewal_rejects_foreign_immutable_objects_but_resumes_the_same_q(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('cli',))
+            mapping['reauthorization'] = {'planSha256': manifest['planSha256']}
+            row = manifest['artifacts'][0]
+            package = (directory / row['file']).read_bytes()
+            state = {'release': None, 'tag': None}
+            with patch.object(b.d, 'Registry') as registry, patch.object(b, 'optional', side_effect=lambda api, path:
+                       state['release'] if path.startswith('releases/') else state['tag']):
+                registry.return_value.package.return_value = {'versions': {}}
+                b.reauthorization_channels(object(), plan, mapping, directory)
+                registry.return_value.package.return_value = {'versions': {'1.0.0': {}}}
+                registry.return_value.download.return_value = package
+                b.reauthorization_channels(object(), plan, mapping, directory)
+                registry.return_value.download.return_value = b'old-source-package'
+                with self.assertRaisesRegex(ValueError, '其他来源发布'):
+                    b.reauthorization_channels(object(), plan, mapping, directory)
+                registry.return_value.download.return_value = package
+                state['tag'] = {'object': {'type': 'commit', 'sha': S}}
+                with self.assertRaisesRegex(ValueError, '标签属于其他来源'):
+                    b.reauthorization_channels(object(), plan, mapping, directory)
+                state['tag']['object']['sha'] = Q
+                b.reauthorization_channels(object(), plan, mapping, directory)
+                state['release'] = {'id': 12}
+                with patch.object(b, 'verify_release') as verify:
+                    b.reauthorization_channels(object(), plan, mapping, directory)
+                    verify.assert_called_once_with(unittest.mock.ANY, plan, Q, directory)
+                registry.return_value.package.side_effect = ValueError('network failure')
+                with self.assertRaisesRegex(ValueError, 'network failure'):
+                    b.reauthorization_channels(object(), plan, mapping, directory)
+
+    def test_a_source_without_a_new_release_request_cannot_reuse_an_old_plan(self):
+        plan = plan_fixture(('cli',))
+        with patch.object(b.d, 'github_gate', return_value=mapping_fixture()), \
+             patch.object(b.authorization, 'detect_request', return_value={'kind': 'none'}):
+            with self.assertRaisesRegex(ValueError, '禁止换源重试'):
+                b.release_gate(object(), Q, '100', plan)
+        with patch.object(b.d, 'github_gate', return_value=mapping_fixture()), \
+             patch.object(b.authorization, 'detect_request', return_value={'kind': 'plan', 'batchId': '20261204.1'}):
+            with self.assertRaisesRegex(ValueError, '没有对应'):
+                b.release_gate(object(), Q, '100', plan)
 
     def test_schema_rejects_legacy_empty_and_missing_channel(self):
         plan = plan_fixture()
@@ -386,9 +428,15 @@ class BatchTests(unittest.TestCase):
             assets = [{'name': file.name, 'id': index} for index, file in enumerate(directory.iterdir())]
             release = {'id': 12, 'tag_name': plan['releaseTag'], 'name': 'Wuying SDK ' + BATCH,
                        'body': b.release_notes(plan), 'draft': False, 'prerelease': False, 'assets': assets}
+            renewal = {'path': None, 'raw': None, 'status': 'added'}
             class API:
                 def get(self, path):
-                    if path.startswith('compare/'): return {'status': 'ahead'}
+                    if path.startswith('contents/'):
+                        return {'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(renewal['raw']).decode()}
+                    if path.startswith('git/commits/'):
+                        return {'parents': [{'sha': 'e' * 40}, {'sha': P}]}
+                    if path.startswith('compare/'):
+                        return {'status': 'ahead', 'files': [{'filename': renewal['path'], 'status': renewal['status']}]}
                     if path.startswith('releases/'): return release
                     return {'object': {'type': 'commit', 'sha': Q}}
                 def pages(self, path, key):
@@ -414,6 +462,26 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(b.completion(public)['status'], 'completed')
                 self.assertEqual(successful.call_args.args[2], 'f' * 40)
                 with self.assertRaises(ValueError): b.completion({**public, 'controlCommit': S})
+                renewal['path'] = 'releases/reauthorizations/' + BATCH + '/' + ('9' * 40) + '.json'
+                renewal['raw'] = b.json_bytes({'schemaVersion': 1, 'purpose': 'reauthorize-unpublished-cli',
+                    'batchId': BATCH, 'preparation': {'sourceCommit': '9' * 40}, 'planSha256': manifest['planSha256']})
+                binding = {'path': renewal['path'], 'sha256': b.d.digest(renewal['raw']),
+                           'planSha256': manifest['planSha256'], 'sourceCommit': '9' * 40}
+                public['reauthorization'] = binding
+                manifest['reauthorization'] = binding
+                (directory / 'release-manifest.json').write_bytes(b.json_bytes(manifest))
+                b.d.artifacts.checksums(directory, [p.name for p in directory.iterdir() if p.name != 'SHA256SUMS'])
+                public['manifestSha256'] = b.d.artifacts.sha(directory / 'release-manifest.json')
+                with patch.object(b.authorization, 'detect_request', side_effect=AssertionError('historical proof must not read current checkout')):
+                    restored = b.completion(public)
+                    self.assertEqual(restored['status'], 'completed')
+                    self.assertEqual(restored['reauthorization'], binding)
+                    public['reauthorization'] = {**binding, 'sha256': '0' * 64}
+                    with self.assertRaisesRegex(ValueError, '映射不匹配'): b.completion(public)
+                    public['reauthorization'] = binding
+                    renewal['status'] = 'modified'
+                    with self.assertRaisesRegex(ValueError, '并非本次公开投影新增'): b.completion(public)
+                    renewal['status'] = 'added'
                 public['units'] = []
                 with self.assertRaises(ValueError): b.completion(public)
 

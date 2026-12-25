@@ -2,6 +2,8 @@
 import argparse
 import importlib.util
 import json
+import base64
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,6 +25,7 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         self.git(root, 'init', '-q')
         self.git(root, 'config', 'user.name', 'Release Test')
         self.git(root, 'config', 'user.email', 'release@example.invalid')
+        self.git(root, 'config', 'core.hooksPath', '/dev/null')
         (root / '.changes').mkdir()
         (root / 'releases').mkdir()
         fragment = root / '.changes/business.md'
@@ -75,6 +78,70 @@ class ReleaseAuthorizationTest(unittest.TestCase):
             approved_head='a' * 40, approved_at='2026-12-14T10:00:00+08:00', merged_at='2026-12-14T10:01:00+08:00')
         with self.assertRaisesRegex(ValueError, '不是合并提交父节点'):
             authorization.create(args)
+
+    def renewal_fixture(self, extra=False):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        self.git(root, 'init', '-q', '-b', 'master')
+        for name, value in [('user.name', 'Release Test'), ('user.email', 'release@example.invalid'), ('core.hooksPath', '/dev/null')]:
+            self.git(root, 'config', name, value)
+        shutil.copytree(SCRIPT.parent, root / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
+        (root / '.changes').mkdir()
+        (root / '.changes/cli.md').write_text('---\nschema: 1\npackages:\n  cli: minor\ncategory: added\nbreaking: false\n---\n\n新增客户会话技能。\n')
+        package = {'name': '@wuying-team/wuying-cli', 'version': '0.1.0'}
+        target = root / 'packages/cli'; target.mkdir(parents=True)
+        for name, value in [('package.json', package), ('package-lock.json', {**package, 'packages': {'': package}})]:
+            (target / name).write_text(json.dumps(value, indent=2) + '\n')
+        self.git(root, 'add', '.'); self.git(root, 'commit', '-qm', 'source')
+        source = self.git(root, 'rev-parse', 'HEAD')
+        self.git(root, 'update-ref', 'refs/remotes/origin/master', source)
+
+        def prepare(mode):
+            source = self.git(root, 'rev-parse', 'HEAD')
+            self.git(root, 'update-ref', 'refs/remotes/origin/master', source)
+            args = ['node', str(root / 'scripts/release/release-plan.mjs'), mode, '--source', source,
+                    '--batch', '20261224.1', '--output', '_output/request']
+            if mode == 'prepare': args += ['--units', 'cli']
+            subprocess.run(args, cwd=root, check=True, capture_output=True)
+            report = json.loads((root / '_output/request/report.json').read_bytes())
+            for item in report['files']:
+                path = root / item['path']; path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(base64.b64decode(item['contentBase64']))
+                self.git(root, 'add', item['path'])
+            return report
+
+        prepare('prepare'); self.git(root, 'commit', '-qm', 'existing plan')
+        base = self.git(root, 'rev-parse', 'HEAD')
+        self.git(root, 'switch', '-qc', 'release/renewal')
+        report = prepare('reauthorize')
+        if extra:
+            (root / 'unexpected.txt').write_text('extra change')
+            self.git(root, 'add', 'unexpected.txt')
+        self.git(root, 'commit', '-qm', 'renew same CLI plan')
+        self.git(root, 'switch', '-q', 'master')
+        self.git(root, 'merge', '--no-ff', '-m', 'merge renewal', '-m',
+                 'Link: https://code.alibaba-inc.com/ytz/wuying-sdk/codereview/234', 'release/renewal')
+        old = authorization.ROOT; authorization.ROOT = root
+        self.addCleanup(setattr, authorization, 'ROOT', old)
+        return root, base, report
+
+    def test_reauthorization_is_a_real_new_merge_with_unchanged_plan(self):
+        root, base, report = self.renewal_fixture()
+        value = authorization.create_from_merge(argparse.Namespace())
+        self.assertEqual(value['internalCR']['number'], 234)
+        self.assertEqual(value['internalCommit'], self.git(root, 'rev-parse', 'HEAD'))
+        self.assertEqual(value['reauthorization']['path'], report['files'][0]['path'])
+        self.assertEqual(value['plan']['sha256'], authorization.digest((root / 'releases/20261224.1.json').read_bytes()))
+        self.assertEqual(authorization.detect_request()['sourceCommit'], base)
+        path = root / value['reauthorization']['path']; path.write_bytes(path.read_bytes() + b' ')
+        with self.assertRaisesRegex(ValueError, '重新授权证据摘要改变'):
+            authorization.validate(value)
+
+    def test_reauthorization_cannot_smuggle_source_edits_in_the_approval(self):
+        self.renewal_fixture(extra=True)
+        with self.assertRaisesRegex(ValueError, '确定性生成内容不一致'):
+            authorization.create_from_merge(argparse.Namespace())
 
 
 if __name__ == '__main__':

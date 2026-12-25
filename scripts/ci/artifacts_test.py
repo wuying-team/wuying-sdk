@@ -113,6 +113,32 @@ class ArtifactsTests(unittest.TestCase):
                 pkg.slot(unit, runtime)
         self.assertEqual(pkg.slot("java", "8"), "java-runtime-8")
 
+    def test_internal_mapping_from_real_shallow_merge_checkout(self):
+        source = self.root / 'provenance-source'
+        source.mkdir()
+        env = dict(os.environ, GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
+                   GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
+
+        def git(*args, data=None):
+            return subprocess.check_output(['git', '-C', str(source), *args], input=data, env=env).decode().strip()
+
+        git('init', '-q')
+        tree = git('mktree', data=b'')
+        base = git('commit-tree', tree, '-m', 'base')
+        snapshot = git('commit-tree', tree, '-p', base, '-m', 'Internal-Commit: ' + COMMIT)
+        merged = git('commit-tree', tree, '-p', base, '-p', snapshot, '-m', 'Merge pull request #7')
+        git('update-ref', 'refs/heads/main', merged)
+        for depth in (1, 2, 3):
+            clone = self.root / ('depth-' + str(depth))
+            subprocess.run(['git', 'clone', '-q', '--depth', str(depth), '--branch', 'main',
+                            source.as_uri(), str(clone)], check=True, env=env)
+            with self.subTest(depth=depth), patch.object(pkg, 'ROOT', clone):
+                if depth == 2:
+                    with self.assertRaisesRegex(ValueError, '公开合并提交与来源快照不一致'):
+                        pkg.internal_commit()
+                else:
+                    self.assertEqual(pkg.internal_commit(), COMMIT if depth == 3 else '-')
+
     def test_internal_mapping_from_snapshot_or_plain_commit(self):
         base, snapshot, tree = ('b' * 40, 'c' * 40, 'd' * 40)
         values = {
@@ -607,7 +633,9 @@ class ArtifactsTests(unittest.TestCase):
         self.assertIn("workflows: [CI]", github)
         self.assertNotRegex(github.split("permissions:\n", 1)[0], r"(?m)^  (push|pull_request|release):")
         self.assertIn("github.event.workflow_run.conclusion == 'success'", github)
-        self.assertIn("git diff --name-only --diff-filter=AM", github)
+        self.assertIn('release-authorization.py detect --commit "$source_sha"', github)
+        self.assertIn('if [ "$request_kind" = none ]; then', github)
+        self.assertIn('print(json.load(sys.stdin)["batchId"])', github)
         self.assertIn("needs.resolve.outputs.has_release == 'true'", github)
         self.assertIn("environment: npm-production", github)
         self.assertIn("environment: release-production", github)
