@@ -1,6 +1,6 @@
 {
   "name": "@wuying-team/wuying-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agent-friendly CLI for Wuying remote desktop Agents, powered by the official Node SDK",
   "type": "module",
   "license": "Apache-2.0",

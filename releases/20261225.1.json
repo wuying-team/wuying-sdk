@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "batchId": "20261225.1",
+  "status": "planned",
+  "initialRelease": false,
+  "repository": "wuying-team/wuying-sdk",
+  "releaseTag": "release/20261225.1",
+  "preparation": {
+    "sourceCommit": "12fae24f7aab36f8c4b3b0098279d7aca02c7ee5",
+    "selectedUnits": [
+      "js-sdk",
+      "cli",
+      "go-mobile"
+    ],
+    "initialVersions": {
+      "go-mobile": "0.1.0"
+    },
+    "completedSha256": "3d27db2577eef08b267a4a597266bc6587563cdd09c2b11254559109c7f111bb"
+  },
+  "packages": [
+    {
+      "unit": "js-sdk",
+      "name": "@wuying-team/wuying-sdk",
+      "previousVersion": "1.0.1",
+      "version": "1.1.0",
+      "bump": "minor",
+      "firstRelease": false,
+      "publishRequired": true,
+      "tag": "release/20261225.1",
+      "changelog": "packages/js-sdk/CHANGELOG.md",
+      "requiredChannels": [
+        "npm",
+        "githubRelease"
+      ],
+      "distribution": {
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest",
+        "anpm": {
+          "name": "@ali/wuying-sdk",
+          "registry": "https://registry.anpm.alibaba-inc.com",
+          "stableVersion": "1.1.0",
+          "stableTag": "latest",
+          "previewTag": "next",
+          "enabled": false,
+          "authentication": "blocked-pending-official-noninteractive-auth"
+        }
+      },
+      "releaseNotes": "### 本批发布范围\n\n本批计划发布 @wuying-team/wuying-sdk 1.1.0；正式渠道：npm、githubRelease。\n\n以下为本批选中变更片段的历史记录；文中的“当前”“暂时”等时间限定属于片段编写时背景，不替代本批的包、版本、渠道和发布授权。\n\n### added (agmsg-256k-drain-stream-batch-relay-memory-mode)\n\nGo 与 JS/Node SDK 新增 AG 消息单条 256 KiB 协商扩容（`256k_v1`）、流式有序合批（`streamBatchMode: \"ordered_v1\"`）、网关平滑排空错峰重连（`drainMode: \"v1\"` 与 WS 1001）与流尾 8s/16s/32s 静默探测补拉；Go SDK 机器端同步新增 `PublishDurableBatch` / `PublishStreamBatch` 原生保序批量提交接口（含 `ConfirmedPrefix` 连续前缀确认游标语义），补齐 Relay `memory_wait_v1` 内存直通及 `resumeToken` 断连无损恢复，并在 `agmessage.Client` 上恢复 `OnStreamEvent` / `OnGroupSyncState` 兼容转发别名（指向 `SubscribeStreamEvents` / `SubscribeGroupSyncStates`）以兼容存量宿主的运行时接口断言。\n\n所有新能力均通过握手协商自动启用且不改变现有公开业务接口签名，面向老网关自动执行 0ms 同连接兼容降级，现有接入代码无需迁移即可升级。"
+    },
+    {
+      "unit": "cli",
+      "name": "@wuying-team/wuying-cli",
+      "previousVersion": "0.1.0",
+      "version": "0.1.1",
+      "bump": "patch",
+      "firstRelease": false,
+      "linkedFrom": "js-sdk",
+      "publishRequired": true,
+      "tag": "release/20261225.1",
+      "changelog": "packages/cli/CHANGELOG.md",
+      "requiredChannels": [
+        "npm",
+        "githubRelease"
+      ],
+      "distribution": {
+        "githubRelease": true,
+        "npm": true,
+        "npmRegistry": "https://registry.npmjs.org",
+        "npmTag": "latest"
+      },
+      "releaseNotes": "### 本批发布范围\n\n本批计划发布 @wuying-team/wuying-cli 0.1.1；正式渠道：npm、githubRelease。\n\n以下为本批选中变更片段的历史记录；文中的“当前”“暂时”等时间限定属于片段编写时背景，不替代本批的包、版本、渠道和发布授权。\n\n### changed\n\n更新内嵌 Node SDK，命令行能力及本地 SDK 引用规则保持不变。"
+    },
+    {
+      "unit": "go-mobile",
+      "name": "github.com/aliyun/wuying-sdk-go",
+      "previousVersion": "0.1.0",
+      "version": "0.1.0",
+      "bump": "minor",
+      "firstRelease": true,
+      "publishRequired": true,
+      "tag": "release/20261225.1",
+      "changelog": "packages/go-sdk/CHANGELOG.md",
+      "requiredChannels": [
+        "githubRelease"
+      ],
+      "distribution": {
+        "githubRelease": true,
+        "npm": false
+      },
+      "releaseNotes": "### 本批发布范围\n\n本批计划发布 github.com/aliyun/wuying-sdk-go 0.1.0；正式渠道：githubRelease。\n\n以下为本批选中变更片段的历史记录；文中的“当前”“暂时”等时间限定属于片段编写时背景，不替代本批的包、版本、渠道和发布授权。\n\n### added (agmsg-256k-drain-stream-batch-relay-memory-mode)\n\nGo 与 JS/Node SDK 新增 AG 消息单条 256 KiB 协商扩容（`256k_v1`）、流式有序合批（`streamBatchMode: \"ordered_v1\"`）、网关平滑排空错峰重连（`drainMode: \"v1\"` 与 WS 1001）与流尾 8s/16s/32s 静默探测补拉；Go SDK 机器端同步新增 `PublishDurableBatch` / `PublishStreamBatch` 原生保序批量提交接口（含 `ConfirmedPrefix` 连续前缀确认游标语义），补齐 Relay `memory_wait_v1` 内存直通及 `resumeToken` 断连无损恢复，并在 `agmessage.Client` 上恢复 `OnStreamEvent` / `OnGroupSyncState` 兼容转发别名（指向 `SubscribeStreamEvents` / `SubscribeGroupSyncStates`）以兼容存量宿主的运行时接口断言。\n\n所有新能力均通过握手协商自动启用且不改变现有公开业务接口签名，面向老网关自动执行 0ms 同连接兼容降级，现有接入代码无需迁移即可升级。"
+    }
+  ],
+  "fragments": [
+    {
+      "id": "affected-sdk-ci",
+      "path": ".changes/affected-sdk-ci.md",
+      "sha256": "b34954d8e994fb4b1afd8af61c1358f03bae606d7c3eb26391524dd09d0cbe09",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "retained": true
+    },
+    {
+      "id": "agmsg-256k-drain-stream-batch-relay-memory-mode",
+      "path": ".changes/agmsg-256k-drain-stream-batch-relay-memory-mode.md",
+      "sha256": "dc6c4e8cb9a9738f1f65a74a804aa6d177d25caf4651bcc6600604772dfa55ad",
+      "includedUnits": [
+        "js-sdk",
+        "go-mobile"
+      ],
+      "retained": true
+    },
+    {
+      "id": "archive-evidence-gate",
+      "path": ".changes/archive-evidence-gate.md",
+      "sha256": "e0a42274fff6fe6ee6c9c748c4dee411022bd398df9df43e67abcb99903ffaae",
+      "includedUnits": [
+        "js-sdk",
+        "cli",
+        "go-mobile"
+      ],
+      "retained": true
+    },
+    {
+      "id": "live-process-test-notification-barrier",
+      "path": ".changes/live-process-test-notification-barrier.md",
+      "sha256": "7c4a924981a7eb64e89f5056e2d6ee3fd8979ae8ee6c937c70208380f681400c",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "retained": true
+    },
+    {
+      "id": "node-test-runner-worker-cap",
+      "path": ".changes/node-test-runner-worker-cap.md",
+      "sha256": "1a7e2b70013aaf682fe388790df4c7e1f9023aaa8c7a4be07093fa92b17e0995",
+      "includedUnits": [
+        "js-sdk"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cli-artifact-source-mapping",
+      "path": ".changes/cli-artifact-source-mapping.md",
+      "sha256": "e9722054c056d880918eeb501cee22a0d64a307b33354654023666bfd77c44ff",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cli-reauthorization-ci-contract",
+      "path": ".changes/cli-reauthorization-ci-contract.md",
+      "sha256": "43cf0bdb893d7646afbff6e50c33726b6d7ff40ed8fc9789517ec204c356c296",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "cli-unpublished-reauthorization",
+      "path": ".changes/cli-unpublished-reauthorization.md",
+      "sha256": "464421dddfa727b0459158e8fb8492df7c3b448f32f62f6c9aaa52f20552f818",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    },
+    {
+      "id": "java-hosted-jdk-toolchain",
+      "path": ".changes/java-hosted-jdk-toolchain.md",
+      "sha256": "aa99c70d1a8b467718c1d18ccfcdb2e703fa288c5446f2da0a322f84da1620b9",
+      "includedUnits": [
+        "cli"
+      ],
+      "retained": true
+    }
+  ],
+  "deferredUnits": [
+    "java-sdk"
+  ]
+}
