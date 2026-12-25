@@ -304,6 +304,38 @@ test('已发布基线最高 bump 和 CLI 联动，确定性输出及 patch', asy
   await writeReport(root, '_output/test', report);
   assert.match(await readFile(path.join(root, '_output/test/changes.patch'), 'utf8'), /diff --git/);
 });
+test('新计划只记录回执摘要，重新生成时核验内网原件', async (t) => {
+  const root = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  await fragment(root, 'initial', { 'js-sdk': 'none' });
+  const first = await prepare(opts(root, '20261203.1', ['js-sdk']));
+  await apply(root, first);
+  await fragment(root, 'patch', { 'js-sdk': 'patch' });
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+  const source = git('rev-parse', 'HEAD');
+  const proof = { ...receipt(first), internalRunUrl: 'https://internal.example.invalid/run/123' };
+  const seen = [];
+  const verifyEvidence = async (value) => { seen.push(value); };
+  const report = await prepare({ root, source, batch: '20261204.1', units: ['js-sdk'], completed: [proof], verifyEvidence });
+  const relative = '.aoneci/release-evidence/20261204.1.json';
+  const bytes = encode([proof]);
+  assert.equal(report.plan.preparation.completed, undefined);
+  assert.equal(report.plan.preparation.completedSha256, hash(bytes));
+  assert.ok(!JSON.stringify(report.plan).includes(proof.internalRunUrl));
+  assert.deepEqual(Buffer.from(report.files.find((item) => item.path === relative).contentBase64, 'base64'), bytes);
+  assert.deepEqual(await regenerate({ root, report, verifyEvidence }), report);
+  const changed = report.files.map((item) => ({ path: item.path, status: item.beforeSha256 ? 'M' : 'A' }));
+  await apply(root, report);
+  assert.equal(await validateGeneratedRequest({ root, base: source, changed, verifyEvidence }), true);
+  assert.deepEqual(seen, [proof, proof, proof]);
+  await put(root, relative, encode([]));
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed, verifyEvidence }), /摘要改变/);
+  await unlink(path.join(root, relative));
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed, verifyEvidence }), /缺失/);
+});
+
 test('跨包部分完成保留，全部正式渠道完成原样归档，归档后定位及旧分支带回拒绝', async (t) => {
   const root = await fixture(t);
   await fragment(root, 'cross', { 'js-sdk': 'patch', cli: 'none' });

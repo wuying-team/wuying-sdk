@@ -12,6 +12,7 @@ import { BATCH, COMMIT, UNITS, fragmentBytes, hash, historyIndex, key, readSafe,
 const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CONFIG = JSON.parse(await readSafe(SCRIPT_ROOT, 'scripts/release/release-units.json'));
 const encode = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+const completionPath = (batch) => `.aoneci/release-evidence/${batch}.json`;
 const rank = { none: 0, patch: 1, minor: 2, major: 3 };
 
 export function versionParts(value) {
@@ -305,8 +306,14 @@ export async function prepare({ root, source, batch, units, initialVersions = {}
   }
   requireValue(included.size > 0, '批次没有合法片段');
   requireValue(packages.some((item) => item.publishRequired), '所有选中单元均无需发布，不创建空批次');
+  const preparation = { sourceCommit: source, selectedUnits: units, initialVersions };
+  if (completed.length) {
+    const bytes = encode(completed);
+    preparation.completedSha256 = hash(bytes);
+    await addChange(completionPath(batch), bytes);
+  } else preparation.completed = [];
   const plan = { schemaVersion: 1, batchId: batch, status: 'planned', initialRelease: false, repository: config.repository,
-    releaseTag: `release/${batch}`, preparation: { sourceCommit: source, selectedUnits: units, initialVersions, completed,
+    releaseTag: `release/${batch}`, preparation: { ...preparation,
       ...(documentation ? { documentation, documentationEvidence } : {}) },
     packages, fragments: [...included.values()], deferredUnits: UNITS.filter((unit) => !selected.has(unit)) };
   validateBatch(plan, `releases/${batch}.json`);
@@ -455,7 +462,18 @@ export async function regenerate({ root, report, verifyEvidence = verifyCompleti
     if (report.operation === 'prepare') {
       const preparation = report.plan?.preparation;
       requireValue(preparation?.sourceCommit === report.sourceCommit, '报告来源与计划不一致');
-      return await prepare({ ...options, units: preparation.selectedUnits, initialVersions: preparation.initialVersions, completed: preparation.completed ?? [], verifyEvidence,
+      requireValue(preparation.completed === undefined || (Array.isArray(preparation.completed) && !preparation.completed.length),
+        '发布计划不得内嵌完成回执');
+      let completed = [];
+      if (preparation.completedSha256 !== undefined) {
+        const relative = completionPath(report.batchId);
+        const supplied = report.files?.find((item) => item.path === relative);
+        const bytes = supplied ? Buffer.from(supplied.contentBase64, 'base64') : await readSafe(root, relative, { optional: true });
+        requireValue(bytes && hash(bytes) === preparation.completedSha256, '内网完成回执缺失或摘要改变');
+        completed = JSON.parse(bytes);
+        requireValue(Array.isArray(completed) && completed.length > 0, '内网完成回执格式非法');
+      }
+      return await prepare({ ...options, units: preparation.selectedUnits, initialVersions: preparation.initialVersions, completed, verifyEvidence,
         documentation: preparation.documentation, gitRoot: root });
     }
     requireValue(report.operation === 'archive', '报告操作非法');
