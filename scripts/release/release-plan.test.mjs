@@ -123,8 +123,11 @@ test('重新授权不能把混合批次或非 CLI 批次当作 CLI 恢复', asyn
   await assert.rejects(reauthorize({ root, source: SOURCE, batch: '20261224.1' }), /CLI 单独发布/);
 });
 
-async function mixedHistory(t) {
+const guidance = '# 项目\n\n## 本地恢复 GitHub 晋级\n- 读取晋级指引。\n- 缺少该文件时停止新增写入。\n- 保留原认证。\n\n## 开发与本地验证\n';
+
+async function mixedHistory(t, withGuide = true) {
   const root = await fixture(t), batch = '20261225.1';
+  if (withGuide) await put(root, 'AGENTS.md', guidance);
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '-q');
   const commit = () => {
@@ -169,6 +172,40 @@ test('混合重授权保留原版本和迁移后的计划，只新增一份绑�
   assert.deepEqual(await readFile(path.join(root, planPath)), encode(plan));
   await assert.rejects(validateGeneratedRequest({ root, base: source, changed: [...changed, { status: 'M', path: planPath }] }), /越界/);
   await assert.rejects(renew(source), /已有重新授权申请/);
+});
+
+test('混合重授权只接受根文档晋级指引，保留授权边界且按固定 Git 对象复验', async (t) => {
+  const { root, plan, commit, renew } = await mixedHistory(t);
+  const updated = guidance.replace('读取晋级指引。', '读取晋级指引并定位当前来源。\n- 有歧义时要求提供链接。');
+  await put(root, 'AGENTS.md', updated);
+  const source = commit();
+  const report = await renew(source);
+  assert.deepEqual(report.plan, plan);
+  assert.deepEqual(report.files.map((file) => file.path), [`releases/reauthorizations/${plan.batchId}/${source}.json`]);
+  await put(root, 'AGENTS.md', '未提交的本地内容不能参与验证');
+  assert.deepEqual(await regenerate({ root, report }), report);
+  for (const text of [updated.replace('# 项目', '# 修改其他规则'), updated.replace('保留原认证。', '修改授权。'),
+    updated.replace('停止新增写入', '改变停写边界'), updated + '## 本地恢复 GitHub 晋级\n', updated.replace('## 开发', '## 新标题\n## 开发')]) {
+    await put(root, 'AGENTS.md', text);
+    await assert.rejects(renew(commit()), /AGENTS\.md/);
+  }
+  await put(root, 'AGENTS.md', updated);
+  for (const file of ['packages/cli/AGENTS.md', 'packages/js-sdk/src/index.ts', '.tool-versions']) {
+    await put(root, file, 'changed');
+    const changed = commit();
+    await assert.rejects(renew(changed), (error) => error.message.includes(file));
+  }
+});
+
+test('混合重授权拒绝新增根指引或文件模式变化', async (t) => {
+  const absent = await mixedHistory(t, false);
+  await put(absent.root, 'AGENTS.md', guidance);
+  await assert.rejects(absent.renew(absent.commit()), /原有普通文档/);
+  const { root, renew } = await mixedHistory(t);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('update-index', '--chmod=+x', 'AGENTS.md');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'mode');
+  await assert.rejects(renew(git('rev-parse', 'HEAD')), /原有普通文档/);
 });
 
 test('混合重授权拒绝锁文件、私有回执、迁移摘要和原计划文案变化', async (t) => {

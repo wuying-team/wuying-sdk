@@ -180,11 +180,30 @@ export async function reauthorize({ root, source, batch, historyRef, gitRoot = r
     }
     requireValue(paths(originalSource, first).every((file) => generated.has(file)), '原发布提交夹带非生成文件');
   }
-  const maintenance = (relative) => ['.aoneci/', '.github/', 'scripts/ci/', 'scripts/release/', 'ci/', 'docs/', '.changes/', 'releases/']
-    .some((prefix) => relative.startsWith(prefix)) || ['Makefile', 'llms.txt', 'llms-full.txt'].includes(relative)
-    || (!mixed && relative === 'packages/cli/CHANGELOG.md');
-  requireValue(paths(mixed ? first : originalSource, source).every(maintenance),
-    '重新授权仅允许 CI/发布维护修复，客户包、内嵌 SDK 或工具链已经改变');
+  // A mixed renewal may update the root CI recovery instructions, not the rest of the
+  // project rules. Compare regular Git blobs at both fixed revisions, not local files.
+  const outsideRecoveryGuide = (ref) => {
+    requireValue(git('ls-tree', ref, '--', 'AGENTS.md').startsWith('100644 blob '),
+      '根 AGENTS.md 必须是原有普通文档');
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(blob(ref, 'AGENTS.md'));
+    const parts = text.split(/^## 本地恢复 GitHub 晋级\n/m);
+    const guide = parts[1]?.match(/^(?:- [^\r\n]+\n)+?(?=- 缺少该文件时停止新增写入)/);
+    requireValue(parts.length === 2 && guide, '根 AGENTS.md 晋级操作说明范围不明确');
+    return [parts[0], parts[1].slice(guide[0].length)];
+  };
+  const maintenance = (relative) => {
+    if (mixed && relative === 'AGENTS.md') {
+      const [before, after] = outsideRecoveryGuide(first);
+      const [newBefore, newAfter] = outsideRecoveryGuide(source);
+      return before === newBefore && after === newAfter;
+    }
+    return ['.aoneci/', '.github/', 'scripts/ci/', 'scripts/release/', 'ci/', 'docs/', '.changes/', 'releases/']
+      .some((prefix) => relative.startsWith(prefix)) || ['Makefile', 'llms.txt', 'llms-full.txt'].includes(relative)
+      || (!mixed && relative === 'packages/cli/CHANGELOG.md');
+  };
+  const unexpected = paths(mixed ? first : originalSource, source).filter((file) => !maintenance(file));
+  requireValue(!unexpected.length,
+    `重新授权仅允许 CI/发布维护修复，客户包、内嵌 SDK 或工具链已经改变，或存在范围外文件：${unexpected.slice(0, 5).join('、')}`);
   const relative = `releases/reauthorizations/${batch}/${source}.json`;
   requireValue(!(await readSafe(root, relative, { optional: true })), '同一来源已有重新授权申请');
   const request = { schemaVersion: 1, purpose, batchId: batch,

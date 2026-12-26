@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "purpose": "reauthorize-unpublished-js-cli-go-mobile",
+  "batchId": "20261225.1",
+  "preparation": {
+    "sourceCommit": "daa0b9adce4f4cda1f86448170cbd294532443d3"
+  },
+  "planSha256": "71026285e169fa13ded123aeded303f53b195bcaf0e363b2f66eff47ccf480ad"
+}
