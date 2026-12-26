@@ -45,6 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROMOTION_BACKEND: ${{ vars.PROMOTION_BACKEND }}
+          PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR }}
           GITHUB_APP_ID: ${{ vars.WUYING_GITHUB_APP_ID }}
           GITHUB_APP_INSTALLATION_ID: ${{ vars.WUYING_GITHUB_APP_INSTALLATION_ID }}
           GITHUB_APP_PRIVATE_KEY: ${{ secrets.WUYING_GITHUB_APP_PRIVATE_KEY }}

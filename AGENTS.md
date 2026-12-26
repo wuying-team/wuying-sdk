@@ -12,7 +12,8 @@
 - `demos/agentshell-web-demo/` 读取固定旧提交，不代表当前工作区 SDK；不得趁结构整理升级其依赖或改生产源码。
 
 ## 本地恢复 GitHub 晋级
-- 在完整内网检出中，用户给出本仓 Aone CI run 链接并要求“继续／恢复晋级”时，先完整读取 `.aoneci/skills/wuying-sdk-promotion-recovery/SKILL.md`，按其统一程序执行；不要求用户再提供 SHA、认证 ID 或步骤。
+- 在完整内网检出中，用户说“继续，帮我恢复晋升 GitHub”“恢复晋级”或在同一晋级任务中说“继续”时，先完整读取 `.aoneci/skills/wuying-sdk-promotion-recovery/SKILL.md`，按其统一程序执行。只问状态或只给链接不授权写入。
+- 优先使用用户指定或本任务已固定的 Aone 晋级 run 链接；无链接时仅用 `inspect` 定位本仓当前来源。只有唯一匹配才接续，歧义时请用户选运行链接，不猜最新、不询问 SHA 或认证 ID。写入时固定使用检查返回的 `requestedRunUrl`。
 - 缺少该文件时停止新增写入并说明需要完整内网仓库；GitHub 公开投影不包含此 Skill，不能从公开检出推测恢复操作。
 - 显式“恢复晋级”仅授权对应认证来源的准入、候选传输、Bot PR 与既有受保护自动合并；不扩大为其他提交、发布计划、凭据或规则变更。
 

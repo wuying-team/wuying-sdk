@@ -13,15 +13,20 @@ import subprocess
 import tempfile
 import time
 
+import promotion_project as project
+
 ROOT = Path(__file__).resolve().parents[2]
-REPOSITORY = "wuying-team/wuying-sdk"
-INTERNAL_REPOSITORY = "ytz/wuying-sdk"
+REPOSITORY = project.REPOSITORY
+INTERNAL_REPOSITORY = project.INTERNAL_REPOSITORY
+SHARED_ACTOR = "wuying-team-publisher[bot]"
+MAINTENANCE_ACTOR = project.MAINTENANCE_ACTOR
 PUBLIC_KEY = ROOT / "ci/promotion-recovery-public.pem"
-RUN_URL = re.compile(r"https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/([1-9][0-9]*)/runs/([1-9][0-9]*)")
+RUN_PREFIX = "https://code.alibaba-inc.com/" + INTERNAL_REPOSITORY + "/ci/pipelines/"
+RUN_URL = re.compile(re.escape(RUN_PREFIX) + r"([1-9][0-9]*)/runs/([1-9][0-9]*)")
 SHA = re.compile(r"(?!0{40}$)[0-9a-f]{40}")
 HASH = re.compile(r"[0-9a-f]{64}")
 RECEIPT_FIELDS = {
-    "schemaVersion", "purpose", "keyId", "targetRepository", "targetBranch",
+    "schemaVersion", "purpose", "keyId", "targetRepository", "targetBranch", "promotionActor",
     "promotionRunUrl", "certificationRunId", "certificationAttempt", "certificationSha256",
     "internalCommit", "internalTree", "publicTree", "projectionPolicySha256",
     "excludedPathCount", "excludedFileCount", "publicBase", "previousInternalCommit",
@@ -64,17 +69,28 @@ def parse_time(value):
     return result
 
 
+def github_network_error(text):
+    return bool(re.search(r"GITHUB_TRANSPORT_UNAVAILABLE|(?:api\.)?github\.com[^\n]{0,160}"
+                          r"(?:timed out|timeout|connection reset|connection refused|unreachable|could not connect)"
+                          r"|(?:failed to connect to|could not resolve host:|could not resolve|dial tcp: lookup) (?:api\.)?github\.com\b",
+                          text, re.IGNORECASE))
+
+
 def run(args, *, cwd=None, data=None, env=None, allow_failure=False, timeout=300):
     try:
         result = subprocess.run(list(map(str, args)), cwd=cwd, input=data,
                                 capture_output=True, env=env, timeout=timeout)
     except subprocess.TimeoutExpired:
+        if args[0] == "gh" or ("fetch" in args and "refs/heads/main:refs/remotes/origin/main" in args):
+            raise RecoveryError("GITHUB_TRANSPORT_UNAVAILABLE：连接 GitHub 超时，请回读状态") from None
         if allow_failure:
             return subprocess.CompletedProcess(args, 124, stdout=b"", stderr=b"")
         raise RecoveryError("外部命令超时；请核对网络并回读状态") from None
     except OSError:
         raise RecoveryError("外部命令不可用或超时；请核对工具、登录与网络，再回读状态") from None
     if not allow_failure:
+        if result.returncode and args[0] == "git" and github_network_error(result.stderr.decode(errors="replace")):
+            raise RecoveryError("GITHUB_TRANSPORT_UNAVAILABLE：GitHub 连接失败，请回读状态")
         require(result.returncode == 0, "外部操作失败；请核对权限与网络，写入结果必须回读")
     return result
 
@@ -94,7 +110,30 @@ def git(root, *args, **kwargs):
                env=env, **kwargs).stdout.decode().strip()
 
 
+def validate_project():
+    # A checkout is bound to one pair. Neither the URL nor a dispatch can select a project.
+    require(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+", INTERNAL_REPOSITORY)
+            and re.fullmatch(r"wuying-team/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}", REPOSITORY),
+            "晋级配置须绑定单个内网仓库和 wuying-team 目标仓库")
+    require(MAINTENANCE_ACTOR is None or (MAINTENANCE_ACTOR != SHARED_ACTOR
+            and re.fullmatch(r"[a-z0-9][a-z0-9-]*\[bot\]", MAINTENANCE_ACTOR)), "专用维护身份配置非法")
+
+
+def validate_actor(actor):
+    require(isinstance(actor, str) and actor in (SHARED_ACTOR, MAINTENANCE_ACTOR),
+            "晋级 Bot 未配置或不在本仓允许名单中")
+    return actor
+
+
+def workflows_changed(repo, before, after):
+    # Only verified public Git objects determine scope, never event flags or the worktree.
+    # Disable rename detection so moving a file out of the directory counts as a deletion.
+    return bool(git(repo, "diff", "--name-only", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+                    before, after, "--", ".github/workflows/", env={"GIT_ICASE_PATHSPECS": "0"}))
+
+
 def parse_run_url(url):
+    validate_project()
     match = RUN_URL.fullmatch(url or "")
     require(match is not None, "只接受本项目完整的 Aone CI run 链接")
     return tuple(map(int, match.groups()))
@@ -105,7 +144,10 @@ def identity(receipt):
     return receipt["internalCommit"][:12] + "-" + str(run_id)
 
 
-def promotion_branch(receipt):
+def promotion_branch(receipt, candidate):
+    if validate_actor(receipt["promotionActor"]) == SHARED_ACTOR:
+        require(SHA.fullmatch(candidate or ""), "共享晋级分支必须绑定完整候选 SHA")
+        return "promote/" + candidate
     return "promote/" + identity(receipt)
 
 
@@ -115,8 +157,9 @@ def staging_branch(receipt):
 
 def validate_receipt(value, *, at=None):
     require(isinstance(value, dict) and set(value) == RECEIPT_FIELDS, "凭证字段集合非法")
-    require(type(value["schemaVersion"]) is int and value["schemaVersion"] == 1 and value["purpose"] == "wuying-sdk-promotion",
+    require(type(value["schemaVersion"]) is int and value["schemaVersion"] == 2 and value["purpose"] == project.DISPATCH_EVENT,
             "凭证用途或版本非法")
+    validate_actor(value["promotionActor"])
     require(value["targetRepository"] == REPOSITORY and value["targetBranch"] == "main", "凭证目标非法")
     parse_run_url(value["promotionRunUrl"])
     for field in ("internalCommit", "internalTree", "publicTree", "publicBase",
@@ -188,9 +231,10 @@ def pr_body(receipt):
 
 
 def candidate_commit(directory, receipt):
-    env = {"GIT_AUTHOR_NAME": "wuying-sdk-promotion[bot]", "GIT_COMMITTER_NAME": "wuying-sdk-promotion[bot]",
-           "GIT_AUTHOR_EMAIL": "wuying-sdk-promotion[bot]@users.noreply.github.com",
-           "GIT_COMMITTER_EMAIL": "wuying-sdk-promotion[bot]@users.noreply.github.com",
+    actor = validate_actor(receipt["promotionActor"])
+    email = actor + "@users.noreply.github.com"
+    env = {"GIT_AUTHOR_NAME": actor, "GIT_COMMITTER_NAME": actor,
+           "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_EMAIL": email,
            "GIT_AUTHOR_DATE": "@%s +0000" % receipt["sourceEpoch"],
            "GIT_COMMITTER_DATE": "@%s +0000" % receipt["sourceEpoch"]}
     return git(directory, "commit-tree", receipt["publicTree"], "-p", receipt["publicBase"],
@@ -230,6 +274,8 @@ class GitHub:
                     raise RecoveryError("GitHub 返回非法 JSON") from None
             if attempt < (2 if method == "GET" else 0):
                 time.sleep(2 ** attempt)
+        if github_network_error(result.stderr.decode(errors="replace")):
+            raise RecoveryError("GITHUB_TRANSPORT_UNAVAILABLE：GitHub API 连接失败，请回读状态")
         raise RecoveryError("GitHub 请求未确认；请回读精确对象，禁止盲目重放写入")
 
     def repo(self, method, suffix, payload=None):
@@ -252,14 +298,24 @@ class GitHub:
         raise RecoveryError("PR 分页超过回读上限")
 
 
-def exact_pr(pulls, receipt, candidate):
-    matches = [item for item in pulls if item.get("head", {}).get("ref") == promotion_branch(receipt)
-               and item.get("head", {}).get("repo", {}).get("full_name") == REPOSITORY]
+def find_pr(pulls, receipt, branch=None):
+    # Shared refs use the candidate hash, which is unknown before recovering the historical base.
+    marker = "Aone pipeline: " + receipt["promotionRunUrl"]
+    refs = {"promote/" + identity(receipt)}
+    if branch:
+        refs.add(branch)
+    matches = [pr for pr in pulls if (pr["head"].get("repo") or {}).get("full_name") == REPOSITORY
+               and (pr["head"]["ref"] in refs or marker in (pr.get("body") or "").splitlines())]
     require(len(matches) <= 1, "同一晋级存在多个 PR")
-    if not matches:
+    return matches[0] if matches else None
+
+
+def exact_pr(pulls, receipt, candidate):
+    branch = promotion_branch(receipt, candidate)
+    pr = find_pr(pulls, receipt, branch)
+    if not pr:
         return None
-    pr = matches[0]
-    require(pr.get("user", {}).get("login") == "wuying-sdk-promotion[bot]"
+    require(pr["head"]["ref"] == branch and pr.get("user", {}).get("login") == receipt["promotionActor"]
             and pr.get("user", {}).get("type") == "Bot"
             and pr.get("head", {}).get("sha") == candidate
             and pr.get("base", {}).get("ref") == "main"
@@ -294,7 +350,7 @@ def write_promotion(api, receipt, candidate):
                     and p.get("head", {}).get("ref", "").startswith("promote/")
                     and (not pr or p["number"] != pr["number"]) for p in pulls), "另一个晋级 PR 尚未完成")
     base_check()
-    branch = promotion_branch(receipt)
+    branch = promotion_branch(receipt, candidate)
     existing = api.branch_sha(branch)
     require(existing in {None, candidate}, "原晋级分支内容冲突")
     if existing is None:
@@ -320,13 +376,21 @@ def write_promotion(api, receipt, candidate):
     if not pr.get("auto_merge"):
         try:
             api.request("POST", "graphql", {
-                "query": "mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE}){pullRequest{number}}}",
-                "variables": {"id": pr["node_id"]}})
+                "query": "mutation($id:ID!,$head:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE,expectedHeadOid:$head}){pullRequest{number}}}",
+                "variables": {"id": pr["node_id"], "head": candidate}})
         except RecoveryError:
             pass
+        expected_node = pr["node_id"]
         pr = exact_pr(api.pulls(), receipt, candidate)
-        require(pr is not None, "PR 回读缺失")
+        require(pr and pr.get("node_id") == expected_node, "PR 回读缺失或身份变化")
     if pr.get("merged_at"):
         return confirm_merged(api, pr, receipt, candidate)
-    require((pr.get("auto_merge") or {}).get("merge_method") == "merge", "自动合并请求未确认；请回读后继续")
+    require(pr.get("state") == "open" and pr["base"]["sha"] == receipt["publicBase"]
+            and (pr.get("auto_merge") or {}).get("merge_method") == "merge", "自动合并请求未确认；请回读后继续")
     return {"status": "awaiting-checks", "pullRequestUrl": pr["html_url"], "publicCommit": candidate}
+
+
+if __name__ == "__main__":
+    # Legacy preflight and the protected writer must use the same reviewed, single-repo binding.
+    validate_project()
+    print(INTERNAL_REPOSITORY, REPOSITORY, SHARED_ACTOR, MAINTENANCE_ACTOR or "")

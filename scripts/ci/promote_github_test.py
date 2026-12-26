@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """晋级离线回归：隔离 Git 仓库与模拟 API，不调用 GitHub 或内网服务。"""
-import copy
+import base64
 import importlib.util
 import json
 import os
@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+import promotion_recovery as p
+
 ROOT = Path(__file__).resolve().parents[2]
 REAL_GIT = shutil.which('git')
 REAL_OPENSSL = shutil.which('openssl')
@@ -19,11 +21,22 @@ spec = importlib.util.spec_from_file_location('distribution_fixtures', ROOT / 's
 f = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(f)
 
+WORKFLOW = 'on: workflow_dispatch\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n'
+INSTALLATION = {
+    'id': 2, 'app_id': 1, 'app_slug': 'wuying-team-publisher',
+    'account': {'type': 'Organization', 'login': 'wuying-team'},
+    'suspended_at': None, 'suspended_by': None, 'permissions': {'workflows': 'write'},
+}
+
 GIT_MOCK = r'''
 import json, os, subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
-args = [os.environ['PUBLIC_BARE'] if arg == 'https://github.com/wuying-team/wuying-sdk.git' else arg for arg in args]
+url = 'https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '.git'
+args = [os.environ['PUBLIC_BARE'] if arg == url else arg for arg in args]
+if any('authorization:' in arg.lower() for arg in args): raise SystemExit('禁止在 Git 参数中传递认证头')
+if 'diff' in args and args[-1].rstrip('/') == '.github/workflows':
+    if '--no-renames' not in args or os.environ.get('FAIL_WORKFLOW_DIFF') == 'true': raise SystemExit(128)
 if 'fetch' in args:
     public = 'refs/heads/main:refs/remotes/origin/main' in args
     key = 'public' if public else 'internal'
@@ -60,11 +73,18 @@ raise SystemExit(result.returncode)
 '''
 
 CURL_MOCK = r'''
-import json, os, subprocess, sys
+import base64, json, os, subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
 url = next(arg for arg in args if arg.startswith('https://'))
 method = args[args.index('-X') + 1] if '-X' in args else 'GET'
+if '@-' not in args or any('authorization:' in arg.lower() for arg in args): raise SystemExit('认证头须经标准输入传递')
+auth = next((line for line in sys.stdin.read().splitlines() if line.startswith('Authorization: Bearer ')), '')
+if url.endswith(('/installation', '/access_tokens')):
+    signature = base64.urlsafe_b64encode(b'offline-signature').decode().rstrip('=')
+    if auth.count('.') != 2 or not auth.endswith('.' + signature): raise SystemExit('未使用模拟 App JWT')
+elif auth != 'Authorization: Bearer offline-installation-token':
+    raise SystemExit('未使用模拟安装令牌')
 state_file = Path(os.environ['PRS'])
 prs = json.loads(state_file.read_text())
 trace_file = Path(os.environ['API_TRACE'])
@@ -73,7 +93,14 @@ def trace_read(target):
     trace.append(target)
     trace_file.write_text(json.dumps(trace))
     return sum(item == target for item in trace)
-if '/access_tokens' in url:
+repository = os.environ['GITHUB_REPOSITORY']
+if method == 'GET' and url == 'https://api.github.com/repos/' + repository + '/installation':
+    trace_read('installation')
+    print(os.environ.get('INSTALLATION_RESPONSE', ''))
+    if os.environ.get('FAIL_INSTALLATION_READ') == 'true':
+        print('offline-installation-error', file=sys.stderr)
+        raise SystemExit(22)
+elif method == 'POST' and url == 'https://api.github.com/app/installations/2/access_tokens':
     with open(os.environ['WRITES'], 'a') as stream: stream.write('token\n')
     body = args[args.index('--data') + 1] if '--data' in args else ''
     with open(os.environ['TOKEN_TRACE'], 'a') as stream: stream.write(body + '\n')
@@ -121,10 +148,11 @@ elif '/pulls' in url:
             payload = json.loads(Path(args[args.index('--data-binary') + 1][1:]).read_text())
             sha = subprocess.check_output([os.environ['REAL_GIT'], '-C', os.environ['PUBLIC_BARE'],
                                            'rev-parse', 'refs/heads/' + payload['head']], text=True).strip()
-            prs = [{'state': 'open', 'user': {'type': 'Bot'}, 'body': payload['body'], 'node_id': 'PR_fixture',
-                    'html_url': 'https://github.com/wuying-team/wuying-sdk/pull/1',
-                    'head': {'sha': sha, 'ref': payload['head'], 'repo': {'full_name': 'wuying-team/wuying-sdk'}},
-                    'base': {'sha': os.environ['PUBLIC_BASE'], 'ref': 'main', 'repo': {'full_name': 'wuying-team/wuying-sdk'}}}]
+            prs = [{'state': 'open', 'body': payload['body'], 'node_id': 'PR_fixture',
+                    'user': {'type': 'Bot', 'login': os.environ.get('PROMOTION_ACTOR') or 'wuying-sdk-promotion[bot]'},
+                    'html_url': 'https://github.com/' + repository + '/pull/1',
+                    'head': {'sha': sha, 'ref': payload['head'], 'repo': {'full_name': repository}},
+                    'base': {'sha': os.environ['PUBLIC_BASE'], 'ref': 'main', 'repo': {'full_name': repository}}}]
             state_file.write_text(json.dumps(prs))
         if os.environ.get('TIMEOUT_PR') == 'true': raise SystemExit(28)
         print('{}')
@@ -138,7 +166,7 @@ else:
 
 PYTHON_MOCK = r'''
 import io, json, os, sys, urllib.request
-if sys.argv[1:] and sys.argv[1].endswith('public_projection.py'):
+if (sys.argv[1:] and sys.argv[1].endswith('public_projection.py')) or sys.argv[1:] == ['-B', 'scripts/ci/promotion_recovery.py']:
     os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *sys.argv[1:]])
 source = sys.stdin.read()
 if sys.argv[1:] != ['-'] or 'd.protected_main' not in source:
@@ -164,7 +192,7 @@ class PromotionTests(unittest.TestCase):
         self.work, self.public = self.root / 'work', self.root / 'public'
         self.internal_bare, self.public_bare = self.root / 'internal.git', self.root / 'public.git'
         self.env = {key: os.environ[key] for key in ('PATH', 'SYSTEMROOT') if key in os.environ}
-        self.env.update(HOME=str(self.root / 'home'), GIT_CONFIG_NOSYSTEM='1',
+        self.env.update(HOME=str(self.root / 'home'), GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
                         GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='core.hooksPath', GIT_CONFIG_VALUE_0='/dev/null',
                         GIT_AUTHOR_DATE='2024-01-01T00:00:00Z', GIT_COMMITTER_DATE='2024-01-01T00:00:00Z')
         Path(self.env['HOME']).mkdir()
@@ -177,6 +205,9 @@ class PromotionTests(unittest.TestCase):
             self.git('-C', str(work), 'remote', 'add', 'origin', str(bare))
             (work / '.gitignore').write_text('/scripts/\n/.ci-results/\n')
             (work / 'sample.txt').write_text('base\n')
+            (work / '.github/workflows').mkdir(parents=True)
+            (work / '.github/workflows/base.yml').write_text('name: base\n' + WORKFLOW)
+            (work / 'template.yml').write_text('name: template\n' + WORKFLOW)
             self.git('-C', str(work), 'add', '--all')
         (self.work / 'config').mkdir()
         (self.work / 'config/github-public-excludes.txt').write_text('private/\n')
@@ -194,6 +225,7 @@ class PromotionTests(unittest.TestCase):
         self.source = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
         self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
         for filename in ('scripts/ci/promote-github.sh', 'scripts/ci/public_projection.py',
+                         'scripts/ci/promotion_recovery.py', 'scripts/ci/promotion_project.py',
                          'scripts/release/node-distribution.py', 'scripts/ci/package_artifacts.py'):
             target = self.work / filename; target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / filename, target)
@@ -243,8 +275,16 @@ class PromotionTests(unittest.TestCase):
         result = subprocess.run(['bash', 'scripts/ci/promote-github.sh'], cwd=self.work, env=env,
                                 capture_output=True, text=True, timeout=60)
         self.mapping = json.loads((self.work / '.ci-results/promotion/mapping.json').read_text())
-        self.assertNotIn('offline-installation-token', json.dumps(self.mapping))
+        for marker in ('offline-installation-token', 'offline-installation-error',
+                       base64.urlsafe_b64encode(b'offline-signature').decode().rstrip('=')):
+            self.assertNotIn(marker, result.stdout + result.stderr + json.dumps(self.mapping))
         return result
+
+    def assert_ordinary_token(self):
+        self.assertIs(self.mapping['workflowsChanged'], False)
+        self.assertNotIn('installation', json.loads(self.api_trace.read_text()))
+        self.assertEqual(json.loads(self.token_trace.read_text()), {
+            'repositories': ['wuying-sdk'], 'permissions': {'contents': 'write', 'pull_requests': 'write'}})
 
     def test_default_used_preflight_has_no_token_or_remote_writes(self):
         result = self.run_promotion()
@@ -254,6 +294,7 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(self.mapping['excludedPathCount'], 1)
         self.assertEqual(self.mapping['excludedFileCount'], 1)
         self.assertTrue(self.mapping['dryRun'])
+        self.assertIs(self.mapping['workflowsChanged'], False)
         # dry-run 不签发凭据，也不做任何 GitHub API 调用，避免匿名共享配额 403。
         self.assertEqual(self.writes.read_text(), '')
         self.assertEqual(json.loads(self.api_trace.read_text()), [])
@@ -266,17 +307,144 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(preflight.returncode, 0, preflight.stderr)
         self.assertEqual(self.mapping['publicBranch'], 'promote/' + self.mapping['publicCommit'])
         self.assertEqual(self.writes.read_text(), '')
-        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor)
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor, WORKFLOWS_CHANGED='true', workflows_changed='true')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
         self.assertEqual(self.mapping['publicBranch'], 'promote/' + self.mapping['publicCommit'])
-        request = json.loads(self.token_trace.read_text())
-        self.assertEqual(request['permissions'], {'contents': 'write', 'pull_requests': 'write'})
+        self.assert_ordinary_token()
         candidate = self.mapping['publicCommit']
         self.assertEqual(self.git('-C', str(self.public_bare), 'show', '-s', '--format=%an', candidate), actor)
         pr = json.loads(self.prs.read_text())[0]
+        self.assertEqual(pr['user']['login'], actor)
         self.assertEqual(pr['head']['ref'], 'promote/' + candidate)
         self.assertEqual(pr['head']['sha'], candidate)
+        fields = ('internalCommit', 'internalTree', 'publicTree', 'publicBase', 'projectionPolicySha256')
+        receipt = {key: self.mapping[key] for key in fields}
+        receipt.update(promotionActor=actor, promotionRunUrl=self.mapping['pipelineUrl'],
+                       sourceEpoch=int(self.git('-C', str(self.work), 'show', '-s', '--format=%ct', self.source)))
+        self.assertEqual(p.candidate_commit(self.public_bare, receipt), candidate)
+
+    def commit_workflow_fixture(self):
+        self.git('-C', str(self.work), 'add', '--all')
+        self.git('-C', str(self.work), 'commit', '-qm', 'Update workflow fixture')
+        self.source = self.git('-C', str(self.work), 'rev-parse', 'HEAD')
+        self.git('-C', str(self.work), 'push', '-q', 'origin', 'master')
+        self.env.update(SOURCE_SHA=self.source, EXPECTED_SOURCE_SHA=self.source)
+
+    def assert_workflow_promotion(self, actor, path):
+        installation = {**INSTALLATION, 'app_slug': actor.removesuffix('[bot]')}
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor, INSTALLATION_RESPONSE=json.dumps(installation),
+                                    WORKFLOWS_CHANGED='false', workflows_changed='false')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
+        self.assertIs(self.mapping['workflowsChanged'], True)
+        self.assertEqual(json.loads(self.api_trace.read_text()).count('installation'), 1)
+        self.assertEqual(json.loads(self.token_trace.read_text()), {
+            'repositories': [self.env['GITHUB_REPOSITORY'].split('/')[1]],
+            'permissions': {'contents': 'write', 'pull_requests': 'write', 'workflows': 'write'}})
+        self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
+        self.assertEqual(json.loads(self.prs.read_text())[0]['user']['login'], actor)
+        self.assertEqual(self.git('-C', str(self.public_bare), 'show', self.mapping['publicBranch'] + ':' + path),
+                         (self.work / path).read_text().strip())
+
+    def test_shared_app_workflow_change_preflight_and_promotion(self):
+        actor = 'wuying-team-publisher[bot]'
+        path = '.github/workflows/fixture.yml'
+        (self.work / path).write_text(WORKFLOW)
+        self.commit_workflow_fixture()
+        result = self.run_promotion(PROMOTION_ACTOR=actor)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['status'], 'preflight-passed')
+        self.assertIs(self.mapping['workflowsChanged'], True)
+        self.assertIn('需要 Workflows 写权限', result.stdout)
+        self.assertIn('未核实授权', result.stdout)
+        self.assertEqual(json.loads(self.api_trace.read_text()), [])
+        self.assertEqual(self.writes.read_text(), '')
+        self.assert_workflow_promotion(actor, path)
+        self.assertEqual(self.mapping['publicBranch'], 'promote/' + self.mapping['publicCommit'])
+
+    def test_other_team_repository_requires_its_own_reviewed_binding(self):
+        actor = 'wuying-team-publisher[bot]'
+        path = '.github/workflows/base.yml'
+        (self.work / path).write_text(WORKFLOW)
+        self.commit_workflow_fixture()
+        self.env.update(GITHUB_REPOSITORY='wuying-team/fixture-tools', AONE_SOURCE_REPOSITORY='fixture/tools',
+                        AONE_PIPELINE_URL='https://code.alibaba-inc.com/fixture/tools/ci/pipelines/1/runs/123')
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('公开目标仓库不匹配', result.stderr)
+        # Reuse the same entry with the second repo's own adapter, not SDK credentials or run inputs.
+        (self.work / 'scripts/ci/promotion_project.py').write_text(
+            'INTERNAL_REPOSITORY = "fixture/tools"\nREPOSITORY = "wuying-team/fixture-tools"\nMAINTENANCE_ACTOR = None\n')
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR='wuying-sdk-promotion[bot]')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('PROMOTION_ACTOR', result.stderr)
+        result = self.run_promotion(execute=True, PROMOTION_ACTOR=actor,
+                                    AONE_PIPELINE_URL='https://code.alibaba-inc.com/ytz/wuying-sdk/ci/pipelines/1/runs/123')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('运行来源链接不匹配', result.stderr)
+        self.assertEqual(json.loads(self.api_trace.read_text()), [])
+        self.assertEqual(self.writes.read_text(), '')
+        self.assert_workflow_promotion(actor, path)
+        self.assertEqual(self.mapping['pullRequestUrl'], 'https://github.com/wuying-team/fixture-tools/pull/1')
+
+    def test_dedicated_app_can_edit_workflow_with_permission(self):
+        path = '.github/workflows/base.yml'
+        (self.work / path).write_text(WORKFLOW)
+        self.commit_workflow_fixture()
+        self.assert_workflow_promotion('wuying-sdk-promotion[bot]', path)
+
+    def test_workflow_change_rejects_unapproved_or_unverified_installation(self):
+        (self.work / '.github/workflows/fixture.yml').write_text(WORKFLOW)
+        self.commit_workflow_fixture()
+        responses = [json.dumps({**INSTALLATION, **patch}) for patch in (
+            {'permissions': {}}, {'permissions': {'workflows': 'read'}}, {'id': 3}, {'id': '2'}, {'app_id': 3},
+            {'app_slug': 'wuying-sdk-promotion'}, {'suspended_at': '2024-01-01T00:00:00Z'},
+            {'account': {'type': 'User', 'login': 'wuying-team'}}, {'account': {'type': 'Organization', 'login': 'other'}},
+        )]
+        responses.extend([json.dumps({k: v for k, v in INSTALLATION.items() if k != 'suspended_at'}), 'not-json', None])
+        for response in responses:
+            with self.subTest(response=response):
+                self.api_trace.write_text('[]')
+                result = self.run_promotion(execute=True, PROMOTION_ACTOR='wuying-team-publisher[bot]',
+                                            INSTALLATION_RESPONSE=response or json.dumps(INSTALLATION),
+                                            FAIL_INSTALLATION_READ='true' if response is None else 'false')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Workflows', result.stderr)
+                self.assertIn('组织批准', result.stderr)
+                self.assertEqual(self.mapping['status'], 'failed-workflow-check')
+                self.assertIs(self.mapping['workflowsChanged'], True)
+                self.assertEqual(json.loads(self.api_trace.read_text()), ['installation'])
+                self.assertEqual(self.writes.read_text(), '')
+
+    def test_workflow_moves_and_deletion_use_projected_paths(self):
+        def preflight(changed):
+            self.commit_workflow_fixture()
+            result = self.run_promotion(PROMOTION_ACTOR='wuying-team-publisher[bot]')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIs(self.mapping['workflowsChanged'], changed)
+
+        workflow = self.work / '.github/workflows/base.yml'
+        moved = workflow.rename(self.work / 'moved.yml')
+        preflight(True)
+        moved.rename(workflow)
+        policy = self.work / 'config/github-public-excludes.txt'
+        policy.write_text('private/\n.github/workflows/\n')
+        preflight(True)
+        (self.work / 'template.yml').rename(workflow.with_name('import.yml'))
+        policy.write_text('private/\n.github/workflows/import.yml\n')
+        preflight(False)
+        policy.write_text('private/\n')
+        preflight(True)
+        self.assertEqual(json.loads(self.api_trace.read_text()), [])
+        self.assertEqual(self.writes.read_text(), '')
+
+    def test_workflow_diff_error_blocks_before_api(self):
+        result = self.run_promotion(execute=True, FAIL_WORKFLOW_DIFF='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.mapping['status'], 'failed-workflow-check')
+        self.assertEqual(json.loads(self.api_trace.read_text()), [])
+        self.assertEqual(self.writes.read_text(), '')
 
     def test_shared_app_auto_merge_binds_head_and_reports_safe_errors(self):
         result = self.run_promotion(execute=True, PROMOTION_ACTOR='wuying-team-publisher[bot]', AUTO_MERGE_ERROR='true',
@@ -358,6 +526,23 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.mapping['status'], 'preflight-passed')
 
+    def test_invalid_actor_or_github_source_stops_before_writes(self):
+        github_source = {'PROMOTION_BACKEND': 'github', 'AONE_SOURCE_REPOSITORY': 'ytz/wuying-sdk'}
+        github_actor = {'PROMOTION_BACKEND': 'github', 'PROMOTION_ACTOR': 'wuying-team-publisher[bot]'}
+        for extra, field in [
+            ({'PROMOTION_ACTOR': 'unlisted[bot]'}, 'PROMOTION_ACTOR'),
+            ({**github_source, 'PROMOTION_ACTOR': 'unlisted[bot]'}, 'PROMOTION_ACTOR'),
+            (github_source, 'PROMOTION_ACTOR'),
+            (github_actor, 'AONE_SOURCE_REPOSITORY'),
+            ({**github_actor, 'AONE_SOURCE_REPOSITORY': 'other/wuying-sdk'}, 'AONE_SOURCE_REPOSITORY'),
+        ]:
+            with self.subTest(extra=extra):
+                result = self.run_promotion(execute=True, **extra)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(field, result.stderr)
+                self.assertEqual(self.mapping['status'], 'failed-validating')
+                self.assertEqual(self.writes.read_text(), '')
+
     def test_only_current_master_tip_is_accepted(self):
         result = self.run_promotion()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -372,6 +557,7 @@ class PromotionTests(unittest.TestCase):
     def test_execute_only_creates_pr_and_exact_rerun_reuses_objects(self):
         result = self.run_promotion(execute=True, TIMEOUT_PUSH='true', TIMEOUT_PR='true')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_ordinary_token()
         self.assertEqual(self.mapping['status'], 'pr-confirmed-awaiting-checks')
         self.assertEqual(self.git('-C', str(self.public_bare), 'rev-parse', self.mapping['publicCommit'] + '^{tree}'),
                          self.mapping['publicTree'])
@@ -381,6 +567,12 @@ class PromotionTests(unittest.TestCase):
         self.assertIn('Projection-Policy: sha256:' + self.mapping['projectionPolicySha256'], message)
         self.assertEqual(self.writes.read_text().splitlines(), ['token', 'branch', 'pr'])
         self.assertEqual(self.run_promotion(execute=True).returncode, 0)
+        prs = json.loads(self.prs.read_text())
+        prs[0]['user']['login'] = 'wuying-team-publisher[bot]'
+        self.prs.write_text(json.dumps(prs))
+        result = self.run_promotion(execute=True, ENABLE_AUTO_MERGE='true')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.mapping['status'], 'failed-branch-confirmed')
         self.assertEqual(self.writes.read_text().splitlines().count('branch'), 1)
         self.assertEqual(self.writes.read_text().splitlines().count('pr'), 1)
         self.assertNotIn('auto-merge', self.writes.read_text())

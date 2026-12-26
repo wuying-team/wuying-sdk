@@ -73,8 +73,9 @@ class BatchTests(unittest.TestCase):
             filename = slot + '-1.0.0' + suffix
             data = ('真实制品替身-' + slot).encode()
             if unit in ('node', 'cli'):
+                compiled = ('var x="' + Q + '";const info={sdkBuild:x};').encode()
                 sdk = {'package.json': b.json_bytes({'name': b.d.PUBLIC_NAME, 'version': '1.0.0', 'exports': {'.': './dist/index.mjs'}}),
-                       **{name: b'compiled fixture' for name in ('dist/index.js', 'dist/index.mjs', 'dist/index.d.ts', 'dist-browser/index.mjs')}}
+                       **{name: compiled for name in ('dist/index.js', 'dist/index.mjs', 'dist/index.d.ts', 'dist-browser/index.mjs')}}
                 files = {**sdk, 'README.md': data}
                 if unit == 'cli':
                     files = {'package.json': b.json_bytes({'name': b.d.PUBLIC_CLI_NAME, 'version': '1.0.0',
@@ -135,9 +136,10 @@ class BatchTests(unittest.TestCase):
             state = {'release': None, 'tag': None}
             with patch.object(b.d, 'Registry') as registry, patch.object(b, 'optional', side_effect=lambda api, path:
                        state['release'] if path.startswith('releases/') else state['tag']):
-                registry.return_value.package.return_value = {'versions': {}}
+                registry.return_value.package.return_value = {'versions': {}, 'dist-tags': {}}
                 b.reauthorization_channels(object(), plan, mapping, directory)
-                registry.return_value.package.return_value = {'versions': {'1.0.0': {}}}
+                registry.return_value.package.return_value = {'dist-tags': {'latest': '1.0.0'},
+                    'versions': {'1.0.0': {'name': b.d.PUBLIC_CLI_NAME, 'version': '1.0.0'}}}
                 registry.return_value.download.return_value = package
                 b.reauthorization_channels(object(), plan, mapping, directory)
                 registry.return_value.download.return_value = b'old-source-package'
@@ -156,6 +158,104 @@ class BatchTests(unittest.TestCase):
                 registry.return_value.package.side_effect = ValueError('network failure')
                 with self.assertRaisesRegex(ValueError, 'network failure'):
                     b.reauthorization_channels(object(), plan, mapping, directory)
+
+    def test_mixed_renewal_checks_both_registrations_before_upload_and_preserves_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            plan, mapping, bundle, _ = self.bundle(root, ('js-sdk', 'cli', 'go-mobile'))
+            for package in b.npm_units(plan):
+                package['distribution'] = {'npm': True, 'githubRelease': True,
+                                           'npmRegistry': b.d.PUBLIC_REGISTRY, 'npmTag': 'latest'}
+            data = b.json_bytes(plan)
+            (root / 'releases' / (BATCH + '.json')).write_bytes(data)
+            base = '9' * 40
+            path = f'releases/reauthorizations/{BATCH}/{base}.json'
+            record = b.json_bytes({'schemaVersion': 1, 'purpose': 'reauthorize-unpublished-js-cli-go-mobile',
+                                  'batchId': BATCH, 'preparation': {'sourceCommit': base}, 'planSha256': b.d.digest(data)})
+            (root / path).parent.mkdir(parents=True)
+            (root / path).write_bytes(record)
+            request = b.authorization.renewal_record(path, record, data)
+            sources = {row['unit']: {'directory': root / 'inputs' / row['unit'], 'id': row['artifactId'],
+                                     'name': row['artifactName']} for row in bundle['artifacts']}
+            args = SimpleNamespace(output=root / 'prepared', node_audit=root / 'node.json', cli_audit=root / 'cli.json',
+                                   audit=root / 'audit.json', commit=Q, batch=BATCH, branch='main', run_id='100',
+                                   check_public_copy=False)
+            packages, uploads = {}, []
+
+            class Registry:
+                def package(self, name):
+                    if name not in packages:
+                        return {'dist-tags': {}, 'versions': {}}
+                    return {'dist-tags': {'latest': '1.0.0'}, 'versions': {'1.0.0': {'name': name, 'version': '1.0.0'}}}
+
+                def download(self, value):
+                    return packages[value['name']]
+
+                def publish(self, archive):
+                    raw = archive.read_bytes()
+                    name = json.loads(b.d.archive_files(raw)['package.json'])['name']
+                    uploads.append(name)
+                    packages[name] = raw
+
+            def git(*args):
+                if args[0] == 'status': return ''
+                return mapping['publicTree'] if args[-1] == 'HEAD^{tree}' else Q
+
+            env = {'GITHUB_REPOSITORY': b.d.REPOSITORY, 'NPM_PUBLISH_ENABLED': 'true',
+                   'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://fixture.invalid', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'synthetic'}
+            with patch.dict(os.environ, env, clear=True), patch.object(b, 'ROOT', root), patch.object(b, 'write_gate'), \
+                 patch.object(b.d, 'git', side_effect=git), patch.object(b.d, 'GitHub'), patch.object(b.d, 'distribution_plan'), \
+                 patch.object(b.d, 'github_gate', side_effect=lambda *a, **kw: mapping_fixture()) as gate, \
+                 patch.object(b.authorization, 'detect_request', return_value=request), patch.object(b, 'optional', return_value=None), \
+                 patch.object(b, 'download_sources', return_value=sources), patch.object(b.d, 'Registry', return_value=Registry()), \
+                 patch.object(b.d, 'command', return_value=b'11.5.2'), patch.object(b.d.artifacts, 'npm_consumer') as consumer, \
+                 patch.object(b, 'verify_release', return_value={'id': 12, 'html_url': 'https://fixture.invalid/release'}):
+                b.preflight(args)
+                self.assertEqual(gate.call_args.kwargs['required_units'], {'js-sdk', 'cli', 'go-mobile'})
+                manifest = b.d.read_json(args.output / 'release-manifest.json')
+                binding = {'path': path, 'sourceCommit': base, 'planSha256': b.d.digest(data), 'sha256': b.d.digest(record)}
+                self.assertEqual(manifest['reauthorization'], binding)
+                self.assertEqual({row['unit'] for row in manifest['artifacts']}, {'node', 'cli', 'go', 'android', 'ios'})
+                for name in (b.d.PUBLIC_CLI_NAME, b.d.PUBLIC_NAME):
+                    packages[name] = b'foreign'
+                    with self.assertRaisesRegex(ValueError, '其他来源发布'):
+                        b.publish_node(args)
+                    self.assertFalse(uploads)
+                    packages.clear()
+                b.publish_node(args)
+                self.assertEqual(uploads, [b.d.PUBLIC_NAME, b.d.PUBLIC_CLI_NAME])
+                for audit in (args.node_audit, args.cli_audit):
+                    self.assertEqual(b.d.read_json(audit)['status'], 'verified')
+                    self.assertEqual(b.d.read_json(audit)['reauthorization'], binding)
+                b.publish_node(args)
+                self.assertEqual(uploads, [b.d.PUBLIC_NAME, b.d.PUBLIC_CLI_NAME])
+                self.assertEqual(b.d.read_json(args.cli_audit)['status'], 'verified-existing')
+                b.verify_npm(args)
+                self.assertEqual([call.args[0] for call in consumer.call_args_list], ['node', 'cli'])
+                b.finish(args)
+                receipt = b.d.read_json(args.audit)
+                self.assertEqual(receipt['reauthorization'], binding)
+                self.assertEqual(set(receipt['units'][2]['channels']), {'githubRelease'})
+
+    def test_mixed_renewal_rejects_missing_mobile_and_wrong_build_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            plan, mapping, manifest, directory = self.bundle(Path(temporary), ('js-sdk', 'cli', 'go-mobile'))
+            mapping['reauthorization'] = {'planSha256': manifest['planSha256']}
+            with patch.object(b.d, 'Registry') as registry, patch.object(b, 'optional', return_value=None):
+                registry.return_value.package.return_value = {'versions': {}, 'dist-tags': {}}
+                with patch.object(b.d, 'read_json', return_value={**manifest, 'artifacts': manifest['artifacts'][:-1]}):
+                    with self.assertRaisesRegex(ValueError, '唯一的原批次制品'):
+                        b.reauthorization_channels(object(), plan, mapping, directory)
+                real = b.d.archive_files
+                for field, changed in [('dist/index.js', ('var x="' + Q + '-dirty";var y="' + Q + '";({sdkBuild:x})').encode()),
+                                       ('src/sdk-build.json', b.json_bytes({'revision': S, 'includesUncommittedSource': False}))]:
+                    def invalid(raw):
+                        files = real(raw)
+                        if field in files: files[field] = changed
+                        return files
+                    with self.subTest(field=field), patch.object(b.d, 'archive_files', side_effect=invalid):
+                        with self.assertRaisesRegex(ValueError, '干净构建身份'):
+                            b.reauthorization_channels(object(), plan, mapping, directory)
 
     def test_a_source_without_a_new_release_request_cannot_reuse_an_old_plan(self):
         plan = plan_fixture(('cli',))

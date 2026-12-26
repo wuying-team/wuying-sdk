@@ -16,7 +16,7 @@ def write_from_event(event, env, *, api=None, public_key=p.PUBLIC_KEY):
     event_name = env.get("GITHUB_EVENT_NAME")
     p.require(event_name in {"workflow_dispatch", "repository_dispatch"}, "晋级事件类型非法")
     if event_name == "repository_dispatch":
-        p.require(event.get("action") == "wuying-sdk-promotion", "晋级 dispatch 用途非法")
+        p.require(event.get("action") == p.project.DISPATCH_EVENT, "晋级 dispatch 用途非法")
     inputs = event.get("inputs" if event_name == "workflow_dispatch" else "client_payload")
     p.require(isinstance(inputs, dict) and set(inputs) == {"candidate_sha", "candidate_ref", "receipt", "signature"},
               "晋级事件字段非法")
@@ -27,6 +27,9 @@ def write_from_event(event, env, *, api=None, public_key=p.PUBLIC_KEY):
     except (ValueError, TypeError):
         raise p.RecoveryError("晋级事件编码非法") from None
     p.verify_receipt(receipt, signature, public_key)
+    actor = p.validate_actor(env.get("PROMOTION_ACTOR"))
+    p.require(actor == receipt["promotionActor"], "受保护的 GitHub 晋级身份与签名凭证不一致")
+    p.require(env.get("GITHUB_SHA") == receipt["publicBase"], "工作流使用的受信版本与公开基线不同")
     p.require(inputs["candidate_ref"] == p.staging_branch(receipt)
               and p.SHA.fullmatch(inputs["candidate_sha"]), "候选分支或 SHA 非法")
     api = api or p.GitHub()
@@ -42,16 +45,18 @@ def write_from_event(event, env, *, api=None, public_key=p.PUBLIC_KEY):
                   and p.git(directory, "rev-parse", "origin/main^{tree}") == receipt["previousPublicTree"],
                   "公开基线存在投影之外的变更")
         p.validate_candidate(directory, receipt, inputs["candidate_sha"])
+        changed = p.workflows_changed(directory, receipt["previousPublicTree"], receipt["publicTree"])
         p.validate_receipt(receipt)
         # Candidate objects are only read via Git plumbing; no checkout, imports, build or hooks.
-        if env.get("GITHUB_APP_PRIVATE_KEY"):
-            from bootstrap_github import installation_token
-            os.environ["GH_TOKEN"] = installation_token(env)
-        else:
-            raise p.RecoveryError("尚未配置受保护的 Promotion Bot 凭据")
+        p.require(env.get("GITHUB_APP_PRIVATE_KEY"), "尚未配置受保护的 Promotion Bot 凭据")
+        from bootstrap_github import BootstrapError, installation_token
+        try:
+            os.environ["GH_TOKEN"] = installation_token(env, promotion_actor=actor, workflows_changed=changed)
+        except BootstrapError as error:
+            raise p.RecoveryError(str(error)) from None
         result = p.write_promotion(api, receipt, inputs["candidate_sha"])
-    return {**receipt, **result, "schemaVersion": 2, "publicCommit": inputs["candidate_sha"],
-            "publicBranch": p.promotion_branch(receipt), "pipelineUrl": receipt["promotionRunUrl"],
+    return {**receipt, **result, "schemaVersion": 2, "publicCommit": inputs["candidate_sha"], "workflowsChanged": changed,
+            "publicBranch": p.promotion_branch(receipt, inputs["candidate_sha"]), "pipelineUrl": receipt["promotionRunUrl"],
             "runId": str(p.parse_run_url(receipt["promotionRunUrl"])[1]), "triggerMode": "USED",
             "agentTaskApproved": False, "expectedSourceSha": receipt["internalCommit"],
             "receiptSha256": p.digest(p.canonical(receipt)), "githubEvent": event_name,

@@ -354,6 +354,9 @@ if (!promotionWorkflow.includes('  workflow_dispatch:')
     || !promotionWorkflow.includes('types: [wuying-sdk-promotion]')
     || !promotionWorkflow.includes("if: github.ref == 'refs/heads/main' && vars.PROMOTION_BACKEND == 'github'")
     || !promotionWorkflow.includes('environment: promotion-bot')
+    || !promotionWorkflow.includes('PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR }}')
+    || !promotionWorkflow.includes('GITHUB_APP_PRIVATE_KEY: ${{ secrets.WUYING_GITHUB_APP_PRIVATE_KEY }}')
+    || promotionWorkflow.includes('WUYING_GITHUB_TRANSPORT_APP_')
     || !/^  group: github-promotion$/m.test(promotionWorkflow)
     || !promotionWorkflow.includes('cancel-in-progress: false')
     || !promotionWorkflow.includes('ref: ${{ github.sha }}')
@@ -402,7 +405,7 @@ if (!promotionPolicy.includes("name: Promotion eligibility")
     || !promotionPolicy.includes('test "$AUTHOR_LOGIN" = "$PROMOTION_ACTOR"')
     || !promotionPolicy.includes('HEAD_SHA: ${{ github.event.pull_request.head.sha }}')
     || !promotionPolicy.includes(`if [[ "$PROMOTION_ACTOR" != 'wuying-sdk-promotion[bot]' ]]; then
-            [[ "$PROMOTION_ACTOR" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\\[bot\\]$ ]] || exit 1
+            test "$PROMOTION_ACTOR" = 'wuying-team-publisher[bot]'
             [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
             test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
           fi`)
@@ -452,6 +455,21 @@ const promotionCall = job(certification, 'promote-github');
 const promotionPreflight = await aone('include/jobs/promote-github.yaml');
 const promotionPlan = job(promotion, 'promotion-plan');
 const promotionWriter = job(promotion, 'promote-github');
+const [legacyWriter, transportWriter = ''] = promotionWriter.split('      - name: "传输公开候选');
+const actorBinding = "PROMOTION_ACTOR: \"${{vars.WUYING_SDK_PROMOTION_ACTOR ?: ''}}\"";
+const admission = await aone('promotion-admission.yml');
+if (![promotionPreflight, promotionWriter, admission].every(text => text.includes(actorBinding)
+    && text.includes('AONE_SOURCE_REPOSITORY: "${{git.repo}}"')
+    && text.includes("PROMOTION_BACKEND: \"${{vars.PROMOTION_BACKEND ?: 'legacy'}}\""))
+    || /secrets\./.test(admission)
+    || !legacyWriter.includes("when: ${{envs.PROMOTION_BACKEND == 'legacy'}}")
+    || legacyWriter.includes('WUYING_GITHUB_TRANSPORT_APP_')
+    || !transportWriter.includes("when: ${{envs.PROMOTION_BACKEND == 'github'}}")
+    || /secrets\.(?!WUYING_GITHUB_TRANSPORT_APP_)/.test(transportWriter)
+    || !['ID', 'INSTALLATION_ID', 'PRIVATE_KEY'].every(key =>
+      transportWriter.includes(`GITHUB_APP_${key}: "\${{secrets.WUYING_GITHUB_TRANSPORT_APP_${key}}}"`))) {
+  violations.push('promotion: admission, legacy writer and GitHub transport require separate identities');
+}
 if (/^triggers:/m.test(promotion) || !promotionCall.includes('needs: [certification]')
     || !promotionCall.includes('uses: use-pipeline')
     || !promotionCall.includes('path: .aoneci/promote-github.yml')
@@ -466,6 +484,7 @@ if (/^triggers:/m.test(promotion) || !promotionCall.includes('needs: [certificat
     || !promotionPlan.includes('path: .ci-results/certification')
     || !promotionPlan.includes('cert=.ci-results/certification/certification.json')
     || !promotionPlan.includes('test "${{pipeline.inst.triggerMode}}" = USED')
+    || !promotionPlan.includes('--repository "${{git.repo}}"')
     || promotionPlan.includes('promotion-v2/certification/certification.json')
     || /secrets\./.test(promotionPlan)
     || !promotionWriter.includes('needs: [promotion-preflight]')

@@ -127,7 +127,38 @@ def b64url(value):
     return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
 
-def installation_token(env, *, permissions=None):
+def installation_token(env, *, permissions=None, promotion_actor=None, workflows_changed=False):
+    require(permissions is None or promotion_actor is None, "传输与晋级令牌角色互斥")
+    require(type(workflows_changed) is bool, "workflows_changed 必须是布尔值")
+    require(not workflows_changed or promotion_actor is not None, "workflows_changed=True 仅适用于晋级 actor")
+    recovery = permissions is not None or promotion_actor is not None
+    if recovery:
+        import promotion_recovery as p
+
+        repository = p.REPOSITORY
+        require(isinstance(repository, str), "恢复目标仓库配置无效")
+        owner, _, name = repository.partition("/")
+        require(owner == "wuying-team" and name not in (".", "..")
+                and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name),
+                "恢复目标必须是 wuying-team 下的单个仓库")
+        actors = (p.SHARED_ACTOR, p.MAINTENANCE_ACTOR)
+        if permissions is not None:
+            requested = {"contents": "write", "pull_requests": "read"}
+            transport_grants = {**requested, "workflows": "write"}
+            if permissions == transport_grants:
+                requested = transport_grants
+            else:
+                require(permissions == requested, "传输令牌权限集合不匹配")
+        else:
+            require(isinstance(promotion_actor, str) and promotion_actor in actors,
+                    "晋级 actor 不在本仓白名单中")
+            requested = {"contents": "write", "pull_requests": "write"}
+            if workflows_changed:
+                requested["workflows"] = "write"
+    else:
+        name = REPOSITORY.split("/")[1]
+        requested = {"contents": "write", "pull_requests": "write", "workflows": "write"}
+
     # 私钥仅在内存和匿名管道中使用，不写文件，不通过命令行参数传递。
     app_id = env.get("GITHUB_APP_ID", "")
     installation = env.get("GITHUB_APP_INSTALLATION_ID", "")
@@ -152,19 +183,32 @@ def installation_token(env, *, permissions=None):
         if write_fd is not None:
             os.close(write_fd)
     api = GitHubAPI(unsigned + "." + b64url(result.stdout))
-    if permissions is not None:
-        expected = {"contents": "write", "pull_requests": "read", "workflows": "write"}
-        require(permissions == expected, "传输令牌权限集合不匹配")
+    if recovery:
         app = api.request("GET", "/app")
-        actual = app.get("permissions", {})
-        require(app.get("slug") != "wuying-sdk-promotion"
-                and {k: v for k, v in actual.items() if k != "metadata"} == expected
-                and actual.get("metadata", "read") == "read",
-                "传输 App 必须独立且仅有 Contents/Workflows 写权限和 PR 读权限")
+        slug = app.get("slug") if isinstance(app, dict) else None
+        require(isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", slug),
+                "无法确认 GitHub App 身份")
+        actor = slug + "[bot]"
+        if permissions is not None:
+            require(actor != "wuying-sdk-promotion[bot]" and actor not in actors,
+                    "传输 App 必须独立于晋级 App")
+            require(app.get("permissions") in (transport_grants, {**transport_grants, "metadata": "read"}),
+                    "传输 App 必须仅有 Contents/Workflows 写权限和 PR 读权限，请核实配置及组织批准情况")
+        else:
+            require(actor == promotion_actor, "晋级 App 与准入 actor 不匹配")
+        target = api.request("GET", "/repos/" + repository + "/installation")
+        account = target.get("account") if isinstance(target, dict) else None
+        require(isinstance(account, dict) and account.get("type") == "Organization"
+                and account.get("login") == owner and type(target.get("id")) is int
+                and str(target["id"]) == installation, "GitHub App installation 与目标组织或仓库不匹配")
+        require(target.get("suspended_at") is None and target.get("suspended_by") is None,
+                "GitHub App installation 已暂停")
+        if requested.get("workflows") == "write":
+            granted = target.get("permissions")
+            require(isinstance(granted, dict) and granted.get("workflows") == "write",
+                    "GitHub App installation 缺少 Workflows 写权限，请组织管理员显式批准")
     response = api.request("POST", "/app/installations/" + installation + "/access_tokens", {
-        "repositories": [REPOSITORY.split("/")[1]],
-        "permissions": permissions if permissions is not None else
-        {"contents": "write", "pull_requests": "write", "workflows": "write"}})
+        "repositories": [name], "permissions": requested})
     token = response.get("token") if isinstance(response, dict) else None
     require(isinstance(token, str) and bool(token), "未取得 installation token")
     return token

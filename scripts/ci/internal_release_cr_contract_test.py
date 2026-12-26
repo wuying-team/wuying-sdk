@@ -18,6 +18,16 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertIn("完整内网检出", agents)
         for command in ("inspect --run-url", "resume --run-url", "status --run-url"):
             self.assertIn(command, skill)
+        entry = "python3 scripts/ci/recover_github_promotion.py "
+        commands = {part.removeprefix(entry) for part in skill.split("`") if part.startswith(entry)}
+        self.assertEqual(commands, {
+            "inspect", "inspect --run-url '<URL>'", "resume --run-url '<URL>'", "status --run-url '<URL>'",
+        })
+        self.assertIn("Pin `requestedRunUrl` from `inspect` verbatim as `<URL>`", skill)
+        self.assertIn("use only `inspect` or `status`", skill)
+        self.assertIn("Only `eligible` with explicit authorization permits new remote writes", skill)
+        self.assertIn("`awaiting-checks`: read-only", skill)
+        self.assertIn("stop writes and read back", skill)
         self.assertIn("does not authorize changing source", skill)
         self.assertIn("No additional routine confirmation", skill)
         self.assertIn("delete the journal", skill)
