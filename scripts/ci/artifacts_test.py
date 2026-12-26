@@ -748,6 +748,10 @@ class ArtifactsTests(unittest.TestCase):
                         self.assertEqual(delivery, {'schemaVersion': 1, 'version': '0.1.0', 'commit': commit,
                                                    'delivery': 'source-only-no-native-binary', 'nativeBinaryVerified': False})
 
+    def test_go_artifact_checkout_retains_promotion_history(self):
+        text = (pkg.ROOT / '.github/workflows/reusable-go.yml').read_text()
+        self.assertRegex(text, r'uses: actions/checkout@[^\n]+\n +with:\n +fetch-depth: 3\n')
+
     def test_go_tidy_compatibility_contract(self):
         for file in ('.github/workflows/reusable-go.yml', '.aoneci/include/jobs/go-sdk-check.yaml',
                      '.aoneci/include/jobs/go-sdk-compatibility.yaml'):

@@ -123,6 +123,72 @@ test('重新授权不能把混合批次或非 CLI 批次当作 CLI 恢复', asyn
   await assert.rejects(reauthorize({ root, source: SOURCE, batch: '20261224.1' }), /CLI 单独发布/);
 });
 
+async function mixedHistory(t) {
+  const root = await fixture(t), batch = '20261225.1';
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  await fragment(root, 'initial', { 'js-sdk': 'minor', cli: 'minor' });
+  const previous = await prepare(opts(root, '20261224.1', ['js-sdk', 'cli']));
+  await apply(root, previous);
+  await fragment(root, 'linked', { 'js-sdk': 'minor', 'go-mobile': 'minor' });
+  const completed = [{ ...receipt(previous), internalRunUrl: 'https://internal.example.invalid/old-run' }];
+  const report = await prepare({ root, source: commit(), batch, units: ['js-sdk', 'cli', 'go-mobile'],
+    initialVersions: { 'go-mobile': '0.1.0' }, completed, verifyEvidence: async () => {} });
+  const planPath = `releases/${batch}.json`, evidence = `.aoneci/release-evidence/${batch}.json`;
+  // First admission predates the reviewed migration from inline receipts to the private file.
+  const { completedSha256, ...preparation } = report.plan.preparation;
+  assert.equal(completedSha256, hash(encode(completed)));
+  await apply(root, { files: report.files.filter((item) => item.path !== evidence && item.path !== planPath) });
+  await put(root, planPath, encode({ ...report.plan, preparation: { ...preparation, completed } }));
+  commit();
+  await apply(root, report);
+  await put(root, 'scripts/ci/check.py', '# CI maintenance\n');
+  const renew = (source) => reauthorize({ root, batch, source, historyRef: source, operation: 'reauthorize-mixed' });
+  return { root, batch, plan: report.plan, planPath, evidence, completed, commit, renew, source: commit() };
+}
+
+test('混合重授权保留原版本和迁移后的计划，只新增一份绑定 S0 的申请', async (t) => {
+  const { root, batch, source, renew, plan, planPath, completed } = await mixedHistory(t);
+  await assert.rejects(reauthorize({ root, batch, source, historyRef: source }), /CLI 单独发布/);
+  const report = await renew(source);
+  assert.deepEqual(report.plan.packages.map((item) => item.version), ['1.1.0', '0.1.1', '0.1.0']);
+  assert.deepEqual(report.files.map((file) => file.path), [`releases/reauthorizations/${batch}/${source}.json`]);
+  const request = JSON.parse(Buffer.from(report.files[0].contentBase64, 'base64'));
+  assert.equal(request.purpose, 'reauthorize-unpublished-js-cli-go-mobile');
+  assert.equal(request.planSha256, hash(encode(plan)));
+  assert.ok(!JSON.stringify(report).includes(completed[0].internalRunUrl));
+  assert.deepEqual(await regenerate({ root, report }), report);
+  await apply(root, report);
+  const changed = [{ status: 'A', path: report.files[0].path }];
+  assert.equal(await validateGeneratedRequest({ root, base: source, changed }), true);
+  assert.deepEqual(await readFile(path.join(root, planPath)), encode(plan));
+  await assert.rejects(validateGeneratedRequest({ root, base: source, changed: [...changed, { status: 'M', path: planPath }] }), /越界/);
+  await assert.rejects(renew(source), /已有重新授权申请/);
+});
+
+test('混合重授权拒绝锁文件、私有回执、迁移摘要和原计划文案变化', async (t) => {
+  const { root, plan, planPath, evidence, completed, renew, commit } = await mixedHistory(t);
+  const lock = 'packages/cli/package-lock.json';
+  const original = await readFile(path.join(root, lock));
+  await put(root, lock, encode({ ...JSON.parse(original), dependencies: { other: '1.0.0' } }));
+  await assert.rejects(renew(commit()), /工具链已经改变/);
+  await put(root, lock, original);
+  const changed = encode([{ ...completed[0], internalRunUrl: 'https://internal.example.invalid/other' }]);
+  await put(root, evidence, changed);
+  await assert.rejects(renew(commit()), /回执缺失或摘要改变/);
+  await put(root, planPath, encode({ ...plan, preparation: { ...plan.preparation, completedSha256: hash(changed) } }));
+  await assert.rejects(renew(commit()), /回执迁移不一致/);
+  await put(root, evidence, encode(completed));
+  plan.packages[0].releaseNotes += 'edited';
+  await put(root, planPath, encode(plan));
+  await assert.rejects(renew(commit()), /改写原批次/);
+});
+
 test('v1 CLI 完成归档后不能再生成重新授权申请', async (t) => {
   const root = await fixture(t);
   await fragment(root, 'completed-cli', { cli: 'minor' });

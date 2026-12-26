@@ -114,24 +114,49 @@ def reauthorization_channels(api, plan, mapping, directory):
     """A different source's immutable objects block renewal; the same new Q may resume."""
     if not mapping.get('reauthorization'):
         return
+    authorization.renewal_purpose(plan)
     manifest = d.read_json(directory / 'release-manifest.json')
-    require(len(manifest['artifacts']) == 1 and len(plan['packages']) == 1
-            and plan['packages'][0]['unit'] == 'cli', '重新授权仅支持 CLI 单独发布')
-    selected, row = plan['packages'][0], manifest['artifacts'][0]
-    raw = (directory / row['file']).read_bytes()
-    files = d.archive_files(raw)
-    d.metadata(files, 'cli')
-    identity = json.loads(files['src/sdk-build.json'])
-    require(identity.get('revision') == mapping['publicCommit'] and identity.get('includesUncommittedSource') is False,
-            '重新授权 CLI 原包没有绑定当前 Q 的干净构建身份')
     require(mapping['reauthorization']['planSha256'] == manifest['planSha256'], '重新授权计划摘要改变')
+    rows = manifest['artifacts']
+    require(sorted((row['unit'], row['runtime'], row['artifactName']) for row in rows) == sorted(artifact_slots(plan)),
+            '重新授权缺少唯一的原批次制品')
     registry = d.Registry(d.PUBLIC_REGISTRY)
-    published = registry.package(selected['name'])['versions'].get(selected['version'])
-    if published is not None:
-        remote = registry.download(published)
-        require(d.digest(remote) == row['sha256'], '原版本已由其他来源发布，禁止重新授权覆盖')
-        remote_identity = json.loads(d.archive_files(remote)['src/sdk-build.json'])
-        require(remote_identity == identity, '远端 CLI 构建来源不同，禁止换源')
+    # Preflight the entire batch before the first upload, including a conflict on the second npm package.
+    for selected in npm_units(plan):
+        slot = SLOTS[selected['unit']][0][0]
+        row = next(item for item in rows if item['unit'] == slot)
+        raw = (directory / row['file']).read_bytes()
+        files = d.archive_files(raw)
+        package = d.metadata(files, slot)
+        require(row['releaseUnit'] == selected['unit'] and package['name'] == selected['name']
+                and package['version'] == selected['version'] and d.digest(raw) == row['sha256'], '重新授权 npm 原包不匹配')
+        if slot == 'cli':
+            identity = json.loads(files['src/sdk-build.json'])
+            require(identity.get('revision') == mapping['publicCommit'] and identity.get('includesUncommittedSource') is False,
+                    '重新授权 CLI 原包没有绑定当前 Q 的干净构建身份')
+            if len(plan['packages']) > 1:
+                bundled = json.loads(files['node_modules/@wuying-team/wuying-sdk/package.json'])
+                require(bundled['version'] == plan['packages'][0]['version'], 'CLI 内嵌 SDK 与本批 JS SDK 版本不一致')
+        else:
+            # The pinned tsup builds reference a minified variable in ClientInfo.sdkBuild.
+            # Match its value, not an unrelated occurrence of the commit in the archive.
+            for path in ('dist/index.js', 'dist/index.mjs', 'dist-browser/index.mjs'):
+                bindings = re.findall(rb'\bsdkBuild:([\w$]+)', files[path])
+                require(len(bindings) == 1 and re.findall(rb'(?<![\w$])' + re.escape(bindings[0])
+                        + rb'="([0-9a-f]{40}(?:-dirty)?)"', files[path]) == [mapping['publicCommit'].encode()],
+                        '重新授权 JS SDK 原包没有绑定当前 Q 的干净构建身份：' + path)
+        remote = registry.package(selected['name'])
+        require(all(value in remote['versions'] for value in remote['dist-tags'].values()), '既有 tag 指向未知版本')
+        latest = remote['dist-tags'].get('latest')
+        d.tag_advance(latest, selected['version'], 'latest')
+        if selected['version'] in remote['versions']:
+            published = remote['versions'][selected['version']]
+            require(published.get('name') == selected['name'] and published.get('version') == latest == selected['version'],
+                    '既有 npm 包身份或 latest 不一致，禁止重新授权覆盖')
+            data = registry.download(published)
+            require(d.digest(data) == row['sha256'], '原版本已由其他来源发布，禁止重新授权覆盖')
+            if slot == 'cli':
+                require(json.loads(d.archive_files(data)['src/sdk-build.json']) == identity, '远端 CLI 构建来源不同，禁止换源')
     release = optional(api, 'releases/tags/' + plan['releaseTag'])
     tag = optional(api, 'git/ref/tags/' + plan['releaseTag'])
     if tag is not None:

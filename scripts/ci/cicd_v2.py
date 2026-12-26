@@ -608,6 +608,7 @@ def parser() -> argparse.ArgumentParser:
     cert.add_argument("--valid-days", type=int, default=30); cert.add_argument("--output", default="-")
     verify = commands.add_parser("cert-verify")
     verify.add_argument("--file", required=True); verify.add_argument("--source-commit"); verify.add_argument("--source-tree")
+    verify.add_argument("--repository")
     verify.add_argument("--toolchain-lock", default=str(TOOLCHAIN_LOCK))
     verify.add_argument("--now"); verify.add_argument("--output", default="-")
     new = commands.add_parser("operation-new")
@@ -657,6 +658,8 @@ def main() -> int:
             cert = validate_certification(json.loads(data), source_commit=args.source_commit, source_tree=args.source_tree,
                                           now=parse_time(args.now) if args.now else utc_now(),
                                           toolchain_lock=Path(args.toolchain_lock))
+            if args.repository is not None:
+                require(cert["repository"] == args.repository, "Certification 与当前仓库不匹配")
             write_json({"schemaVersion": 1, "valid": True, "sha256": digest(data), "certification": cert}, args.output)
         elif args.command == "operation-new":
             write_json(create_operation(args), args.output)

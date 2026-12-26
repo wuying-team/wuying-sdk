@@ -97,6 +97,23 @@ class GitSelectionTests(unittest.TestCase):
         self.assertTrue(all(result['security'].values()))
         self.assertFalse(result['github']['go'] or result['github']['java'])
 
+    def test_mixed_reauthorization_alone_selects_all_release_targets_and_security(self):
+        batch = '20261224.1'
+        plan = json.dumps({'schemaVersion': 1, 'batchId': batch, 'status': 'planned', 'packages': [
+            {'unit': unit, 'publishRequired': True} for unit in ('js-sdk', 'cli', 'go-mobile')]})
+        self.write(f'releases/{batch}.json', plan)
+        base = self.commit()
+        path = f'releases/reauthorizations/{batch}/{base}.json'
+        self.write(path, json.dumps({
+            'schemaVersion': 1, 'purpose': 'reauthorize-unpublished-js-cli-go-mobile', 'batchId': batch,
+            'preparation': {'sourceCommit': base}, 'planSha256': ci.digest(plan.encode())}))
+        result = select_ci.select(base, self.commit())
+        self.assertEqual(result['changedPaths'], [path])
+        for area in ('node', 'cli', 'go', 'android', 'ios', 'release'):
+            self.assertTrue(result['github'][area], area)
+        self.assertFalse(result['github']['java'])
+        self.assertTrue(result['security'] and all(result['security'].values()))
+
     def test_documentation_certification_report_matches_executed_tasks(self):
         self.write('README.md', 'docs change\n')
         result = select_ci.select(self.base, self.commit(), certification=True)

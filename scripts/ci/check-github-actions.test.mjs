@@ -102,6 +102,8 @@ for (const [dependency, version] of [['vite', '6.4.4'], ['vitest', '4.1.11']]) {
 
 for (const [before, after] of [
   ['environment: promotion-bot', 'environment: unprotected'],
+  ['PROMOTION_ACTOR: ${{ vars.WUYING_SDK_PROMOTION_ACTOR }}', 'PROMOTION_ACTOR: ${{ inputs.actor }}'],
+  ['secrets.WUYING_GITHUB_APP_PRIVATE_KEY', 'secrets.WUYING_GITHUB_TRANSPORT_APP_PRIVATE_KEY'],
   ['ref: ${{ github.sha }}', 'ref: ${{ inputs.candidate_sha }}'],
   ['group: github-promotion', 'group: github-promotion-${{ github.run_id }}'],
   ["if: github.ref == 'refs/heads/main' && vars.PROMOTION_BACKEND == 'github'", "if: always()"],
@@ -342,7 +344,11 @@ for (const [name, mutate, expected] of [
   ['晋级预检泄漏私钥', root => editText(root, '.aoneci/include/jobs/promote-github.yaml',
     'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /automatically drive/],
   ['晋级写入退回预演', root => editText(root, '.aoneci/promote-github.yml',
-    '          EXECUTE_PROMOTION: "true"\n', '          EXECUTE_PROMOTION: "false"\n'), /automatically drive/],
+    '      EXECUTE_PROMOTION: "true"\n', '      EXECUTE_PROMOTION: "false"\n'), /automatically drive/],
+  ['传输冒用共享晋级身份', root => editText(root, '.aoneci/promote-github.yml',
+    'secrets.WUYING_GITHUB_TRANSPORT_APP_PRIVATE_KEY', 'secrets.WUYING_SHARED_GITHUB_APP_PRIVATE_KEY'), /separate identities/],
+  ['晋级准入身份来自运行参数', root => editText(root, '.aoneci/promotion-admission.yml',
+    'vars.WUYING_SDK_PROMOTION_ACTOR', 'params.actor'), /separate identities/],
   ['导入预演泄漏身份', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
     'envs:\n', 'envs:\n  WUYING_CODE_PAT: "${{secrets.WUYING_CODE_PAT}}"\n'), /preview must be credential-free/],
   ['anpm 上传失去执行条件', root => editText(root, '.aoneci/publish-node-anpm.yml',

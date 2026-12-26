@@ -79,7 +79,7 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '不是合并提交父节点'):
             authorization.create(args)
 
-    def renewal_fixture(self, extra=False):
+    def renewal_fixture(self, extra=False, mixed=False, record_changes=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name).resolve()
@@ -89,10 +89,23 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         shutil.copytree(SCRIPT.parent, root / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
         (root / '.changes').mkdir()
         (root / '.changes/cli.md').write_text('---\nschema: 1\npackages:\n  cli: minor\ncategory: added\nbreaking: false\n---\n\n新增客户会话技能。\n')
-        package = {'name': '@wuying-team/wuying-cli', 'version': '0.1.0'}
-        target = root / 'packages/cli'; target.mkdir(parents=True)
-        for name, value in [('package.json', package), ('package-lock.json', {**package, 'packages': {'': package}})]:
-            (target / name).write_text(json.dumps(value, indent=2) + '\n')
+        packages = {'cli': {'name': '@wuying-team/wuying-cli', 'version': '0.1.0'}}
+        if mixed:
+            (root / '.changes/sdk.md').write_text(
+                '---\nschema: 1\npackages:\n  js-sdk: minor\n  go-mobile: minor\n'
+                'category: added\nbreaking: false\n---\n\n新增会话状态查询接口。\n')
+            packages['js-sdk'] = {'name': '@wuying-team/wuying-sdk', 'version': '1.0.0'}
+            (root / 'packages/go-sdk').mkdir(parents=True)
+            (root / 'packages/go-sdk/go.mod').write_text('module github.com/aliyun/wuying-sdk-go\n')
+        for unit, package in packages.items():
+            target = root / 'packages' / unit
+            target.mkdir(parents=True)
+            lock = {**package, 'packages': {'': package}}
+            if mixed and unit == 'cli':
+                lock['packages']['node_modules/@wuying-team/wuying-sdk'] = {
+                    'version': packages['js-sdk']['version'], 'resolved': 'file:../js-sdk'}
+            for name, value in [('package.json', package), ('package-lock.json', lock)]:
+                (target / name).write_text(json.dumps(value, indent=2) + '\n')
         self.git(root, 'add', '.'); self.git(root, 'commit', '-qm', 'source')
         source = self.git(root, 'rev-parse', 'HEAD')
         self.git(root, 'update-ref', 'refs/remotes/origin/master', source)
@@ -102,23 +115,29 @@ class ReleaseAuthorizationTest(unittest.TestCase):
             self.git(root, 'update-ref', 'refs/remotes/origin/master', source)
             args = ['node', str(root / 'scripts/release/release-plan.mjs'), mode, '--source', source,
                     '--batch', '20261224.1', '--output', '_output/request']
-            if mode == 'prepare': args += ['--units', 'cli']
+            if mode == 'prepare':
+                args += ['--units', 'js-sdk,cli,go-mobile' if mixed else 'cli']
+                if mixed:
+                    args += ['--initial', '{"go-mobile":"0.1.0"}']
             subprocess.run(args, cwd=root, check=True, capture_output=True)
             report = json.loads((root / '_output/request/report.json').read_bytes())
             for item in report['files']:
                 path = root / item['path']; path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(base64.b64decode(item['contentBase64']))
+                data = base64.b64decode(item['contentBase64'])
+                if record_changes and mode != 'prepare':
+                    data = (json.dumps({**json.loads(data), **record_changes}, indent=2) + '\n').encode()
+                path.write_bytes(data)
                 self.git(root, 'add', item['path'])
             return report
 
         prepare('prepare'); self.git(root, 'commit', '-qm', 'existing plan')
         base = self.git(root, 'rev-parse', 'HEAD')
         self.git(root, 'switch', '-qc', 'release/renewal')
-        report = prepare('reauthorize')
+        report = prepare('reauthorize-mixed' if mixed else 'reauthorize')
         if extra:
             (root / 'unexpected.txt').write_text('extra change')
             self.git(root, 'add', 'unexpected.txt')
-        self.git(root, 'commit', '-qm', 'renew same CLI plan')
+        self.git(root, 'commit', '-qm', 'renew mixed plan' if mixed else 'renew same CLI plan')
         self.git(root, 'switch', '-q', 'master')
         self.git(root, 'merge', '--no-ff', '-m', 'merge renewal', '-m',
                  'Link: https://code.alibaba-inc.com/ytz/wuying-sdk/codereview/234', 'release/renewal')
@@ -137,6 +156,37 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         path = root / value['reauthorization']['path']; path.write_bytes(path.read_bytes() + b' ')
         with self.assertRaisesRegex(ValueError, '重新授权证据摘要改变'):
             authorization.validate(value)
+
+    def test_mixed_reauthorization_binds_reviewed_base_and_original_plan(self):
+        root, base, report = self.renewal_fixture(mixed=True)
+        value = authorization.create_from_merge(argparse.Namespace())
+        self.assertEqual([item['unit'] for item in value['releases']], ['js-sdk', 'cli', 'go-mobile'])
+        self.assertEqual(self.git(root, 'show', '-s', '--format=%P', value['internalCommit']).split(),
+                         [base, value['approvedHeadCommit']])
+        self.assertEqual(authorization.detect_request()['sourceCommit'], base)
+        original = subprocess.check_output(['git', 'show', base + ':releases/20261224.1.json'], cwd=root)
+        self.assertEqual(value['plan']['sha256'], authorization.digest(original))
+        path = f'releases/reauthorizations/20261224.1/{base}.json'
+        self.assertEqual(value['reauthorization'], {'path': path, 'sha256': report['files'][0]['afterSha256']})
+        record = json.loads((root / path).read_bytes())
+        self.assertEqual(record, {
+            'schemaVersion': 1, 'purpose': 'reauthorize-unpublished-js-cli-go-mobile', 'batchId': '20261224.1',
+            'preparation': {'sourceCommit': base}, 'planSha256': value['plan']['sha256']})
+        other_batch = '20261224.2'
+        with self.assertRaisesRegex(ValueError, '批次'):
+            authorization.renewal_record(f'releases/reauthorizations/{other_batch}/{base}.json',
+                                         json.dumps({**record, 'batchId': other_batch}), original)
+
+    def test_reauthorization_rejects_swapped_purposes_and_mismatched_records(self):
+        for mixed, change, error in [
+            (True, {'purpose': 'reauthorize-unpublished-cli'}, '用途'),
+            (False, {'purpose': 'reauthorize-unpublished-js-cli-go-mobile'}, '用途'),
+            (True, {'planSha256': 'a' * 64}, '计划摘要'),
+            (True, {'batchId': '20261224.2'}, '记录身份')]:
+            with self.subTest(mixed=mixed, change=change):
+                self.renewal_fixture(mixed=mixed, record_changes=change)
+                with self.assertRaisesRegex(ValueError, error):
+                    authorization.create_from_merge(argparse.Namespace())
 
     def test_reauthorization_cannot_smuggle_source_edits_in_the_approval(self):
         self.renewal_fixture(extra=True)

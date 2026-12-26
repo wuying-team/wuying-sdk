@@ -76,7 +76,7 @@ jobs:
           test "$BASE_BRANCH" = main
           test "$AUTHOR_TYPE" = "Bot"
           if [[ "$PROMOTION_ACTOR" != 'wuying-sdk-promotion[bot]' ]]; then
-            [[ "$PROMOTION_ACTOR" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\[bot\]$ ]] || exit 1
+            test "$PROMOTION_ACTOR" = 'wuying-team-publisher[bot]'
             [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
             test "$HEAD_BRANCH" = "promote/$HEAD_SHA"
           fi
@@ -102,7 +102,7 @@ jobs:
           grep -Eq '^Internal-Tree: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
           grep -Eq '^Public-Tree: [0-9a-f]{40}$' "$RUNNER_TEMP/promotion-message.txt"
           grep -Eq '^Projection-Policy: sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/promotion-message.txt"
-          grep -Eq '^Aone-Pipeline: https://code\.alibaba-inc\.com/.+/ci/pipelines/[0-9]+/runs/[0-9]+$' "$RUNNER_TEMP/promotion-message.txt"
+          grep -Eq '^Aone-Pipeline: https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/[1-9][0-9]*/runs/[1-9][0-9]*$' "$RUNNER_TEMP/promotion-message.txt"
           public_tree="$(sed -n 's/^Public-Tree: //p' "$RUNNER_TEMP/promotion-message.txt")"
           test "$(git rev-parse 'HEAD^{tree}')" = "$public_tree"
 

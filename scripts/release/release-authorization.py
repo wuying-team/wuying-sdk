@@ -51,21 +51,33 @@ def safe_relative(value, prefix=None):
     return path
 
 
+def renewal_purpose(plan):
+    packages = plan.get('packages', [])
+    units = [item.get('unit') for item in packages]
+    require(plan.get('status') == 'planned' and plan.get('schemaVersion') == 1 and plan.get('initialRelease') is False
+            and units in (['cli'], ['js-sdk', 'cli', 'go-mobile'])
+            and all(item.get('publishRequired') is True for item in packages), '重新授权发布单元不匹配')
+    if units == ['cli']:
+        return 'reauthorize-unpublished-cli'
+    require(all(item.get('requiredChannels') == (['githubRelease'] if item['unit'] == 'go-mobile'
+                                                else ['npm', 'githubRelease']) for item in packages),
+            '混合重新授权渠道不匹配')
+    return 'reauthorize-unpublished-js-cli-go-mobile'
+
+
 def renewal_record(relative, raw, plan_bytes):
     match = RENEWAL.fullmatch(relative)
     require(match is not None, '重新授权记录路径非法')
     record = json.loads(raw)
     require(isinstance(record, dict) and set(record) == {'schemaVersion', 'purpose', 'batchId', 'preparation', 'planSha256'}
-            and record['schemaVersion'] == 1 and record['purpose'] == 'reauthorize-unpublished-cli'
-            and record['batchId'] == match[1] and record['preparation'] == {'sourceCommit': match[2]}
+            and record['schemaVersion'] == 1 and record['batchId'] == match[1]
+            and record['preparation'] == {'sourceCommit': match[2]}
             and SHA.fullmatch(match[2]) and isinstance(record['planSha256'], str)
             and re.fullmatch(r'[0-9a-f]{64}', record['planSha256']), '重新授权记录身份非法')
     require(digest(plan_bytes) == record['planSha256'], '重新授权计划摘要改变')
     plan = json.loads(plan_bytes)
-    require(plan.get('status') == 'planned' and plan.get('schemaVersion') == 1
-            and plan.get('initialRelease') is False and len(plan.get('packages', [])) == 1
-            and plan['packages'][0].get('unit') == 'cli' and plan['packages'][0].get('publishRequired') is True,
-            '重新授权暂只支持 CLI 单独发布批次')
+    require(plan.get('batchId') == record['batchId'] and record['purpose'] == renewal_purpose(plan),
+            '重新授权批次或用途不匹配')
     return {'kind': 'reauthorization', 'batchId': record['batchId'], 'path': relative,
             'planPath': 'releases/' + record['batchId'] + '.json', 'planSha256': record['planSha256'],
             'sourceCommit': record['preparation']['sourceCommit']}

@@ -156,6 +156,17 @@ class CicdV2Tests(unittest.TestCase):
             self.assertEqual(len(cert["artifacts"]), 7)
             self.assertEqual(v2.validate_certification(cert, source_commit=COMMIT, source_tree=TREE), cert)
 
+    def test_cert_verify_requires_matching_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cert_path = root / "cert.json"
+            write_json(cert_path, self.certification_fixture(root))
+            for repo, expected in (("ytz/wuying-sdk", 0), ("other/repo", 2)):
+                args = ["cert-verify", "--file", str(cert_path), "--now", NOW,
+                        "--repository", repo, "--output", str(root / "proof.json")]
+                with patch("sys.argv", ["cicd_v2.py", *args]), patch("sys.stderr"):
+                    self.assertEqual(v2.main(), expected)
+
     def test_certification_rejects_failed_task_and_tampered_artifact(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

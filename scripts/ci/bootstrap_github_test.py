@@ -7,8 +7,9 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import bootstrap_github as boot
 
@@ -536,6 +537,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("when: ${{always()}}", text)
         self.assertIn("if-no-files-found: error", text)
 
+
     def test_app_key_is_signed_in_memory_with_restricted_token_permissions(self):
         # 测试密钥由 OpenSSL 临时生成，与用户身份和真实凭据无关，也不写文件。
         generated = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
@@ -546,6 +548,151 @@ class BootstrapTests(unittest.TestCase):
         payload = request.call_args.args[2]
         self.assertEqual(payload["repositories"], ["wuying-sdk"])
         self.assertEqual(payload["permissions"], {"contents": "write", "pull_requests": "write", "workflows": "write"})
+
+
+class InstallationTokenTests(unittest.TestCase):
+    def setUp(self):
+        self.env = {"GITHUB_APP_ID": "1", "GITHUB_APP_INSTALLATION_ID": "2",
+                    "GITHUB_APP_PRIVATE_KEY": "fixture-only", "GITHUB_REPOSITORY": "other/ignored",
+                    "GITHUB_APP_PERMISSIONS": '{"administration":"write"}', "WORKFLOWS_CHANGED": "true",
+                    "SHARED_ACTOR": "other[bot]", "MAINTENANCE_ACTOR": "other[bot]"}
+        self.p = SimpleNamespace(REPOSITORY="wuying-team/Fixture.sdk-2",
+                                 SHARED_ACTOR="wuying-team-publisher[bot]",
+                                 MAINTENANCE_ACTOR="wuying-sdk-promotion[bot]")
+        self.transport_basic = {"contents": "write", "pull_requests": "read"}
+        self.transport = {**self.transport_basic, "workflows": "write"}
+        self.installation = {"id": 2, "account": {"login": "wuying-team", "type": "Organization"}}
+        self.approved = {**self.installation, "permissions": {"workflows": "write"}}
+        self.checks = [call("GET", "/app"), call("GET", "/repos/wuying-team/Fixture.sdk-2/installation")]
+
+    def issue(self, *responses, **kwargs):
+        def sign(command, *, pass_fds, **options):
+            fd, = pass_fds
+            self.assertEqual(command, ["openssl", "dgst", "-sha256", "-sign", "/dev/fd/" + str(fd)])
+            self.assertEqual(os.read(fd, 8192), b"fixture-only")
+            return subprocess.CompletedProcess(command, 0, b"fixture-signature")
+
+        with patch.dict("sys.modules", promotion_recovery=self.p), \
+                patch.object(boot.subprocess, "run", side_effect=sign), \
+                patch.object(boot, "GitHubAPI", autospec=True) as api:
+            self.request = api.return_value.request
+            self.request.side_effect = [*responses, {"token": "fixture-token"}]
+            return boot.installation_token(self.env, **kwargs)
+
+    def assert_scoped(self, app, expected, **kwargs):
+        targets = (self.approved,) if "workflows" in expected else (self.installation, self.approved)
+        for target in targets:
+            with self.subTest(target=target):
+                self.assertEqual(self.issue(app, target, **kwargs), "fixture-token")
+                self.assertEqual(self.request.call_args_list, self.checks + [
+                    call("POST", "/app/installations/2/access_tokens", {
+                        "repositories": ["Fixture.sdk-2"], "permissions": expected})])
+
+    def assert_denied(self, *responses, **kwargs):
+        with self.assertRaises(boot.BootstrapError) as caught:
+            self.issue(*responses, **kwargs)
+        self.assertEqual(self.request.call_args_list, self.checks[:len(responses)])
+        return str(caught.exception)
+
+    def test_bootstrap_keeps_original_scope_without_recovery_checks(self):
+        self.assertEqual(self.issue(), "fixture-token")
+        self.request.assert_called_once_with("POST", "/app/installations/2/access_tokens", {
+            "repositories": ["wuying-sdk"],
+            "permissions": {"contents": "write", "pull_requests": "write", "workflows": "write"}})
+
+    def test_promotion_permissions_follow_workflow_changes(self):
+        ordinary = {"contents": "write", "pull_requests": "write"}
+        changed = {**ordinary, "workflows": "write"}
+        self.assert_scoped({"slug": "wuying-sdk-promotion"}, ordinary, promotion_actor=self.p.MAINTENANCE_ACTOR)
+        self.assert_scoped({"slug": "wuying-sdk-promotion"}, changed,
+                           promotion_actor=self.p.MAINTENANCE_ACTOR, workflows_changed=True)
+        for maintenance in (self.p.MAINTENANCE_ACTOR, None, self.p.SHARED_ACTOR):
+            with self.subTest(maintenance=maintenance):
+                self.p.MAINTENANCE_ACTOR = maintenance
+                self.assert_scoped({"slug": "wuying-team-publisher"}, ordinary,
+                                   promotion_actor=self.p.SHARED_ACTOR, workflows_changed=False)
+                self.assert_scoped({"slug": "wuying-team-publisher"}, changed,
+                                   promotion_actor=self.p.SHARED_ACTOR, workflows_changed=True)
+
+    def test_workflows_changed_requires_boolean_and_promotion_actor(self):
+        for value in (None, 0, 1, "false", "true", [], {}):
+            with self.subTest(value=value):
+                self.assert_denied(promotion_actor=self.p.SHARED_ACTOR, workflows_changed=value)
+        self.assert_denied(workflows_changed=True)
+        self.assert_denied(permissions=self.transport, workflows_changed=True)
+
+    def test_workflows_require_installation_approval_not_app_declaration(self):
+        promotion = {"contents": "write", "pull_requests": "write", "workflows": "write"}
+        for app, kwargs in (
+                ({"slug": "wuying-team-publisher", "permissions": promotion},
+                 {"promotion_actor": self.p.SHARED_ACTOR, "workflows_changed": True}),
+                ({"slug": "wuying-sdk-promotion", "permissions": promotion},
+                 {"promotion_actor": self.p.MAINTENANCE_ACTOR, "workflows_changed": True}),
+                ({"slug": "fixture-transport", "permissions": self.transport}, {"permissions": self.transport})):
+            for fields in ({}, {"permissions": None}, {"permissions": {}}, {"permissions": "fixture-only"},
+                           {"permissions": {"workflows": "read"}}):
+                with self.subTest(slug=app["slug"], fields=fields):
+                    error = self.assert_denied(app, {**self.installation, **fields}, **kwargs)
+                    self.assertIn("Workflows", error)
+                    self.assertIn("批准", error)
+                    self.assertNotIn("fixture-only", error)
+
+    def test_roles_are_exclusive_and_only_configured_actors_are_accepted(self):
+        self.assert_denied(permissions=self.transport, promotion_actor=self.p.SHARED_ACTOR)
+        self.assert_denied(permissions={}, promotion_actor=self.p.SHARED_ACTOR)
+        self.p.MAINTENANCE_ACTOR = None
+        for actor in ("", False, "other[bot]", "wuying-sdk-promotion[bot]", "wuying-team-publisher",
+                      "Wuying-team-publisher[bot]", "wuying-team-publisher[bot] "):
+            with self.subTest(actor=actor):
+                self.assert_denied(promotion_actor=actor)
+
+    def test_promotion_requires_exact_app_slug(self):
+        for app in (None, {}, {"slug": ""}, {"slug": "wuying-sdk-promotion"}, {"slug": "wuying-team-publisher[bot]"}):
+            with self.subTest(app=app):
+                self.assert_denied(app, promotion_actor=self.p.SHARED_ACTOR)
+
+    def test_transport_requests_only_fixed_permissions(self):
+        self.p.MAINTENANCE_ACTOR = None
+        for actual in (self.transport, {**self.transport, "metadata": "read"}):
+            for requested in (self.transport_basic, self.transport):
+                with self.subTest(actual=actual, requested=requested):
+                    self.assert_scoped({"slug": "fixture-transport", "permissions": actual}, requested,
+                                       permissions=dict(requested))
+        self.assert_denied(permissions={**self.transport, "metadata": "read"})
+        self.assert_denied({"slug": "fixture-transport", "permissions": self.transport_basic},
+                           permissions=self.transport_basic)
+
+    def test_transport_excludes_legacy_shared_and_configured_maintenance_apps(self):
+        self.p.MAINTENANCE_ACTOR = "fixture-maintenance[bot]"
+        for slug in (None, "", "wuying-sdk-promotion", "wuying-team-publisher", "fixture-maintenance"):
+            with self.subTest(slug=slug):
+                self.assert_denied({"slug": slug, "permissions": self.transport}, permissions=self.transport)
+
+    def test_transport_checks_both_requested_and_actual_permissions(self):
+        for invalid in ({}, {**self.transport, "pull_requests": "write"}, {**self.transport, "metadata": "write"},
+                        {**self.transport, "administration": "read"}, {**self.transport, "workflows": "read"}):
+            with self.subTest(invalid=invalid):
+                self.assert_denied(permissions=invalid)
+                self.assert_denied({"slug": "fixture-transport", "permissions": invalid}, permissions=self.transport)
+
+    def test_both_roles_require_a_single_team_repository(self):
+        for repository in (None, "other/Fixture.sdk-2", "wuying-team-extra/repo", "wuying-team/",
+                           "wuying-team/..", "wuying-team/a/b", "wuying-team/repo?other"):
+            with self.subTest(repository=repository):
+                self.p.REPOSITORY = repository
+                self.assert_denied(permissions=self.transport)
+                self.assert_denied(promotion_actor=self.p.SHARED_ACTOR)
+
+    def test_both_roles_require_active_matching_organization_installation(self):
+        for target in (None, {}, {**self.approved, "id": 3}, {**self.approved, "id": "2"},
+                       {**self.approved, "suspended_at": "2026-01-01T00:00:00Z"},
+                       {**self.approved, "suspended_by": {"login": "fixture"}},
+                       {**self.approved, "account": {"login": "other", "type": "Organization"}},
+                       {**self.approved, "account": {"login": "wuying-team", "type": "User"}}):
+            with self.subTest(target=target):
+                self.assert_denied({"slug": "fixture-transport", "permissions": self.transport}, target,
+                                   permissions=self.transport)
+                self.assert_denied({"slug": "wuying-team-publisher"}, target, promotion_actor=self.p.SHARED_ACTOR)
 
 
 if __name__ == "__main__":

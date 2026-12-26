@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
+export -n GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY
+export -n unsigned_token signature api_token auth_header
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-# During the reviewed two-stage rollout, legacy remains the bootstrap backend.
-# Once selected, github never falls back to the old writer on an error.
-case "${PROMOTION_BACKEND:-legacy}" in
-  github)
-    if [[ "${EXECUTE_PROMOTION:-false}" == true ]]; then
-      exec python3 "$repo_root/scripts/ci/recover_github_promotion.py" transport-ci --run-url "$AONE_PIPELINE_URL"
-    fi
-    ;;
-  legacy) ;;
-  *) printf 'promotion error: unknown promotion backend\n' >&2; exit 1 ;;
-esac
 results_dir="$repo_root/.ci-results/promotion"
 mkdir -p "$results_dir"
 
@@ -32,6 +24,7 @@ pr_url=""
 public_base=""
 internal_tree=""
 public_tree=""
+workflows_changed=false
 projection_policy_sha256=""
 excluded_path_count="0"
 excluded_file_count="0"
@@ -40,13 +33,13 @@ allow_initial_import="${ALLOW_INITIAL_IMPORT:-false}"
 github_repository="${GITHUB_REPOSITORY:-}"
 pipeline_url="${AONE_PIPELINE_URL:-unknown}"
 pipeline_run_id="${AONE_PIPELINE_RUN_ID:-local}"
-promotion_actor="${PROMOTION_ACTOR:-wuying-sdk-promotion[bot]}"
+promotion_backend="${PROMOTION_BACKEND:-legacy}"
+promotion_actor="${PROMOTION_ACTOR:-}"
 
 fail() {
   printf 'promotion error: %s\n' "$*" >&2
   exit 1
 }
-[[ "$promotion_actor" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\[bot\]$ ]] || fail "PROMOTION_ACTOR must be a configured GitHub App Bot"
 
 write_mapping() {
   jq -n --arg internalCommit "$source_sha" --arg internalTree "$internal_tree" \
@@ -56,8 +49,8 @@ write_mapping() {
     --arg pullRequestUrl "$pr_url" --arg pipelineUrl "$pipeline_url" --arg dryRun "$dry_run" \
     --arg triggerMode "$trigger_mode" --arg agentApproved "$agent_approved" \
     --arg expectedSourceSha "$expected_source_sha" --arg status "$phase" \
-    --arg publicBase "$public_base" --arg runId "$pipeline_run_id" \
-    '{schemaVersion:2,internalCommit:$internalCommit,internalTree:$internalTree,publicTree:$publicTree,projectionPolicySha256:$projectionPolicySha256,excludedPathCount:$excludedPathCount,excludedFileCount:$excludedFileCount,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true"),triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,status:$status,publicBase:$publicBase,runId:$runId}' \
+    --arg publicBase "$public_base" --arg runId "$pipeline_run_id" --argjson workflowsChanged "$workflows_changed" \
+    '{schemaVersion:2,internalCommit:$internalCommit,internalTree:$internalTree,publicTree:$publicTree,workflowsChanged:$workflowsChanged,projectionPolicySha256:$projectionPolicySha256,excludedPathCount:$excludedPathCount,excludedFileCount:$excludedFileCount,publicCommit:$publicCommit,publicBranch:$publicBranch,pullRequestUrl:$pullRequestUrl,pipelineUrl:$pipelineUrl,dryRun:($dryRun == "true"),triggerMode:$triggerMode,agentTaskApproved:($agentApproved == "true"),expectedSourceSha:$expectedSourceSha,status:$status,publicBase:$publicBase,runId:$runId}' \
     > "$results_dir/mapping.json"
 }
 cleanup() {
@@ -77,14 +70,37 @@ trap cleanup EXIT
 [[ "$execute_promotion" == true || "$execute_promotion" == false ]] || fail "EXECUTE_PROMOTION 必须为布尔值"
 [[ "$enable_auto_merge" == true || "$enable_auto_merge" == false ]] || fail "ENABLE_AUTO_MERGE 必须为布尔值"
 [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ && "$expected_source_sha" != 0000000000000000000000000000000000000000 && "$expected_source_sha" == "$source_sha" ]] || fail "固定来源不匹配"
-[[ "$github_repository" == wuying-team/wuying-sdk ]] || fail "公开目标仓库不匹配"
 [[ "$pipeline_run_id" =~ ^[1-9][0-9]*$ ]] || fail "运行编号非法"
-[[ "$pipeline_url" =~ ^https://code\.alibaba-inc\.com/ytz/wuying-sdk/ci/pipelines/[1-9][0-9]*/runs/$pipeline_run_id$ ]] || fail "运行来源链接不匹配"
 [[ "$allow_initial_import" == "true" || "$allow_initial_import" == "false" ]] || fail "ALLOW_INITIAL_IMPORT must be true or false"
 
 cd "$repo_root"
 actual_sha="$(git rev-parse HEAD)"
 [[ "$actual_sha" == "$source_sha" ]] || fail "checked out commit does not match SOURCE_SHA"
+
+# Trust only the reviewed project adapter, never a repo or actor supplied by a run parameter.
+binding="$(python3 -B scripts/ci/promotion_recovery.py)" || fail "晋级仓库绑定无效"
+IFS=' ' read -r bound_source bound_target shared_actor maintenance_actor <<< "$binding"
+[[ -n "$bound_source" && -n "$bound_target" && "$github_repository" == "$bound_target" ]] || fail "公开目标仓库不匹配"
+[[ "$pipeline_url" =~ ^"https://code.alibaba-inc.com/$bound_source/ci/pipelines/"[1-9][0-9]*/runs/"$pipeline_run_id"$ ]] || fail "运行来源链接不匹配"
+case "$promotion_backend" in
+  legacy) promotion_actor="${promotion_actor:-$maintenance_actor}" ;;
+  github) [[ -n "$promotion_actor" ]] || fail "github 后端必须显式配置 PROMOTION_ACTOR" ;;
+  *) fail "unknown promotion backend" ;;
+esac
+[[ -n "$promotion_actor" && ( "$promotion_actor" == "$shared_actor" || "$promotion_actor" == "$maintenance_actor" ) ]] \
+  || fail "PROMOTION_ACTOR 不在允许的晋级 Bot 名单中"
+if [[ "$promotion_backend" == github || -n "${AONE_SOURCE_REPOSITORY+x}" ]]; then
+  [[ "${AONE_SOURCE_REPOSITORY:-}" == "$bound_source" ]] || fail "AONE_SOURCE_REPOSITORY 与内网仓库不匹配"
+fi
+
+if [[ "$dry_run" == false ]]; then
+  [[ "${GITHUB_APP_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_APP_INSTALLATION_ID:-}" =~ ^[1-9][0-9]*$ && -n "${GITHUB_APP_PRIVATE_KEY:-}" ]] \
+    || fail "所选 GitHub App 凭据缺失或无效"
+  if [[ "$promotion_backend" == github ]]; then
+    export GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY
+    exec python3 "$repo_root/scripts/ci/recover_github_promotion.py" transport-ci --run-url "$AONE_PIPELINE_URL"
+  fi
+fi
 
 # 只读操作有界重试；推送和建 PR 精确回读且不重放。auto-merge 仅在
 # 权威回读明确确认未生效且对象未变化时重放相同幂等请求。
@@ -94,7 +110,7 @@ readonly_fetch() {
   for attempt in 1 2 3; do
     printf '%s：只读拉取（%s/3）\n' "$label" "$attempt" >&2
     if git -C "$directory" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
-      -c "http.https://github.com/.extraheader=${auth_header:-}" fetch "$@"; then
+      -c "http.https://github.com/.extraheader=" fetch "$@"; then
       return 0
     fi
     [[ "$attempt" == 3 ]] || sleep 5
@@ -102,12 +118,16 @@ readonly_fetch() {
   return 1
 }
 
+github_git() {
+  GIT_AUTH_HEADER="$auth_header" git --config-env=http.https://github.com/.extraheader=GIT_AUTH_HEADER "$@"
+}
+
 readonly_remote_sha() {
   local label="$1" directory="$2" ref="$3" attempt output
   for attempt in 1 2 3; do
     printf '%s：只读远端回读（%s/3）\n' "$label" "$attempt" >&2
-    if output="$(git -C "$directory" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
-      -c "http.https://github.com/.extraheader=${auth_header:-}" ls-remote origin "$ref")"; then
+    if output="$(github_git -C "$directory" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+      ls-remote origin "$ref")"; then
       printf '%s\n' "$output" | awk 'NR == 1 {print $1}'
       return 0
     fi
@@ -142,78 +162,24 @@ excluded_path_count="$(jq -er '.excludedPathCount' "$projection_json")"
 excluded_file_count="$(jq -er '.excludedFileCount' "$projection_json")"
 [[ "$internal_tree" == "$(git rev-parse "$source_sha^{tree}")" ]] || fail "投影审计的内网 tree 不匹配"
 
-write_mapping
-# App 身份仅 execute 签发；dry-run 不做任何 GitHub API 调用，避免匿名共享出口 IP 配额 403。
-if [[ "$dry_run" == false ]]; then
-: "${GITHUB_APP_ID:?missing WUYING_GITHUB_APP_ID secret}"
-: "${GITHUB_APP_INSTALLATION_ID:?missing WUYING_GITHUB_APP_INSTALLATION_ID secret}"
-: "${GITHUB_APP_PRIVATE_KEY:?missing WUYING_GITHUB_APP_PRIVATE_KEY secret}"
-command -v curl >/dev/null || fail "curl is required"
-command -v jq >/dev/null || fail "jq is required"
-command -v openssl >/dev/null || fail "openssl is required"
+public_dir="$work_dir/public"
+remote_url="https://github.com/$github_repository.git"
 
-base64url() {
-  openssl base64 -A | tr '+/' '-_' | tr -d '='
+github_api() {
+  printf '%s\n' "Authorization: Bearer $api_token" 'Accept: application/vnd.github+json' \
+    'X-GitHub-Api-Version: 2022-11-28' 'Content-Type: application/json' \
+    | curl -q --silent --show-error -H @- "$@"
 }
-
-key_file="$work_dir/github-app.pem"
-printf '%s' "$GITHUB_APP_PRIVATE_KEY" > "$key_file"
-chmod 600 "$key_file"
-grep -q -- 'BEGIN .*PRIVATE KEY' "$key_file" || fail "GitHub App private key is not a PEM value"
-
-now="$(date +%s)"
-issued_at="$((now - 60))"
-expires_at="$((now + 540))"
-header="$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | base64url)"
-payload="$(jq -nc --argjson iat "$issued_at" --argjson exp "$expires_at" --arg iss "$GITHUB_APP_ID" '{iat:$iat,exp:$exp,iss:$iss}' | base64url)"
-unsigned_token="$header.$payload"
-signature="$(printf '%s' "$unsigned_token" | openssl dgst -sha256 -sign "$key_file" | base64url)"
-jwt="$unsigned_token.$signature"
-
-api_base="https://api.github.com"
-api_version="2022-11-28"
-token_response="$work_dir/token.json"
-# 即使 App 将来安装到更多仓库，本次 token 也只覆盖目标仓库和晋级所需权限。
-# 共享 App 不授 Workflows；需要更新工作流时继续使用保留的 SDK 专用维护路径。
-token_permissions='{"contents":"write","pull_requests":"write"}'
-if [[ "$promotion_actor" == "wuying-sdk-promotion[bot]" ]]; then
-  token_permissions='{"contents":"write","pull_requests":"write","workflows":"write"}'
-fi
-token_request="$(jq -nc --arg repo "${github_repository#*/}" --argjson permissions "$token_permissions" \
-  '{repositories:[$repo],permissions:$permissions}')"
-curl --fail --silent --show-error \
-  -X POST \
-  -H "Accept: application/vnd.github+json" \
-  -H "Authorization: Bearer $jwt" \
-  -H "X-GitHub-Api-Version: $api_version" \
-  -H "Content-Type: application/json" \
-  "$api_base/app/installations/$GITHUB_APP_INSTALLATION_ID/access_tokens" \
-  --data "$token_request" \
-  > "$token_response"
-installation_token="$(jq -er '.token' "$token_response")"
-rm -f "$token_response" "$key_file"
-
-# GitHub 文档规定 installation token 用于 Git HTTPS 时以 x-access-token 作为用户名、token 作为密码。
-git_credentials="$(printf 'x-access-token:%s' "$installation_token" | openssl base64 -A)"
-auth_header="AUTHORIZATION: basic $git_credentials"
-public_dir="$work_dir/public"
-remote_url="https://github.com/$github_repository.git"
-fi
-api_headers=(-H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
-if [[ -n "${installation_token:-}" ]]; then api_headers+=(-H "Authorization: Bearer $installation_token"); fi
-api_base="https://api.github.com"
-public_dir="$work_dir/public"
-remote_url="https://github.com/$github_repository.git"
 
 readonly_api_json() {
   local label="$1" output="$2" url="$3" attempt delay
   for attempt in 1 2 3 4; do
     printf '%s：只读 API 回读（%s/4）\n' "$label" "$attempt" >&2
-    if curl --fail --silent --show-error "${api_headers[@]}" "$url" > "$output"; then
+    if github_api --fail "$url" > "$output"; then
       return 0
     fi
     # 失败时补一次只读诊断请求输出错误响应（限流或权限原因），不改变状态。
-    curl --silent --show-error "${api_headers[@]}" "$url" >&2 || true
+    github_api "$url" >&2 || true
     [[ "$attempt" == 4 ]] && break
     # 限流需要分钟级退避，固定 5 秒重试无法恢复；上限 120 秒保持有界。
     delay=5
@@ -249,7 +215,7 @@ short_sha="${source_sha:0:12}"
 safe_run_id="$(printf '%s' "$pipeline_run_id" | tr -cd '0-9')"
 [[ -n "$safe_run_id" ]] || safe_run_id="manual"
 promotion_branch="promote/$short_sha-$safe_run_id"
-if [[ "$promotion_actor" != "wuying-sdk-promotion[bot]" ]]; then
+if [[ "$promotion_actor" == "$shared_actor" ]]; then
   promotion_branch="promote/pending-$safe_run_id"
 fi
 
@@ -267,7 +233,8 @@ if [[ "$has_public_main" == "true" ]]; then
   previous_projection="$work_dir/previous-projection.json"
   python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$last_internal" \
     --policy "$last_internal" > "$previous_projection" || fail "无法重建上一公开投影"
-  [[ "$(git -C "$public_dir" rev-parse "origin/$default_branch^{tree}")" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
+  public_base_tree="$(git -C "$public_dir" rev-parse "$public_base^{tree}")"
+  [[ "$public_base_tree" == "$(jq -er '.publicTree' "$previous_projection")" ]] \
     || fail "public main contains changes not present in the last projected internal snapshot; import or clean them first"
   git -C "$public_dir" switch --quiet --create "$promotion_branch" "origin/$default_branch"
   git -C "$public_dir" rm -r -f --ignore-unmatch . >/dev/null
@@ -280,7 +247,14 @@ git -C "$public_dir" add --force --all
 candidate_tree="$(git -C "$public_dir" write-tree)"
 [[ "$candidate_tree" == "$public_tree" ]] || fail "public candidate tree differs from the admitted public projection"
 
-if git -C "$public_dir" diff --cached --quiet; then
+phase=workflow-check
+GIT_ICASE_PATHSPECS=0 git -C "$public_dir" diff --quiet --no-renames --no-ext-diff --ignore-submodules=none \
+  "$public_base_tree" "$candidate_tree" -- .github/workflows/ || {
+  [[ $? == 1 ]] || fail "无法核验公开 main 与候选树的 .github/workflows/ 差异，停止晋级"
+  workflows_changed=true
+}
+
+if [[ "$candidate_tree" == "$public_base_tree" ]]; then
   public_commit="$(git -C "$public_dir" rev-parse HEAD)"
   phase=already-current
   promotion_branch="$default_branch"
@@ -298,12 +272,48 @@ GIT_AUTHOR_DATE="@$commit_time +0000" GIT_COMMITTER_DATE="@$commit_time +0000" g
   -m "Projection-Policy: sha256:$projection_policy_sha256" \
   -m "Aone-Pipeline: $pipeline_url"
 public_commit="$(git -C "$public_dir" rev-parse HEAD)"
-if [[ "$promotion_actor" != "wuying-sdk-promotion[bot]" ]]; then
+if [[ "$promotion_actor" == "$shared_actor" ]]; then
   promotion_branch="promote/$public_commit"
   git -C "$public_dir" branch --move "$promotion_branch"
 fi
-# 开放 PR 回读与唯一性检查只服务于写入前并发控制；dry-run 不写、不调用 API，保持无凭据预检。
+# Only the legacy writer reaches this point. Never mint its token during preflight.
 if [[ "$dry_run" == false ]]; then
+  phase=app-token
+  write_mapping
+  base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  now="$(date +%s)"
+  header="$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | base64url)"
+  payload="$(jq -nc --argjson iat "$((now - 60))" --argjson exp "$((now + 540))" --arg iss "$GITHUB_APP_ID" '{iat:$iat,exp:$exp,iss:$iss}' | base64url)"
+  unsigned_token="$header.$payload"
+  signature="$(printf '%s' "$unsigned_token" | openssl dgst -sha256 -sign <(printf '%s' "$GITHUB_APP_PRIVATE_KEY") | base64url)"
+  unset GITHUB_APP_PRIVATE_KEY
+  api_base="https://api.github.com"
+  api_token="$unsigned_token.$signature"
+  unset unsigned_token signature
+  token_permissions='{"contents":"write","pull_requests":"write"}'
+  if [[ "$workflows_changed" == true ]]; then
+    phase=workflow-check
+    # A registration change is not an installation grant. Check the exact repo before minting.
+    installation="$(github_api --fail --max-time 30 -X GET "$api_base/repos/$github_repository/installation" 2>&1)" \
+      || fail "无法读取目标仓的 App 安装，请核对连接与 Workflows 组织批准状态"
+    jq -Rse --arg owner "${github_repository%/*}" --arg actor "$promotion_actor" \
+      --arg installation "$GITHUB_APP_INSTALLATION_ID" --arg appId "$GITHUB_APP_ID" \
+      'fromjson? | select(type == "object") |
+        has("suspended_at") and .suspended_at == null and .suspended_by == null and
+        .account.type == "Organization" and .account.login == $owner and
+        (.id | type == "number" and tostring == $installation) and
+        (.app_id | type == "number" and tostring == $appId) and
+        (.app_slug + "[bot]") == $actor and .permissions.workflows == "write"' <<< "$installation" >/dev/null \
+      || fail "无法确认目标仓库的安装身份、启用状态或 Workflows 写权限；请核对安装并由 wuying-team 组织批准 Workflows 写权限后重试"
+    token_permissions='{"contents":"write","pull_requests":"write","workflows":"write"}'
+    phase=app-token
+  fi
+  token_request="$(jq -nc --arg repo "${github_repository#*/}" --argjson permissions "$token_permissions" \
+    '{repositories:[$repo],permissions:$permissions}')"
+  api_token="$(github_api --fail -X POST "$api_base/app/installations/$GITHUB_APP_INSTALLATION_ID/access_tokens" \
+    --data "$token_request" | jq -Rser 'fromjson? | .token? | select(type == "string" and length > 0)')" \
+    || fail "无法取得 GitHub App 安装令牌"
+  auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$api_token" | openssl base64 -A)"
   open_prs="$work_dir/open-promotion-prs.json"
   readonly_api_json "开放晋级 PR" "$open_prs" \
     "$api_base/repos/$github_repository/pulls?state=open&base=$default_branch&per_page=100" \
@@ -318,6 +328,9 @@ phase=candidate-verified
 write_mapping
 if [[ "$dry_run" == true ]]; then
   phase=preflight-passed
+  if [[ "$workflows_changed" == true ]]; then
+    printf '检测到 .github/workflows/ 变更，实际晋级需要 Workflows 写权限；无凭据预检未核实授权，需由 wuying-team 组织批准。\n'
+  fi
   printf '来源、公开投影及公开基线预检通过；没有取得写令牌或写入远端。\n'
   exit 0
 fi
@@ -336,8 +349,7 @@ if [[ -n "$remote_tip" ]]; then
 else
   phase=branch-requested
   write_mapping
-  git -C "$public_dir" -c "http.https://github.com/.extraheader=$auth_header" \
-    push --quiet --no-force origin "HEAD:refs/heads/$promotion_branch" || true
+  github_git -C "$public_dir" push --quiet --no-force origin "HEAD:refs/heads/$promotion_branch" || true
   confirmed_tip="$(readonly_remote_sha "候选分支写入确认" "$public_dir" "refs/heads/$promotion_branch")" \
     || fail "分支写入状态无法回读；禁止重试"
   [[ "$confirmed_tip" == "$public_commit" ]] || fail "分支写入未确认；禁止重试"
@@ -367,14 +379,13 @@ read_pr
 if [[ "$(jq length "$work_dir/exact-prs.json")" == 0 ]]; then
   phase=pr-requested
   write_mapping
-  curl --fail --silent --show-error -X POST "${api_headers[@]}" \
-    "$api_base/repos/$github_repository/pulls" --data-binary "@$pr_payload" > "$pr_response" || true
+  github_api --fail -X POST "$api_base/repos/$github_repository/pulls" --data-binary "@$pr_payload" > "$pr_response" || true
   read_pr
 fi
 validate_pr() {
   jq -e --arg repo "$github_repository" --arg branch "$promotion_branch" --arg sha "$public_commit" \
-    --arg base "$public_base" --arg body "$pr_body" --arg state "${1:-open}" \
-    'length == 1 and (.[0] | .state == $state and .user.type == "Bot" and .head.repo.full_name == $repo and .head.ref == $branch and .head.sha == $sha and .base.repo.full_name == $repo and .base.ref == "main" and ($state == "closed" or .base.sha == $base) and .body == $body)' \
+    --arg base "$public_base" --arg body "$pr_body" --arg state "${1:-open}" --arg actor "$promotion_actor" \
+    'length == 1 and (.[0] | .state == $state and .user.type == "Bot" and .user.login == $actor and .head.repo.full_name == $repo and .head.ref == $branch and .head.sha == $sha and .base.repo.full_name == $repo and .base.ref == "main" and ($state == "closed" or .base.sha == $base) and .body == $body)' \
     "$work_dir/exact-prs.json" >/dev/null || fail "申请写入未确认或来源、内容已改变；禁止重试"
 }
 validate_pr
@@ -436,10 +447,7 @@ for auto_merge_attempt in 1 2 3; do
   phase=auto-merge-requested
   write_mapping
   printf '请求原生 auto-merge（%s/3）\n' "$auto_merge_attempt" >&2
-  graphql_http_status="$(curl --fail --silent --show-error \
-    -X POST \
-    "${api_headers[@]}" \
-    -H "Content-Type: application/json" \
+  graphql_http_status="$(github_api --fail -X POST \
     "$api_base/graphql" \
     --data-binary "@$graphql_payload" \
     --output "$graphql_response" \
