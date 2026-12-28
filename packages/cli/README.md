@@ -519,7 +519,7 @@ Read [CONTRACT.md](CONTRACT.md) for ownership and compatibility details.
 
 CI 在旧 glibc 镜像上显式源码编译并验证 SQLite 默认加载路径；仅设置
 `npm_config_build_from_source` 不能覆盖 better-sqlite3 13 的包内预编译优先级。
-构建前置条件、重现命令及平台验证边界见 [CI 说明](../../.aoneci/README.md)。
+本地构建前置条件和验证命令见 [贡献指南](../../CONTRIBUTING.md#工具与安装)。
 
 列表查询统一使用 `limit` / `cursor`，返回 `items` / `nextCursor`，默认每页 50 项，最多 100 项。详见[列表分页](https://wuying-sdk.mintlify.app/domain-model/page)。
 

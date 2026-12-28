@@ -10,7 +10,7 @@ SDK 内部管理消息流传输；应用使用消息订阅和 sendMessageStream�
 
 ## 当前首版草稿
 
-Runtime 目录、观察与能力查询属于 RuntimeManager；AgentManager 只保留 Agent 目录与现有文件/知识库能力。旧 CloudAgentManager 工厂和迁出的 AgentManager 方法不保留。精确当前职责见 [RuntimeManager 合同](../../../docs/design/manager/runtime_manager.md)。本文保留历史功能说明，完整签名以本次构建声明为准。
+Runtime 目录、观察与能力查询属于 RuntimeManager；AgentManager 只保留 Agent 目录与现有文件/知识库能力。旧 CloudAgentManager 工厂和迁出的 AgentManager 方法不保留。通过 `await client.buildRuntimeManager({})` 获取实例，见 [Client 方法](#24-client-方法)。本文保留历史功能说明，完整签名以本次构建声明为准。
 
 ## 1. 运行环境与能力范围
 
@@ -987,7 +987,7 @@ const agents = await client.buildAgentManager({});
 
 `RuntimeManager.approveFotaUpdate` 对原 resourceId、appVersion、uuid、targetStatus、regionId 的参数与 void 签名不变；Uuid 是客户端设备标识，不是幂等键。此写操作只提交一次，不使用通用 maxRetries 重试，也不自动跟随 HTTP 重定向。调用级别复用既有 resourceOperations 传输保护；同一 sales 客户端的普通读取不因此切换策略。已派发后的重定向、断连、超时、5xx、408、无法解析或缺少原 RequestId 的响应返回 `outcome: unknown`、`retryable: false`，不得因换 UUID 或重建 Client 重投。仅 HTTP4xx（排除408/429）、原 Code 精确为 InvalidParameter / MissingParameter / Forbidden / Unauthorized / NOT_LOGIN 之一，且含安全原 RequestId 时才为 confirmed；其他4xx、未知 Code 或缺失/不安全回执也为 unknown。仅此 FOTA 资源写入使用严格 UTF-8 解码，损坏字节不能被 replacement 解码合成为新回执；合法 UTF-8 的 U+FFFD 字符仍按原 Unicode 回执处理，其他读取/资源方法的解码政策不变。成功与拒绝都要求 RequestId 非空、UTF-8 不超过512字节、无 Unicode 控制字符且不回显当前 LoginToken/SessionId，原 Unicode 值保持不变。调用前已取消为 not_started；其他认证等待错误仍由原凭据 owner 返回，不伪造传输或受理事实。void 成功只代表原批准回执，不能代替独立查询原桌面的安装版本/Running/readiness，也不自动授权销毁或解锁资源。本次传输/回执错误使用固定消息，不带远端正文或凭据。SDK 不创建升级状态库或自动恢复任务。
 
-旧模块结构和背景参考位于源码仓库，**不随本交付包附带**：`packages/js-sdk/无影SDK_NodeJS使用文档.md`，以及 `docs/design/client.md`、`docs/design/manager/` 和 `docs/design/model/` 下的 Client、请求与响应、Skill、Model、ASP、Agent、Session、消息、积分说明。这些参考包含旧版本 / Go 说明，与当前 Node 实现有差异；本文主接口不依赖阅读旧资料，签名和支持范围以本文及当前公开声明为准。
+旧接口的迁移说明见 [V1 到 V3 迁移接口对照](V1-V3-迁移接口对照.md)。签名和支持范围以本文及当前公开声明为准。
 
 ## 附录 B. 文档维护约定
 

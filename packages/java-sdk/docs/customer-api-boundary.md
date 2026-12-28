@@ -10,7 +10,7 @@
 内部命名空间是支持合同边界，不代替服务端鉴权。HTTP/RPC 请求、IM 消息协议及服务端权限没有删除或放宽。SDK 源码首版公开面调整不承诺旧低层 Java 包路径或 TS 根导出的源码兼容；底层实现与单元/模拟测试保留。
 
 
-会话同步和 Transport 的跨语言收敛以[首版对客边界](../../../docs/design/对外接口边界.md)为准；Java 的 internal.transport 和 Manager 私有同步方法不属于客户声明。
+SDK 内部处理传输和会话同步。Java 的 internal.transport 和 Manager 私有同步方法不属于客户声明。
 
 ## 旧 Channel Group 模型写入接口移除（2026-11-17）
 

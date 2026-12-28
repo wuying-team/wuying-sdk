@@ -32,7 +32,7 @@ BaseURL 为 HTTPS 服务地址，Key 单独返回，禁止日志、持久化或�
 
 两项入口已同步 Go mobile 分发及 Android/Swift 方法常量（共 96 个 mobile 入口）。
 原有方法、请求字段和存储格式保持兼容。Go/Node 名称覆盖为当前 98 个共享方法；
-浏览器 AspManager 不在跨语言检查范围。CI 重现见 [CI 说明](../../../.aoneci/README.md)。
+浏览器 AspManager 不在跨语言检查范围。本地验证命令见 [贡献指南](../../../CONTRIBUTING.md#验证入口)。
 本地模拟器验证不等于真实签发、移动设备原生制品或 Linux CI 验收。
 
 Go 根 Client 拥有登录凭据和关闭生命周期。Agent/Conversation/Resource Manager 消费统一业务 Service；Gateway 适配器负责 RPC 与推送转换，Go agmessage 负责连接、收件箱和补拉。SDK 本地业务库仅为按账号/Runtime/源安装隔离的只读副本；执行、路由及权威业务实体仍属于 Gateway。不得直接调用 Provider，不能从副本形成另一套路由或执行状态。

@@ -29,4 +29,5 @@ git -C "$snapshot" -c user.name=ProjectionFixture -c user.email=projection@examp
 git -C "$snapshot" -c user.name=ProjectionFixture -c user.email=projection@example.invalid \
   -c core.hooksPath=/dev/null commit --quiet -m "Public projection fixture"
 
+node "$(cd "$snapshot" && pwd -P)/scripts/check-docs.mjs"
 make -C "$snapshot" check-ci-public

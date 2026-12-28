@@ -2,7 +2,7 @@
 
 ## 先读这里
 - 本仓是多语言 SDK（Software Development Kit，软件开发工具包）单仓库，各包在 `packages/{js-sdk,go-sdk,java-sdk,android-sdk,ios-sdk,cli}`；目录名与 E2B 风格对齐，Go module 与 Java 坐标不因目录迁移改变；首次公开的 Node/CLI 包名分别为 `@wuying-team/wuying-sdk`、`@wuying-team/wuying-cli`。
-- 用户接入从 [README](README.md)、[文档导航](docs/README.md) 和各包 README 开始；AI 的文档入口是 [llms.txt](llms.txt)。
+- 用户接入从 [README](README.md)、[文档导航](llms.txt) 和各包 README 开始。
 - API（Application Programming Interface，调用方使用的接口）以当前公开导出、实现及测试为准。`docs/design/`、`docs/archive/` 和包内历史验收记录不代替现行接口。
 - 下级 `packages/*/AGENTS.md` 补充本包约定；根文件规定跨语言关系。
 
@@ -54,7 +54,7 @@ make check-ci
 - 这些旧路径必须保留。未来升级到重构后的提交时，再同步升级导出路径、清单与校验逻辑为 `packages/...`，不要只替换字符串。
 
 ## 文档与仓库卫生
-- `llms.txt` 是人工维护的分组索引；非 Optional 链接是生成 `llms-full.txt` 的固定顺序清单。
+- `llms.txt` 是人工维护的分组索引。生成 `llms-full.txt` 时依次收录 `docs/llms-maintenance.md` 与 `llms.txt` 的非 Optional 链接，重复文档只收录一次。
 - 改这些文档后运行 `make llms`；提交前运行 `make check-docs`，检查相对文件链接及生成文件一致性。
 - 历史文件已缺失时保留路径文字并注明，不创建伪造实现或把旧结论改成当前保证。
 - 不提交二进制、IM（Instant Messaging，即时消息）本地数据库、`.ci-results/`、`_output/`、构建/缓存目录或真实凭据。

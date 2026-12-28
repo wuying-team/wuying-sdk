@@ -16,17 +16,19 @@
 
 API（Application Programming Interface，供应用调用的接口）的安装、凭据、调用与错误边界见各包文档。目录调整不改变方法签名、包名、Go 模块路径、Maven 坐标或运行行为。
 
-## Node 首发分发（准备中）
+## Node SDK 与 CLI 分发信息
 
-公共 npm 计划发布 `@wuying-team/wuying-sdk@1.0.0`，GitHub Release 提供同一公共包及来源、摘要三附件；内网 anpm 派生 `@ali/wuying-sdk@1.0.0`，master 准入成功后的预览使用 next，正式版人工批准。两种包有各自安装和 import 路径，详见 [Node README](packages/js-sdk/README.md)；当前不保证包已上线。CLI 同步更名但不发布。发布入口默认关闭真实写入，anpm 官方非交互认证未核实前始终阻塞；维护门禁见 [.aoneci 说明](.aoneci/README.md)。
+Node SDK 和 CLI 已在公共 npm 发布。安装与使用说明见 [Node README](packages/js-sdk/README.md) 和 [CLI README](packages/cli/README.md)。[GitHub Release 20261225.1](https://github.com/wuying-team/wuying-sdk/releases/tag/release/20261225.1) 提供该批次的 `@wuying-team/wuying-sdk@1.1.0` 和 `@wuying-team/wuying-cli@0.1.1`。
+
+内网 anpm 派生包使用 `@ali/wuying-sdk`，其安装与 import 路径与公共包不同。内网维护约定为：master 准入成功后的预览使用 next，正式版需人工批准；发布入口默认关闭真实写入，anpm 官方非交互认证未核实前阻塞发布。具体门禁见内网仓库的 `.aoneci/README.md`。
 
 ## RuntimeManager 首版职责
 
-首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。接口、标识边界与制品要求见 [RuntimeManager 合同](docs/design/manager/runtime_manager.md)。当前为本地源码稿，尚未发布。
+首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。Node.js 接入见 [Client 方法](packages/js-sdk/docs/NodeJS-SDK-API-V3.md#24-client-方法)，Go 接入见 [最小接入示例](packages/go-sdk/README.md#最小接入)。
 
 ## 首版对客边界
 
-底层消息传输、群目录与会话同步仅供 SDK 内部使用；客户通过 Client 与业务 Manager 接入。公开面和 Gateway 固定依赖边界见[对外接口边界](docs/design/对外接口边界.md)。
+底层消息传输、群目录与会话同步仅供 SDK 内部使用；客户通过 Client 与业务 Manager 接入。应用通过 ConversationManager 查询和订阅消息，SDK 自动处理历史同步。
 
 ## 项目结构
 
@@ -65,7 +67,7 @@ make check-parity
 make check-docs
 ```
 
-所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。变更 CI 配置在 [.aoneci/ci-change.yml](.aoneci/ci-change.yml)，`master` 全量认证配置在 [.aoneci/ci-certify.yml](.aoneci/ci-certify.yml)，默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
+所有 SDK 的内部示例、构建及测试仍位于包内；跨包相对路径保留兄弟目录关系。内网仓库的变更 CI 配置为 `.aoneci/ci-change.yml`，`master` 全量认证配置为 `.aoneci/ci-certify.yml`（内网维护文件，公开快照不提供）。默认只用模拟服务；正式发布和真实云验收不是本地测试的隐含步骤。
 
 ## 获取构建产物
 
