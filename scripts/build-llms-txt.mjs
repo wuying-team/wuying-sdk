@@ -3,8 +3,8 @@ import { relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { links, localTarget, root } from './check-docs.mjs';
 
-// llms.txt 的非 Optional 分组就是固定清单；不递归跟随文档链接或扫描源码。
-export function sourceFiles(index, repository = root) {
+// 公开索引与内网维护索引各自按非 Optional 分组收录，不递归跟随链接。
+export function sourceFiles(index, repository = root, indexPath = 'llms.txt') {
   if (!/^# .+/m.test(index) || !/^> .+/m.test(index)) throw new Error('llms.txt 缺少标题或摘要');
   let optional = false;
   const curated = index.split('\n').map(line => {
@@ -14,7 +14,7 @@ export function sourceFiles(index, repository = root) {
   }).join('\n');
   const files = [];
   for (const { target } of links(curated)) {
-    const path = localTarget(resolve(repository, 'llms.txt'), target, repository);
+    const path = localTarget(resolve(repository, indexPath), target, repository);
     if (!path) throw new Error(`合集清单只允许本地 Markdown：${target}`);
     const name = relative(repository, path).replaceAll('\\', '/');
     if (!name.endsWith('.md') || /^(?:docs\/(?:archive|design)\/|demos\/)/.test(name)) {
@@ -27,13 +27,18 @@ export function sourceFiles(index, repository = root) {
 }
 
 export function render(index, readDocument = name => readFileSync(resolve(root, name), 'utf8'), repository = root) {
-  const files = sourceFiles(index, repository);
+  const publicFiles = sourceFiles(index, repository);
+  const maintenance = resolve(repository, 'docs/llms-maintenance.md');
+  const internalFiles = existsSync(maintenance)
+    ? sourceFiles(readFileSync(maintenance, 'utf8'), repository, maintenance)
+    : [];
+  const files = [...new Set([...internalFiles, ...publicFiles])];
   const sections = files.map(name => {
     const content = readDocument(name).replaceAll('\r\n', '\n').trimEnd();
     return `================================================\nFILE: ${name}\n================================================\n${content}\n`;
   });
   return '# 无影 SDK 关键文档合集\n\n' +
-    '> 自动生成：node scripts/build-llms-txt.mjs。请修改来源文档与 llms.txt，不要手改本文件。\n' +
+    '> 自动生成：node scripts/build-llms-txt.mjs。请修改来源文档或索引，不要手改本文件。\n' +
     '> 各段 FILE 路径相对仓库根，正文相对链接以各自来源文件所在目录解析。\n' +
     '> 现行接口以公开源码、测试及对应包接入指南为准；历史设计与 Demo 不纳入合集。\n\n' +
     `文档数：${files.length}。\n\n` + sections.join('\n');

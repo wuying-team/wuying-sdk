@@ -79,9 +79,9 @@ Skill、Runtime、Credit 共 16 个移动入口，方法名由同一 Go 生成�
 
 ## RuntimeManager 首版职责
 
-首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。接口、标识边界与制品要求见 [RuntimeManager 合同](../../docs/design/manager/runtime_manager.md)。当前为本地源码稿，尚未发布。
+首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。见 [移动绑定说明](../go-sdk/docs/MOBILE_BINDING.md)。
 
 列表查询统一使用 `limit` / `cursor`，返回 `items` / `nextCursor`，默认每页 50 项，最多 100 项。详见[列表分页](https://wuying-sdk.mintlify.app/domain-model/page)。
 
 
-底层群目录和会话同步的方法常量不进入首版客户 SDK；96 个业务方法由当前 Go 注册表生成，需重新构建原生制品。新增会话摘要订阅和单次 SceneKey 签发见 [Go 对齐增量](../go-sdk/docs/JS_ALIGNMENT.md#ci-对齐增量2026-12-01)。详见[对客 API 边界](../../docs/design/对外接口边界.md)。
+底层群目录和会话同步的方法常量不进入首版客户 SDK；96 个业务方法由当前 Go 注册表生成，需重新构建原生制品。新增会话摘要订阅和单次 SceneKey 签发见 [Go 对齐增量](../go-sdk/docs/JS_ALIGNMENT.md#ci-对齐增量2026-12-01)。

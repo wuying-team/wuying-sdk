@@ -128,6 +128,19 @@ test('清单拒绝无标题摘要、空清单、源码、外链、历史资料�
   assert.throws(() => sourceFiles(index('## Optional\n[旧](docs/archive/old.md)')));
 });
 
+test('公开索引可独立生成，内网维护资料按顺序合并并排除历史文档', t => {
+  const repository = mkdtempSync(resolve(tmpdir(), 'wuying-llms-test-'));
+  t.after(() => rmSync(repository, { recursive: true, force: true }));
+  const publicIndex = index('## 接入\n[首页](README.md)');
+  const read = name => name;
+  assert.doesNotMatch(render(publicIndex, read, repository), /FILE: docs\//);
+  mkdirSync(resolve(repository, 'docs'));
+  writeFileSync(resolve(repository, 'docs/llms-maintenance.md'),
+    index('## 维护\n[首页](../README.md)\n[流程](ci.md)\n## Optional\n[历史](archive/old.md)'));
+  const bundle = render(publicIndex, read, repository);
+  assert.deepEqual(bundle.match(/^FILE: .*$/gm), ['FILE: README.md', 'FILE: docs/ci.md']);
+});
+
 test('合集输出无时间戳、包含完整文档；缺来源文件不能静默跳过', () => {
   const text = index('## 当前\n[x](README.md)');
   const read = () => '# 完整文档\r\n\r\n正文\r\n';

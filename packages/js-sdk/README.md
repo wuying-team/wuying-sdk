@@ -81,7 +81,7 @@ node scripts/build-delivery-bundle.mjs --output artifacts/nodejs-sdk-YYYYMMDD-re
 
 ## RuntimeManager 首版职责
 
-首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。接口、标识边界与制品要求见 [RuntimeManager 合同](../../docs/design/manager/runtime_manager.md)。当前为本地源码稿，尚未发布。
+首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。见 [Client 方法](docs/NodeJS-SDK-API-V3.md#24-client-方法)。
 
 当前首版 Runtime 目录：`const { items: runtimes, nextCursor } = await runtimeManager.listRuntimes(ctx)` 返回当前页 Runtime 和下一页游标；观察仍返回携带同步状态的快照，未加载或认证失败按错误返回，不用空数组掩盖失败。
 

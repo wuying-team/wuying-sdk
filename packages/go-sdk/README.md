@@ -136,14 +136,14 @@ Skill / Model / Runtime / Credit 的 Go 和 Android/iOS 接入见 [云管理接�
 
 ## RuntimeManager 首版职责
 
-首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。接口、标识边界与制品要求见 [RuntimeManager 合同](../../docs/design/manager/runtime_manager.md)。当前为本地源码稿，尚未发布。
+首次对外版本统一使用 RuntimeManager 管理环境目录、宿主能力及云实例资源；AgentManager 只保留 Agent 相关操作。旧 Manager、旧工厂与被迁移的移动方法名不提供兼容别名。见 [最小接入示例](#最小接入)和[云管理接入](docs/CLOUD_MANAGERS.md)。
 
 列表查询统一使用 `limit` / `cursor`，返回 `items` / `nextCursor`，默认每页 50 项，最多 100 项。详见[列表分页](https://wuying-sdk.mintlify.app/domain-model/page)。
 
 默认创建桌面无需传办公网络或模板：Go 使用 `admin.Create(ctx, nil)`。默认上海、服务端默认办公网络、4核8GiB Windows Server 2025 可用系统模板；省略等待选项仍返回受理结果。详见[默认创建合同](../js-sdk/docs/统一Client与桌面创建.md#最简默认创建)。
 
 
-内部传输和会话同步不作为客户接口提供。普通业务使用会话、消息查询及消息订阅；详见[首版对客 API 边界](../../docs/design/对外接口边界.md)。Gateway 的固定 vendor 版本不在本次调整范围内。
+内部传输和会话同步不作为客户接口提供。普通业务使用会话、消息查询及消息订阅。
 
 ### Composer 的有效配置读取
 

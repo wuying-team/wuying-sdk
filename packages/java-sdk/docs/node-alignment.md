@@ -90,7 +90,7 @@ WuyingClient 新增互斥的管理员认证初始化，管理 IM 能力通过现
 
 ## RuntimeManager 首版草稿
 
-以上 JSON 与核验记录是冻结的历史基线，不描述本次工作区的公开接口。当前首版职责与移除范围见 [RuntimeManager 合同](../../../docs/design/manager/runtime_manager.md)，当前接口以源码、构建声明和自动生成的移动端清单为准。历史 SHA 与核验结果不随命名调整改写。
+以上 JSON 与核验记录是冻结的历史基线，不描述本次工作区的公开接口。当前首版职责与移除范围见 [Java SDK 说明](../README.md#runtimemanager-首版职责)，当前接口以源码、构建声明和自动生成的移动端清单为准。历史 SHA 与核验结果不随命名调整改写。
 
 ### Selected conversation readiness
 

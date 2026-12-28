@@ -61,4 +61,4 @@ Scene URL 已使用 Web 类型和原生 OS 检测；不存在未解决的代码�
 
 ## RuntimeManager 首版调整
 
-本文件以上为历史基线记录，不是当前 RuntimeManager 源码或原生制品的验收。当前职责和验证要求见 ../../../docs/design/manager/runtime_manager.md；新移动名称需要重新构建原生制品。
+本文件以上为历史基线记录，不是当前 RuntimeManager 源码或原生制品的验收。当前职责见 [Go SDK 说明](../README.md#runtimemanager-首版职责)，验证命令见 [贡献指南](../../../CONTRIBUTING.md#验证入口)；新移动名称需要重新构建原生制品。

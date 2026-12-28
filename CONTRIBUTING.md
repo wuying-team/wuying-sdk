@@ -37,7 +37,7 @@ make test-java JAVA_SDK_RUNTIME=11
 | `make check-changes` | 变更片段 schema、字段和生成脚本测试 |
 | `make llms` | 重新生成 AI 文档合集 |
 | `make check-docs` | 文档脚本测试、本地链接与合集一致性 |
-| `npm ci --include=dev --prefix docs-site` 后运行 `npm run --prefix docs-site docs:check-api`、`docs:check-examples`、`docs:validate`、`docs:links` | Mintlify 文档站生成页、示例语言、构建与站内链接，见 [文档站检查接入方案](docs/docs-site-ci.md) |
+| `npm ci --include=dev --prefix docs-site` 后运行 `npm run --prefix docs-site docs:check-api`、`docs:check-examples`、`docs:validate`、`docs:links` | Mintlify 文档站生成页、示例语言、构建与站内链接 |
 | `make check-ci` | 变更片段、Action 固定 SHA 与任务授权策略、脚本语法、离线晋级/导入/归档与恢复测试 |
 | `make check-release check-node-distribution` | 发布准备、准确证据绑定、Agent 授权及实际生产保护核验的离线回归 |
 
@@ -58,7 +58,7 @@ npm run change:check
 
 ## 分支与 CI
 
-CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按影响范围运行并内置 YY，`master` 再由 `.aoneci/ci-certify.yml` 完成全量认证；Java 8/11 矩阵保持不变。目录与开发影响见 [仓库迁移说明](docs/repository-migration.md)，内网到公开仓库的流程见 [CI/CD 与公开晋级](docs/ci-cd.md)。
+CI（Continuous Integration，持续集成）通过 `.aoneci/ci-change.yml` 按影响范围运行并内置 YY，`master` 再由 `.aoneci/ci-certify.yml` 完成全量认证；Java 8/11 矩阵保持不变。外部贡献流程见 [通过 GitHub 贡献](#通过-github-贡献)。
 
 - 自动 push 范围为 `master`、`feature/*`、`fix/*`、`refactor/*`、`release/**`；面向 master 的合并请求 opened/reopened 也触发。
 - `admission-gate` 是 Aone 多语言 CI 的统一准入结果；不能用跳过任务、忽略失败或单纯扩大超时替代修复。
@@ -164,7 +164,7 @@ GOWORK=off go build ./...
 
 公共 `@wuying-team/wuying-sdk@1.0.0` 与内网派生 `@ali/wuying-sdk@1.0.0` 计划分别发布至 npm latest 与 anpm latest；内网 master 准入成功后预览至 next，公共 npm 沿用获任务授权的显式发布入口。CLI 更名但不发布；两种 SDK 的依赖与 import 路径不能同名互换，详见 [Node 安装说明](packages/js-sdk/README.md)。
 
-维护者先审核 `.changes`、CHANGELOG 与 `releases/20261202.1.json`，运行 `make check-first-release` 和 `make check-node-distribution`。跨包片段保留 CLI 部分，不重复消费 Node 内容。两侧发布入口、固定 S/P/Q、无写凭据派生/消费者、平台开关、超时回读和审计要求见 [.aoneci 发布说明](.aoneci/README.md#node-双渠道发布入口默认禁止真实写入)。真实写入默认关闭，anpm 未取得官方非交互认证及固定 tnpm 版本之前始终拒绝写入；不读取个人登录配置、不猜 token 变量。
+维护者先审核 `.changes`、CHANGELOG 与 `releases/20261202.1.json`，运行 `make check-first-release` 和 `make check-node-distribution`。跨包片段保留 CLI 部分，不重复消费 Node 内容。两侧发布入口、固定 S/P/Q、无写凭据派生/消费者、平台开关、超时回读和审计要求由维护者按内部发布流程核验。真实写入默认关闭，anpm 未取得官方非交互认证及固定 tnpm 版本之前始终拒绝写入；不读取个人登录配置、不猜 token 变量。
 
 GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附件草稿，再经实际 npm-production 审批发公共 npm、回读/独立安装验收，经 release-production 审批转正式 Release；生产写前必须用既有独立只读身份回读主干保护与对应环境，名称和确认变量不证明保护。缺失/跳过的 Node、安全检查或过期制品不能用聚合 success 替代。单渠道成功只记部分完成，已公开版本、tag 和附件不覆盖或撤回。配置 scope/owner、凭据、受保护环境、Aone 注册/开关，以及提交推送/合并/真实发布须分别授权。
 
@@ -178,11 +178,10 @@ GitHub 仅从固定 Q 的成功 CI 原制品发布，先准备 Q 标签与三附
 4. 方案认可后，维护者或获授权 Agent 运行受控 `.aoneci/import-github-pr.yml`，固定最新内网 master、PR 编号与完整 head SHA；默认预演，明确 `execute_import=true` 才使用隔离写身份创建导入分支和 MR，不自动合并；完成内部评审与检查后合入 `master`，再通过机器人晋级 PR 发布到公开 `main`。
 5. 原 PR 会以“已导入并完成晋级”关闭，并附上公开晋级 PR 和 commit 链接；导入提交保留原作者署名。若内部评审决定不接收，也会在原 PR 说明可公开的原因后关闭。
 
-维护者的导入步骤见 [CI/CD 与公开晋级的“外部贡献”一节](docs/ci-cd.md#外部贡献)。
 
 ## 文档变更
 
-现行指南保留在包内，仓库导航在 `docs/README.md`，历史资料在 `docs/design/` 与 `docs/archive/`。新增现行关键文档时更新 `llms.txt` 的非 Optional 分组，运行 `make llms` 和 `make check-docs`；Optional 只供索引，不拼入合集。
+现行指南保留在包内，仓库导航在 `docs/README.md`，历史资料在 `docs/design/` 与 `docs/archive/`。新增公开关键文档时更新 `llms.txt`，内网维护资料更新 `docs/llms-maintenance.md`，运行 `make llms` 和 `make check-docs`；Optional 只供索引，不拼入合集。
 
 `llms-full.txt` 由脚本生成，不手改。生成没有时间戳，按清单固定顺序输出；CI 的 `--check` 模式只比较，不写文件。链接检查覆盖本地文件，忽略代码示例、外链和标题锚点，不承诺外部服务可访问。
 
