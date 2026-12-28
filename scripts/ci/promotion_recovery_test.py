@@ -109,6 +109,7 @@ class FakeAone:
                   "ref": "refs/heads/master", "parentType": "CI", "triggerMode": "MANUAL",
                   "rerunInfo": {"rerunFrom": 200}, "status": "FAILED", "isFinished": True},
             100: {"id": 100, "pipelineId": 10, "revision": source, "ref": "refs/heads/master",
+                  "triggerMode": "MANUAL", "params": {"expected_source_sha": source},
                   "status": "FAILED", "jobs": [{"name": name, "status": status, "pipelineRunId": 100}
                                                for name, status in tasks.items()]}}
         self.rows[300] = {"id": 300, "pipelineId": 30, "revision": source, "ref": "refs/heads/master"}
@@ -117,7 +118,8 @@ class FakeAone:
         return copy.deepcopy(self.rows[int(run_id)])
 
     def pipeline(self, pipeline_id, path):
-        assert {10: ".aoneci/ci-certify.yml", 20: ".aoneci/promote-github.yml", 30: ".aoneci/promotion-admission.yml"}[pipeline_id] == path
+        assert {10: '.aoneci/request-github-promotion.yml', 20: '.aoneci/promote-github.yml',
+                30: '.aoneci/promotion-admission.yml', 367038: '.aoneci/ci-certify.yml'}[pipeline_id] == path
 
     def call(self, *args):
         if args[:2] == ("variable", "get"):
@@ -200,7 +202,7 @@ class RecoveryTests(unittest.TestCase):
         tasks = ci.load_tasks()["tasks"]
         self.cert = {"schemaVersion": 3, "repository": p.INTERNAL_REPOSITORY, "scope": "full",
                      "source": {"commit": self.source, "tree": projection["internalTree"], "branch": "master"},
-                     "pipeline": {"name": "ci-certify", "runId": "100", "attempt": 1}, "buildInputsSha256": "d" * 64,
+                     "pipeline": {"name": "request-github-promotion", "runId": "100", "attempt": 1}, "buildInputsSha256": "d" * 64,
                      "tasks": [{"task": name, "status": "passed"} for name, task in tasks.items() if task["certification"]],
                      "artifacts": [{"slot": slot, "sha256": "b" * 64, "manifestSha256": "c" * 64}
                                    for slot in sorted({slot for task in tasks.values() if task["certification"] for slot in task["artifactSlots"]})],
@@ -364,7 +366,8 @@ class RecoveryTests(unittest.TestCase):
 
         project = SimpleNamespace(INTERNAL_REPOSITORY="fixture/tools", REPOSITORY="wuying-team/fixture-tools",
                                   MAINTENANCE_ACTOR=None, ACTOR_VARIABLE="FIXTURE_ACTOR", DISPATCH_EVENT="fixture-promotion",
-                                  CERTIFICATION_ARTIFACT="fixture-certification", verify_certificate=verify)
+                                  CERTIFICATION_ARTIFACT="fixture-certification", verify_certificate=verify,
+                                  authorized_request=p.project.authorized_request)
         spec = importlib.util.spec_from_file_location("team_fixture", p.__file__)
         other = importlib.util.module_from_spec(spec)
         with patch.dict("sys.modules", promotion_project=project):
@@ -486,6 +489,102 @@ class RecoveryTests(unittest.TestCase):
                     self.url(200).replace("https:", "http:"), self.url(200) + "/", "$(echo bad)"):
             with self.subTest(url=url), self.assertRaises(p.RecoveryError):
                 p.parse_run_url(url)
+
+    def test_recovery_requires_explicit_request_for_this_commit(self):
+        parent = self.aone.rows[100]
+        for mode, params in [('PUSH', {'expected_source_sha': self.source}), ('MANUAL', {}),
+                             ('AGENT', {'expected_source_sha': self.source}),
+                             ('AGENT', {'expected_source_sha': self.old, 'agent_task_approved': True})]:
+            with patch.dict(parent, triggerMode=mode, params=params), self.assertRaisesRegex(p.RecoveryError, '显式晋级申请'):
+                local.resolve(self.aone, self.url(200))
+        with patch.dict(parent, triggerMode='AGENT', params={'expected_source_sha': self.source, 'agent_task_approved': True}):
+            context = local.resolve(self.aone, self.url(200))
+            local.certification(self.aone, context, self.internal)
+            self.cert['pipeline']['name'] = 'ci-certify'
+            with self.assertRaisesRegex(p.RecoveryError, '显式晋级申请'):
+                local.certification(self.aone, context, self.internal)
+
+    def test_native_parent_requires_explicit_manual_promotion_and_own_certificate(self):
+        parent = self.aone.rows[100]
+        parent['pipelineId'] = 367038
+        params = {'expected_source_sha': self.source, 'promote_to_github': True}
+        for mode, supplied in [('PUSH', params), ('API', params), ('AGENT', params), ('MANUAL', {}),
+                               ('MANUAL', {**params, 'promote_to_github': False}),
+                               ('MANUAL', {**params, 'expected_source_sha': self.old})]:
+            with patch.dict(parent, triggerMode=mode, params=supplied), self.assertRaisesRegex(p.RecoveryError, '未明确授权'):
+                local.resolve(self.aone, self.url(200))
+        parent.update(triggerMode='MANUAL', params=params)
+        context = local.resolve(self.aone, self.url(200))
+        with self.assertRaisesRegex(ValueError, '手动晋级全量证书'):
+            local.certification(self.aone, context, self.internal)
+        self.cert['pipeline']['name'] = 'ci-certify'
+        self.cert['manualPromotion'] = self.source
+        cert, digest = local.certification(self.aone, context, self.internal)
+        self.assertEqual(cert, self.cert)
+        self.assertEqual(digest, p.digest(p.canonical(cert)))
+        with patch.dict(self.cert['pipeline'], runId='101'), self.assertRaisesRegex(ValueError, '手动晋级全量证书'):
+            local.certification(self.aone, context, self.internal)
+        self.assertEqual(self.api.writes, [])
+
+    def test_master_certificate_reuse_uses_only_pipeline_success_and_same_source(self):
+        context = local.resolve(self.aone, self.url(200))
+        run = copy.deepcopy(context['certification'])
+        run.update(id=90, pipelineId=367038, triggerMode='PUSH', status='SUCCESS', isFinished=True, isFailure=False)
+        for job in run['jobs']:
+            job['pipelineRunId'] = 90
+        cert = copy.deepcopy(self.cert)
+        cert['pipeline'].update(name='ci-certify', runId='90')
+        raw = p.canonical(cert)
+        with patch.object(local, 'configured_pipeline', return_value=367038) as select, \
+                patch.object(self.aone, 'pipeline') as pipeline, \
+                patch.object(self.aone, 'call', return_value=[{'id': 90}]) as query, \
+                patch.object(self.aone, 'get', return_value=run), \
+                patch.object(local, 'actual_attempt', return_value=1), \
+                patch.object(local, 'certification_bytes', return_value=raw) as read:
+            proof = local.reuse_certification(self.aone, context, self.internal)
+            self.assertEqual((proof['certificationRunId'], proof['requestRunId'], proof['promotionRunId']), (90, 100, 200))
+            self.assertEqual(proof['sha256'], p.digest(raw))
+            select.assert_called_once_with(self.aone, '.aoneci/ci-certify.yml')
+            pipeline.assert_called_once_with(367038, '.aoneci/ci-certify.yml')
+            query.assert_called_once_with('run', 'list', '--pipeline', 367038, '--commit', self.source,
+                                          '--status', 'SUCCESS', '--per-page', 20, '--page', 1)
+            read.assert_called_once_with(self.aone, 90)
+            for invalid in ({'revision': self.old}, {'ref': 'refs/heads/feature'}, {'pipelineId': 999},
+                            {'status': 'FAILED'}, {'isFinished': False}, {'triggerMode': 'MR'}):
+                with patch.dict(run, invalid), self.assertRaisesRegex(p.RecoveryError, '补跑全量认证'):
+                    local.reuse_certification(self.aone, context, self.internal)
+            for invalid in ({'scope': 'documentation'}, {'schemaVersion': 2}, {'repository': 'other/repo'},
+                            {'expiresAt': p.stamp(p.now() - timedelta(seconds=1))},
+                            {'pipeline': {**cert['pipeline'], 'runId': '92'}},
+                            {'pipeline': {**cert['pipeline'], 'attempt': 2}}):
+                with patch.object(local, 'certification_bytes', return_value=p.canonical({**cert, **invalid})), \
+                        self.assertRaisesRegex(p.RecoveryError, '补跑全量认证'):
+                    local.reuse_certification(self.aone, context, self.internal)
+            query.return_value = []
+            with self.assertRaisesRegex(p.RecoveryError, '补跑全量认证'):
+                local.reuse_certification(self.aone, context, self.internal)
+
+    def test_reused_certificate_recovery_keeps_original_evidence(self):
+        context = local.resolve(self.aone, self.url(200))
+        context['certification']['jobs'] = []
+        proof = {'schemaVersion': 1, 'valid': True, 'promotionRunId': 200, 'requestRunId': 100,
+                 'certificationRunId': 90, 'certification': self.cert, 'sha256': 'c' * 64}
+        self.aone.rows[90] = {'id': 90}
+
+        def download(run_id, name, destination):
+            self.assertEqual((run_id, name), (200, 'github-promotion-plan'))
+            with zipfile.ZipFile(destination, 'w') as archive:
+                archive.writestr('certification-verification.json', p.canonical(proof))
+
+        with patch.object(self.aone, 'download', side_effect=download), patch.object(self.aone, 'pipeline'), \
+                patch.object(local, 'configured_pipeline', return_value=367038), \
+                patch.object(local, 'verify_master_certification', return_value=(self.cert, 'c' * 64)) as verify:
+            self.assertEqual(local.certification(self.aone, context, self.internal), (self.cert, 'c' * 64))
+            verify.assert_called_once_with(self.aone, {'id': 90}, 367038, self.source, self.internal)
+            with patch.dict(proof, requestRunId=101), self.assertRaisesRegex(p.RecoveryError, '未绑定原晋级申请'):
+                local.certification(self.aone, context, self.internal)
+            with patch.dict(proof, sha256='0' * 64), self.assertRaisesRegex(p.RecoveryError, '证书已变化'):
+                local.certification(self.aone, context, self.internal)
 
     def test_manual_rerun_resolves_original_used_identity(self):
         context = local.resolve(self.aone, self.url(201))

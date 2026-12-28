@@ -230,6 +230,8 @@ if [[ "$has_public_main" == "true" ]]; then
   [[ -n "$last_internal" ]] || fail "public main has no promotion record; refusing to overwrite"
   git merge-base --is-ancestor "$last_internal" "$source_sha" \
     || fail "SOURCE_SHA is older than or diverged from the last promoted internal commit"
+  python3 -B scripts/ci/promotion_recovery.py "$last_internal" "$source_sha" \
+    || fail "发布申请与本次晋级来源不匹配，停止公开"
   previous_projection="$work_dir/previous-projection.json"
   python3 scripts/ci/public_projection.py --repo "$repo_root" --source "$last_internal" \
     --policy "$last_internal" > "$previous_projection" || fail "无法重建上一公开投影"

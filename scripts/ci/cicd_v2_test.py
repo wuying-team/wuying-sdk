@@ -116,7 +116,7 @@ class CicdV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(v2.ContractError, "布尔值"):
             v2.normalize_aone_bool("yes")
 
-    def certification_fixture(self, root: Path):
+    def certification_fixture(self, root: Path, *, manual_promotion=False):
         config = v2.load_tasks()
         statuses = {task: "passed" for task, value in config["tasks"].items() if value["certification"]}
         write_json(root / "statuses.json", statuses)
@@ -137,7 +137,7 @@ class CicdV2Tests(unittest.TestCase):
                 writer.writerow(columns); writer.writerow(row)
         args = Namespace(source_commit=COMMIT, source_tree=TREE, repository="ytz/wuying-sdk", run_id="100",
                          attempt=1, statuses=str(root / "statuses.json"), artifacts=str(root / "artifacts"),
-                         created_at=NOW, expires_at=EXPIRES, valid_days=30)
+                         created_at=NOW, expires_at=EXPIRES, valid_days=30, manual_promotion=manual_promotion)
         with patch.object(v2, 'build_inputs_digest', return_value='c' * 64):
             return v2.create_certification(args)
 
@@ -145,6 +145,7 @@ class CicdV2Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             cert = self.certification_fixture(Path(directory))
             self.assertTrue(cert["eligibleForPromotion"])
+            self.assertNotIn("manualPromotion", cert)
             self.assertEqual(cert["schemaVersion"], 3)
             self.assertEqual(cert["toolchain"]["state"], "active")
             self.assertEqual(cert["toolchain"]["artifactStorageMode"], "registry-only")
@@ -165,6 +166,54 @@ class CicdV2Tests(unittest.TestCase):
                 args = ["cert-verify", "--file", str(cert_path), "--now", NOW,
                         "--repository", repo, "--output", str(root / "proof.json")]
                 with patch("sys.argv", ["cicd_v2.py", *args]), patch("sys.stderr"):
+                    self.assertEqual(v2.main(), expected)
+
+    def test_manual_promotion_certificate_requires_same_parent_and_exact_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cert = self.certification_fixture(root, manual_promotion=True)
+            self.assertEqual(cert['manualPromotion'], COMMIT)
+            ordinary = {key: value for key, value in cert.items() if key != 'manualPromotion'}
+            with self.assertRaisesRegex(v2.ContractError, '手动晋级全量证书'):
+                v2.require_manual_promotion(dict(cert, scope='documentation'), '100')
+            cert_path = root / 'cert.json'
+            for name, evidence, parent, expected in (
+                    ('matching', cert, '100', 0),
+                    ('ordinary', ordinary, None, 0),
+                    ('missing-marker', ordinary, '100', 2),
+                    ('wrong-marker', dict(cert, manualPromotion=TREE), '100', 2),
+                    ('different-parent', cert, '101', 2),
+                    ('invalid-parent', dict(cert, pipeline=dict(cert['pipeline'], runId='0')), '0', 2),
+                    ('legacy-issuer', dict(cert, pipeline=dict(cert['pipeline'], name='request-github-promotion')), '100', 2),
+                    ('schema-v2', dict(cert, schemaVersion=2), '100', 2),
+                    ('other-repository', dict(cert, repository='other/repo'), '100', 2)):
+                with self.subTest(case=name):
+                    write_json(cert_path, evidence)
+                    proof = root / f'{name}.json'
+                    args = ['cicd_v2.py', 'cert-verify', '--file', str(cert_path), '--now', NOW,
+                            '--source-commit', COMMIT, '--source-tree', TREE,
+                            '--repository', evidence['repository'], '--output', str(proof)]
+                    if parent is not None:
+                        args += ['--manual-promotion-parent-run-id', parent]
+                    with patch('sys.argv', args), patch('sys.stderr'):
+                        self.assertEqual(v2.main(), expected)
+                    if expected == 0:
+                        result = json.loads(proof.read_text())
+                        self.assertEqual(result['certification'], evidence)
+                        self.assertEqual(result['sha256'], v2.digest(cert_path.read_bytes()))
+                    else:
+                        self.assertFalse(proof.exists())
+
+    def test_historical_promotion_request_certificate_flag_still_checks_issuer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cert = self.certification_fixture(root)
+            args = ['cicd_v2.py', 'cert-verify', '--file', str(root / 'cert.json'), '--now', NOW,
+                    '--require-promotion-request', '--output', str(root / 'proof.json')]
+            for issuer, expected in [('ci-certify', 2), ('request-github-promotion', 0), ('other', 2)]:
+                cert['pipeline']['name'] = issuer
+                write_json(root / 'cert.json', cert)
+                with self.subTest(issuer=issuer), patch('sys.argv', args), patch('sys.stderr'):
                     self.assertEqual(v2.main(), expected)
 
     def test_certification_rejects_failed_task_and_tampered_artifact(self):
@@ -244,9 +293,11 @@ class CicdV2Tests(unittest.TestCase):
         legacy_ci = (v2.ROOT / "docs/archive/cicd/legacy-aoneci/pipeline-ci.yml").read_text(encoding="utf-8")
         toolchain_sync = (v2.ROOT / ".aoneci/toolchain-sync.yml").read_text(encoding="utf-8")
         toolchain_acceptance = toolchain_sync.split("  accept-docs-image:\n", 1)[1]
+        shared = (v2.ROOT / '.aoneci/include/certification-jobs.yaml').read_text()
+        self.assertIn('  <<: !include certification-jobs.yaml', certify)
         for task, definition in v2.load_tasks()["tasks"].items():
             if definition["certification"]:
-                self.assertIn(f"      - {task}", certify)
+                self.assertIn(f"    - {task}", shared)
         for slot in ("node-sdk-package", "cli-package", "go-sdk-source", "android-sdk-source",
                      "ios-sdk-source", "java-sdk-jar-runtime-8", "java-sdk-jar-runtime-11"):
             self.assertIn(f"name: {slot}", certificate_job)
@@ -254,15 +305,10 @@ class CicdV2Tests(unittest.TestCase):
         self.assertIn("release-authorization.py create-from-merge", certificate_job)
         self.assertIn("--release-authorization", certificate_job)
         self.assertNotIn("secrets.", promotion_plan)
-        self.assertIn("cert-verify", promotion)
         self.assertNotIn("approval-card", promotion)
         self.assertNotRegex(promotion, r"(?m)^triggers:")
-        self.assertIn("uses: use-pipeline", certify)
-        self.assertIn("path: .aoneci/promote-github.yml", certify)
-        self.assertIn('commitId: "${{git.commitId}}"', certify)
-        self.assertIn("waitCompletion: true", certify)
-        self.assertIn('test "${{pipeline.inst.triggerMode}}" = USED', promotion)
-        self.assertIn('run-id: "${{pipeline.inst.parent.id}}"', promotion)
+        self.assertIn('needs: [certification]', certify)
+        self.assertNotIn('use-pipeline', shared)
         self.assertIn("<<: !include jobs/change-gate.yaml", change_ci)
         self.assertIn("<<: !include jobs/yy-sensitive-scan.yaml", change_ci)
         self.assertIn("default: true", change_ci)

@@ -110,6 +110,16 @@ def git(root, *args, **kwargs):
                env=env, **kwargs).stdout.decode().strip()
 
 
+def check_release_window(root, previous, source):
+    # GitHub detects requests across the whole projection, but Release CR authorizes only its merge commit.
+    if previous == source:
+        return
+    prior = git(root, 'diff', '--name-only', '--no-renames', previous, source + '^1', '--', 'releases')
+    for path in prior.splitlines():
+        require(not re.fullmatch(r'releases/(?:\d{8}\.\d+|reauthorizations/\d{8}\.[1-9]\d*/[a-f0-9]{40})\.json', path),
+                '累计变更包含非当前提交的发布申请，请先核对 Release CR 并重新取得对应来源的授权')
+
+
 def validate_project():
     # A checkout is bound to one pair. Neither the URL nor a dispatch can select a project.
     require(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+", INTERNAL_REPOSITORY)
@@ -392,5 +402,13 @@ def write_promotion(api, receipt, candidate):
 
 if __name__ == "__main__":
     # Legacy preflight and the protected writer must use the same reviewed, single-repo binding.
+    import sys
     validate_project()
-    print(INTERNAL_REPOSITORY, REPOSITORY, SHARED_ACTOR, MAINTENANCE_ACTOR or "")
+    if len(sys.argv) == 1:
+        print(INTERNAL_REPOSITORY, REPOSITORY, SHARED_ACTOR, MAINTENANCE_ACTOR or "")
+    else:
+        previous, source = sys.argv[1:]
+        try:
+            check_release_window(ROOT, previous, source)
+        except RecoveryError as error:
+            raise SystemExit(str(error)) from None

@@ -166,7 +166,7 @@ else:
 
 PYTHON_MOCK = r'''
 import io, json, os, sys, urllib.request
-if (sys.argv[1:] and sys.argv[1].endswith('public_projection.py')) or sys.argv[1:] == ['-B', 'scripts/ci/promotion_recovery.py']:
+if (sys.argv[1:] and sys.argv[1].endswith('public_projection.py')) or sys.argv[1:3] == ['-B', 'scripts/ci/promotion_recovery.py']:
     os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *sys.argv[1:]])
 source = sys.stdin.read()
 if sys.argv[1:] != ['-'] or 'd.protected_main' not in source:
@@ -346,6 +346,24 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(json.loads(self.prs.read_text())[0]['user']['login'], actor)
         self.assertEqual(self.git('-C', str(self.public_bare), 'show', self.mapping['publicBranch'] + ':' + path),
                          (self.work / path).read_text().strip())
+
+    def test_batch_ordinary_merges_but_do_not_carry_a_release_to_a_new_source(self):
+        (self.work / 'another.txt').write_text('second change\n')
+        self.commit_workflow_fixture()
+        result = self.run_promotion()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.mapping['internalCommit'], self.source)
+        (self.work / 'releases').mkdir()
+        (self.work / 'releases/20261225.1.json').write_text('{}\n')
+        self.commit_workflow_fixture()
+        result = self.run_promotion()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.work / 'another.txt').write_text('later ordinary MR\n')
+        self.commit_workflow_fixture()
+        result = self.run_promotion(execute=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('发布申请与本次晋级来源不匹配', result.stderr)
+        self.assertEqual(self.writes.read_text(), '')
 
     def test_shared_app_workflow_change_preflight_and_promotion(self):
         actor = 'wuying-team-publisher[bot]'

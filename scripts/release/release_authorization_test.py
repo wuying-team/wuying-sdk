@@ -19,7 +19,7 @@ class ReleaseAuthorizationTest(unittest.TestCase):
     def git(self, root, *args):
         return subprocess.check_output(['git', *args], cwd=root, text=True).strip()
 
-    def fixture(self):
+    def fixture(self, advance_master=False):
         temporary = tempfile.TemporaryDirectory()
         root = Path(temporary.name)
         self.git(root, 'init', '-q')
@@ -34,6 +34,7 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         self.git(root, 'commit', '-qm', 'base')
         self.git(root, 'switch', '-qc', 'release/prepare')
         plan = {'schemaVersion': 1, 'status': 'planned', 'batchId': '20261214.1',
+                'preparation': {'sourceCommit': self.git(root, 'rev-parse', 'HEAD')},
                 'fragments': [{'path': '.changes/business.md'}],
                 'packages': [{'unit': 'js-sdk', 'version': '2.0.0', 'publishRequired': True,
                               'requiredChannels': ['npm', 'githubRelease']}]}
@@ -42,6 +43,10 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         self.git(root, 'commit', '-qm', 'release plan')
         head = self.git(root, 'rev-parse', 'HEAD')
         self.git(root, 'switch', '-q', 'master')
+        if advance_master:
+            (root / 'later.txt').write_text('later business MR\n')
+            self.git(root, 'add', 'later.txt')
+            self.git(root, 'commit', '-qm', 'advance master during review')
         self.git(root, 'merge', '--no-ff', '-m', 'merge release plan',
                  '-m', 'Link: https://code.alibaba-inc.com/ytz/wuying-sdk/codereview/123', 'release/prepare')
         return temporary, root, head
@@ -66,6 +71,25 @@ class ReleaseAuthorizationTest(unittest.TestCase):
         (root / '.changes/business.md').write_text('tampered\n')
         with self.assertRaisesRegex(ValueError, '摘要改变'):
             authorization.validate(value, root)
+
+    def test_stale_release_cr_never_authorizes_later_business_changes(self):
+        temporary, root, _ = self.fixture(advance_master=True)
+        self.addCleanup(temporary.cleanup)
+        self.addCleanup(setattr, authorization, 'ROOT', authorization.ROOT)
+        authorization.ROOT = root
+        with self.assertRaisesRegex(ValueError, '来源已过期'):
+            authorization.create_from_merge(argparse.Namespace())
+
+    def test_merged_tree_must_match_the_reviewed_draft(self):
+        temporary, root, _ = self.fixture()
+        self.addCleanup(temporary.cleanup)
+        self.addCleanup(setattr, authorization, 'ROOT', authorization.ROOT)
+        authorization.ROOT = root
+        (root / 'unexpected.txt').write_text('unreviewed edit')
+        self.git(root, 'add', 'unexpected.txt')
+        self.git(root, 'commit', '--amend', '--no-edit', '-q')
+        with self.assertRaisesRegex(ValueError, '与已审核 Release CR 不一致'):
+            authorization.create_from_merge(argparse.Namespace())
 
     def test_rejects_unrelated_approved_head(self):
         temporary, root, _ = self.fixture()
