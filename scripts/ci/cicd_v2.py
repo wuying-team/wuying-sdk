@@ -394,7 +394,8 @@ def validate_certification(cert: object, *, source_commit: str | None = None, so
     pipeline = cert.get("pipeline")
     require(isinstance(source, dict) and is_hex(source.get("commit"), COMMIT_LENGTH)
             and is_hex(source.get("tree"), COMMIT_LENGTH) and source.get("branch") == "master", "Certification 来源非法")
-    require(isinstance(pipeline, dict) and pipeline.get("name") == "ci-certify"
+    require(isinstance(pipeline, dict) and (pipeline.get('name') == 'ci-certify' or
+            (pipeline.get('name') == 'request-github-promotion' and scope == 'full' and cert['schemaVersion'] == 3))
             and str(pipeline.get("runId", "")) and isinstance(pipeline.get("attempt"), int)
             and pipeline["attempt"] >= 1, "Certification 运行身份非法")
     if source_commit:
@@ -448,6 +449,17 @@ def validate_certification(cert: object, *, source_commit: str | None = None, so
     return cert
 
 
+def require_manual_promotion(cert, parent_run_id):
+    from promotion_project import INTERNAL_REPOSITORY
+
+    require(cert.get('schemaVersion') == 3 and cert.get('scope') == 'full'
+            and cert['repository'] == INTERNAL_REPOSITORY and cert['pipeline']['name'] == 'ci-certify'
+            and re.fullmatch(r'[1-9][0-9]*', str(parent_run_id))
+            and str(cert['pipeline']['runId']) == str(parent_run_id)
+            and cert.get('manualPromotion') == cert['source']['commit'],
+            '必须使用同一父运行签发、绑定该提交的手动晋级全量证书')
+
+
 def create_certification(args: argparse.Namespace) -> dict:
     require(is_hex(args.source_commit, COMMIT_LENGTH) and is_hex(args.source_tree, COMMIT_LENGTH), "Certification 来源 SHA 非法")
     statuses = load_json(Path(args.statuses))
@@ -466,7 +478,7 @@ def create_certification(args: argparse.Namespace) -> dict:
         "buildInputsSha256": build_inputs_digest(args.source_commit),
         "repository": args.repository,
         "source": {"commit": args.source_commit, "tree": args.source_tree, "branch": "master"},
-        "pipeline": {"name": "ci-certify", "runId": args.run_id, "attempt": args.attempt},
+        "pipeline": {"name": getattr(args, 'issuer', 'ci-certify'), "runId": args.run_id, "attempt": args.attempt},
         "tasks": [{"task": task_id, "status": statuses[task_id], "owner": config["tasks"][task_id]["owner"]} for task_id in required],
         "toolchain": collect_toolchain(toolchain_lock),
         "artifacts": artifacts,
@@ -476,6 +488,9 @@ def create_certification(args: argparse.Namespace) -> dict:
         "expiresAt": timestamp(expires),
         "eligibleForPromotion": True,
     }
+    if getattr(args, 'manual_promotion', False):
+        cert['manualPromotion'] = args.source_commit
+        require_manual_promotion(cert, args.run_id)
     if scope == "documentation":
         baseline = load_json(Path(args.baseline))
         require(digest(canonical(baseline)) == args.baseline_sha256, "全量基线未匹配受信摘要")
@@ -603,12 +618,17 @@ def parser() -> argparse.ArgumentParser:
     cert.add_argument("--artifacts", required=True); cert.add_argument("--created-at"); cert.add_argument("--expires-at")
     cert.add_argument("--toolchain-lock", default=str(TOOLCHAIN_LOCK))
     cert.add_argument("--release-authorization")
+    cert.add_argument('--issuer', choices=['ci-certify', 'request-github-promotion'], default='ci-certify')
+    cert.add_argument('--manual-promotion', action='store_true')
     cert.add_argument("--scope", choices=["full", "documentation"], default="full")
     cert.add_argument("--baseline"); cert.add_argument("--baseline-sha256"); cert.add_argument("--baseline-run-id")
     cert.add_argument("--valid-days", type=int, default=30); cert.add_argument("--output", default="-")
     verify = commands.add_parser("cert-verify")
     verify.add_argument("--file", required=True); verify.add_argument("--source-commit"); verify.add_argument("--source-tree")
     verify.add_argument("--repository")
+    proof = verify.add_mutually_exclusive_group()
+    proof.add_argument('--require-promotion-request', action='store_true')
+    proof.add_argument('--manual-promotion-parent-run-id')
     verify.add_argument("--toolchain-lock", default=str(TOOLCHAIN_LOCK))
     verify.add_argument("--now"); verify.add_argument("--output", default="-")
     new = commands.add_parser("operation-new")
@@ -660,6 +680,11 @@ def main() -> int:
                                           toolchain_lock=Path(args.toolchain_lock))
             if args.repository is not None:
                 require(cert["repository"] == args.repository, "Certification 与当前仓库不匹配")
+            if args.require_promotion_request:
+                require(cert['pipeline']['name'] == 'request-github-promotion' and cert.get('scope') == 'full',
+                        '普通主干认证不授权晋级，必须有显式晋级申请的全量证书')
+            if args.manual_promotion_parent_run_id is not None:
+                require_manual_promotion(cert, args.manual_promotion_parent_run_id)
             write_json({"schemaVersion": 1, "valid": True, "sha256": digest(data), "certification": cert}, args.output)
         elif args.command == "operation-new":
             write_json(create_operation(args), args.output)

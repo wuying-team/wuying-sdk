@@ -24,7 +24,31 @@ def resolve_range(environment):
     expected = environment.get("CI_EXPECTED_HEAD", "")
     if expected:
         ci.require(expected == head, "CI 检出提交与事件提交不一致")
-    if environment.get("GITHUB_EVENT_PATH"):
+    if environment.get('CI_MANUAL_PROMOTION') == 'true':
+        ci.require(environment.get('CI_MODE') == 'certification'
+                   and environment.get('CI_CERTIFICATION_ISSUER') == 'ci-certify'
+                   and environment.get('CI_TRIGGER_MODE') == 'MANUAL'
+                   and environment.get('CI_FORCE_FULL') == 'true'
+                   and environment.get('CI_PROMOTION_EXPECTED_SHA') == expected == head,
+                   '手动晋级需要确认当前 master 完整 SHA 并做全量认证')
+        ci.require(git('ls-remote', '--exit-code', 'origin', 'refs/heads/master') == head + '\trefs/heads/master',
+                   'master 已变化，请重新确认晋级范围')
+        base = git('rev-parse', head + '^1')
+    elif environment.get('CI_CERTIFICATION_ISSUER') == 'request-github-promotion':
+        import promotion_project as project
+        ci.require(environment.get('CI_MODE') == 'certification' and environment.get('CI_FORCE_FULL') == 'true'
+                   and environment.get('CI_PROMOTION_REPO') == project.INTERNAL_REPOSITORY
+                   and environment.get('CI_PROMOTION_BRANCH') == 'master' and expected == head,
+                   '晋级只接受本仓 master 的固定提交和全量认证')
+        ci.require(project.authorized_request(environment.get('CI_TRIGGER_MODE'), head,
+                                             environment.get('CI_PROMOTION_EXPECTED_SHA'),
+                                             environment.get('CI_AGENT_TASK_APPROVED')),
+                   '晋级须人工发起或由本次获授权的 Agent 发起，且 SHA 必须一致')
+        ci.require(git('ls-remote', '--exit-code', 'origin', 'refs/heads/master') == head + '\trefs/heads/master',
+                   'master 已变化，请重新确认晋级范围')
+        # 此基线仅用于本次合入的格式检查；全量任务不依赖路径选择，公开差异由晋级子任务计算。
+        base = git('rev-parse', head + '^1')
+    elif environment.get("GITHUB_EVENT_PATH"):
         event = json.loads(Path(environment["GITHUB_EVENT_PATH"]).read_text())
         kind = environment["GITHUB_EVENT_NAME"]
         if kind == "pull_request":

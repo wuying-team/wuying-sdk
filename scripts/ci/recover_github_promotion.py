@@ -154,7 +154,18 @@ def resolve(aone, url):
               and original.get("ref") == "refs/heads/master"
               and p.SHA.fullmatch(original.get("revision", "")), "原晋级运行不是 master Certification 的主动调用")
     parent = aone.get(original["parent"])
-    aone.pipeline(parent["pipelineId"], ".aoneci/ci-certify.yml")
+    params = parent.get('params') or {}
+    if parent['pipelineId'] == MASTER_CERTIFICATION_ID:
+        aone.pipeline(parent['pipelineId'], MASTER_CERTIFICATION_PATH)
+        approved = params.get('promote_to_github')
+        p.require(parent.get('triggerMode') == 'MANUAL' and (approved is True or approved == 'true')
+                  and params.get('expected_source_sha') == original['revision'],
+                  '主干认证未明确授权本次固定提交晋级')
+    else:
+        aone.pipeline(parent['pipelineId'], '.aoneci/request-github-promotion.yml')
+        p.require(p.project.authorized_request(parent.get('triggerMode'), original['revision'],
+                                              params.get('expected_source_sha'), params.get('agent_task_approved', False)),
+                  '父运行不是本次固定提交的显式晋级申请')
     p.require(parent.get("revision") == original["revision"] and parent.get("ref") == "refs/heads/master",
               "父认证与晋级来源不一致")
     canonical_url = url.rsplit("/", 1)[0] + "/" + str(original["id"])
@@ -169,13 +180,89 @@ def certification_bytes(aone, run_id):
         return zip_member(archive, "certification.json")
 
 
+MASTER_CERTIFICATION_ID = 367038
+MASTER_CERTIFICATION_PATH = '.aoneci/ci-certify.yml'
+PROMOTION_PLAN_ARTIFACT = 'github-promotion-plan'
+PROMOTION_PROOF_NAME = 'certification-verification.json'
+
+
+def verify_master_certification(aone, run, pipeline_id, source, root):
+    p.require(run.get('pipelineId') == pipeline_id and run.get('revision') == source
+              and run.get('ref') == 'refs/heads/master' and run.get('status') == 'SUCCESS'
+              and run.get('isFinished') is True and run.get('isFailure') is False
+              and run.get('triggerMode') in ('PUSH', 'MANUAL'), '不是当前提交的成功主干认证')
+    raw = certification_bytes(aone, run['id'])
+    cert = json.loads(raw)
+    issuer = cert['pipeline']
+    p.require(cert.get('schemaVersion') == 3 and cert.get('scope') == 'full'
+              and cert.get('repository') == p.INTERNAL_REPOSITORY and issuer.get('name') == 'ci-certify'
+              and str(issuer.get('runId')) == str(run['id']), '缺少同提交、同运行签发的全量主干证书')
+    p.require(type(issuer.get('attempt')) is int and issuer['attempt'] == actual_attempt(aone, run['id']),
+              '主干证书 attempt 与平台记录不匹配')
+    statuses = job_statuses(run)
+    p.require(statuses.get('admission-gate') == statuses.get('certification') == 'SUCCESS',
+              '主干准入或认证任务未通过')
+    p.project.verify_certificate(cert, root=root, commit=source, tree=p.git(root, 'rev-parse', source + '^{tree}'),
+                                 statuses=statuses, now=p.now())
+    for task in cert['tasks']:
+        p.require(statuses.get(task['task']) == ('SUCCESS' if task['status'] == 'passed' else 'SKIPPED'),
+                  '平台必需任务与主干证书状态不一致')
+    return cert, p.digest(raw)
+
+
+def reuse_certification(aone, context, root):
+    source = context['internalCommit']
+    pipeline_id = configured_pipeline(aone, MASTER_CERTIFICATION_PATH)
+    aone.pipeline(pipeline_id, MASTER_CERTIFICATION_PATH)
+    rows = aone.call('run', 'list', '--pipeline', pipeline_id, '--commit', source,
+                     '--status', 'SUCCESS', '--per-page', 20, '--page', 1)
+    if isinstance(rows, dict):
+        rows = rows['list']
+    ids = [row.get('id') for row in rows]
+    p.require(len(ids) <= 20 and all(type(i) is int and i > 0 for i in ids) and len(set(ids)) == len(ids),
+              'Aone 主干认证列表身份异常')
+    for run_id in sorted(ids, reverse=True):
+        run = aone.get(run_id)
+        try:
+            cert, sha256 = verify_master_certification(aone, run, pipeline_id, source, root)
+        except (ValueError, KeyError, OSError, TypeError, zipfile.BadZipFile):
+            continue
+        return {'schemaVersion': 1, 'valid': True, 'sha256': sha256, 'certification': cert,
+                'promotionRunId': context['run']['id'], 'requestRunId': context['certification']['id'],
+                'certificationRunId': run_id}
+    raise p.RecoveryError('没有可复用的同提交全量认证；请核对只读权限，或在 367038 对当前 master 补跑全量认证后重新申请')
+
+
 def certification(aone, context, root):
-    parent = context["certification"]
+    parent = context['certification']
+    if parent['pipelineId'] != MASTER_CERTIFICATION_ID and 'certification' not in job_statuses(parent):
+        # Retries and recovery use only the pinned evidence uploaded by the original child.
+        with tempfile.TemporaryDirectory(prefix='promotion-plan-') as directory:
+            archive = Path(directory) / 'plan.zip'
+            aone.download(context['run']['id'], PROMOTION_PLAN_ARTIFACT, archive)
+            proof = json.loads(zip_member(archive, PROMOTION_PROOF_NAME))
+        run_id = proof['certificationRunId']
+        p.require(proof.get('schemaVersion') == 1 and proof.get('valid') is True
+                  and proof.get('promotionRunId') == context['run']['id'] and proof.get('requestRunId') == parent['id']
+                  and type(run_id) is int and run_id > 0, '复用证据未绑定原晋级申请')
+        pipeline_id = configured_pipeline(aone, MASTER_CERTIFICATION_PATH)
+        aone.pipeline(pipeline_id, MASTER_CERTIFICATION_PATH)
+        cert, digest = verify_master_certification(aone, aone.get(run_id), pipeline_id, context['internalCommit'], root)
+        p.require(proof.get('certification') == cert and proof.get('sha256') == digest, '原晋级使用的证书已变化')
+        return cert, digest
+    # Compatibility for in-flight and historical requests from before certificate reuse.
     raw = certification_bytes(aone, parent["id"])
     cert = json.loads(raw)
     source = context["internalCommit"]
     tree = p.git(root, "rev-parse", source + "^{tree}")
     p.require(cert["repository"] == p.INTERNAL_REPOSITORY, "证书未绑定本仓父认证 run")
+    if parent['pipelineId'] == MASTER_CERTIFICATION_ID:
+        import cicd_v2 as ci
+
+        ci.require_manual_promotion(cert, parent['id'])
+    else:
+        p.require(cert['pipeline']['name'] == 'request-github-promotion' and cert.get('scope') == 'full',
+                  '恢复仅接受显式晋级申请的全量认证')
     # Aone's retry-failed-jobs copies the successful certification into a new parent run.
     # Follow platform links only; a certificate must never select an arbitrary run to trust.
     issuer = parent
@@ -290,6 +377,7 @@ def admit(aone, url, public_base, previous, admission_run_id, root=p.ROOT):
     cert, cert_hash = certification(aone, context, root)
     p.require(p.SHA.fullmatch(public_base or "") and p.SHA.fullmatch(previous or ""), "公开基线输入非法")
     p.git(root, "merge-base", "--is-ancestor", previous, source)
+    p.check_release_window(root, previous, source)
     projection = public_projection.project(root, source, source)
     old_projection = public_projection.project(root, previous, previous)
     # The signed receipt binds both public trees. The trusted writer derives its own scope.
@@ -636,6 +724,8 @@ def main():
     for name in ("inspect", "resume", "status", "transport-ci"):
         sub = commands.add_parser(name)
         sub.add_argument("--run-url", required=name != "inspect")
+    sub = commands.add_parser('reuse-certification')
+    sub.add_argument('--run-url', required=True)
     sub = commands.add_parser("admit")
     sub.add_argument("--run-url", required=True)
     sub.add_argument("--public-base", required=True)
@@ -646,6 +736,23 @@ def main():
     try:
         if args.command == "certification-attempt":
             print(actual_attempt(Aone(), args.run_id))
+            return
+        if args.command == 'reuse-certification':
+            aone = Aone()
+            context = resolve(aone, args.run_url)
+            p.require(os.environ.get('AONE_TRIGGER_MODE') == 'USED'
+                      and os.environ.get('AONE_PIPELINE_RUN_ID') == str(context['run']['id'])
+                      and os.environ.get('AONE_PARENT_RUN_ID') == str(context['certification']['id'])
+                      and os.environ.get('AONE_SOURCE_REPOSITORY') == p.INTERNAL_REPOSITORY
+                      and os.environ.get('SOURCE_BRANCH') == 'master'
+                      and os.environ.get('SOURCE_SHA') == context['internalCommit'] == p.git(p.ROOT, 'rev-parse', 'HEAD'),
+                      '只允许显式晋级申请调起的固定 master USED 运行复用认证')
+            proof = reuse_certification(aone, context, p.ROOT)
+            output = p.ROOT / '.ci-results/promotion-v2' / PROMOTION_PROOF_NAME
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(p.canonical(proof))
+            print(json.dumps({'status': 'verified', 'certificationRunId': proof['certificationRunId'],
+                              'source': context['internalCommit']}))
             return
         if args.command == "admit":
             receipt, signature = admit(Aone(), args.run_url, args.public_base, args.previous_internal,

@@ -93,6 +93,8 @@ check-ci-public: check-changes check-release check-toolchain
 	python3 scripts/release/node_distribution_test.py
 
 check-ci-internal:
+	node --test .aoneci/skills/wuying-sdk-release/rolling-cr.test.mjs .aoneci/scripts/archive-cr.test.mjs
+	python3 -B .aoneci/scripts/read_completion_test.py
 	python3 scripts/ci/internal_release_cr_contract_test.py
 	python3 scripts/ci/cicd_v2_test.py
 	node --test scripts/ci/check-github-actions.test.mjs

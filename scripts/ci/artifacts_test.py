@@ -94,7 +94,7 @@ class ArtifactsTests(unittest.TestCase):
         expected = {
             "ci-change.yml", "ci-certify.yml", "promote-github.yml", "import-github-pr.yml",
             "publish-node-anpm.yml", "toolchain-sync.yml",
-            "promotion-admission.yml",
+            "promotion-admission.yml", "request-github-promotion.yml",
         }
         actual = {path.name for path in (pkg.ROOT / ".aoneci").glob("*.yml")}
         self.assertEqual(actual, expected)
@@ -480,7 +480,7 @@ class ArtifactsTests(unittest.TestCase):
                 with zipfile.ZipFile(io.BytesIO(artifact_zip(upload, source))) as archive:
                     self.assertEqual(archive.namelist(), [filename])
 
-    def test_certification_checksum_and_promotion_download_use_payload_root(self):
+    def test_master_certification_archive_keeps_certificate_and_checksum_at_payload_root(self):
         environment = os.environ.copy()
         if not shutil.which('sha256sum'):
             if not shutil.which('shasum'):
@@ -499,13 +499,36 @@ class ArtifactsTests(unittest.TestCase):
         job = (pkg.ROOT / '.aoneci/include/jobs/certification.yaml').read_text()
         checksum = next(line.strip() for line in job.splitlines() if line.strip().startswith('(cd '))
         subprocess.run(['bash', '-ec', checksum], cwd=source, env=environment, check=True, capture_output=True)
-        upload = artifact_steps(job)[0]
-        entry = (pkg.ROOT / '.aoneci/promote-github.yml').read_text()
-        download = artifact_steps(entry, 'download-artifact@0.1.7')[0]
-        extract_artifact(artifact_zip(upload, source), target / download['path'])
-        certificate = target / '.ci-results/certification/certification.json'
-        self.assertEqual(certificate.read_bytes(), (directory / 'certification.json').read_bytes())
-        subprocess.run(['sha256sum', '-c', 'SHA256SUMS'], cwd=certificate.parent, env=environment, check=True, capture_output=True)
+        upload, = artifact_steps(job)
+        promotion = aone_entry('promote-github.yml').read_text()
+        plan = promotion.split('  promotion-plan:\n', 1)[1].split('  promotion-preflight:\n', 1)[0]
+        download, = artifact_steps(plan, 'download-artifact@0.1.7')
+        self.assertEqual(download['name'], upload['name'])
+        destination = target / download['path']
+        extract_artifact(artifact_zip(upload, source), destination)
+        self.assertEqual({item.name for item in destination.iterdir()}, {'certification.json', 'SHA256SUMS'})
+        self.assertEqual((destination / 'certification.json').read_bytes(), (directory / 'certification.json').read_bytes())
+        subprocess.run(['sha256sum', '-c', 'SHA256SUMS'], cwd=destination, env=environment, check=True, capture_output=True)
+
+    def test_promotion_plan_archive_keeps_verification_proof_at_payload_root(self):
+        promotion = aone_entry('promote-github.yml').read_text()
+        plan = promotion.split('  promotion-plan:\n', 1)[1].split('  promotion-preflight:\n', 1)[0]
+        upload, = artifact_steps(plan)
+        self.assertEqual(upload['name'], 'github-promotion-plan')
+        self.assertEqual(upload['workspace'], '$AONE_CI_SOURCE/.ci-results/promotion-v2')
+        self.assertEqual(upload['missing'], 'error')
+        self.assertEqual(upload['days'], 90)
+        self.assertIsNone(upload['when'])
+        source, target = self.root / 'source', self.root / 'target'
+        directory = source / '.ci-results/promotion-v2'
+        directory.mkdir(parents=True)
+        proof = {'schemaVersion': 1, 'valid': True, 'sha256': 'a' * 64,
+                 'certification': {'pipeline': {'runId': '100'}, 'manualPromotion': COMMIT}}
+        filename = 'certification-verification.json'
+        (directory / filename).write_text(json.dumps(proof))
+        extract_artifact(artifact_zip(upload, source), target)
+        self.assertEqual({item.name for item in target.iterdir()}, {filename})
+        self.assertEqual(json.loads((target / filename).read_text()), proof)
 
     def test_old_and_new_certification_baselines_resolve_uniquely(self):
         job = (pkg.ROOT / '.aoneci/include/jobs/certification.yaml').read_text()
@@ -564,17 +587,12 @@ class ArtifactsTests(unittest.TestCase):
                 self.assertIn("PROMOTION_DRY_RUN=false bash scripts/ci/bootstrap-github-docs.sh", job)
                 self.assertNotIn("GITHUB_APP_PRIVATE_KEY", job.split('  - name: "经授权创建', 1)[0])
                 self.assertNotIn("allow_initial_import", job)
+
+    def test_promotion_evidence_precedes_credential_isolated_writer(self):
         promotion = aone_entry("promote-github.yml").read_text()
-        certification = aone_entry("ci-certify.yml").read_text()
         self.assertNotRegex(promotion, r"(?m)^triggers:")
-        self.assertIn("uses: use-pipeline", certification)
-        self.assertIn("path: .aoneci/promote-github.yml", certification)
-        self.assertIn('commitId: "${{git.commitId}}"', certification)
-        self.assertIn("waitCompletion: true", certification)
-        self.assertIn('run-id: "${{pipeline.inst.parent.id}}"', promotion)
-        self.assertIn('test "${{pipeline.inst.triggerMode}}" = USED', promotion)
-        self.assertNotIn("  admission-gate:\n", promotion)
-        self.assertNotIn("  node-sdk-check:\n", promotion)
+        self.assertEqual(re.findall(r'(?m)^  ([a-z-]+):$', promotion.split('\njobs:\n', 1)[1]),
+                         ['promotion-plan', 'promotion-preflight', 'promote-github'])
         self.assertNotIn("approval-card", promotion)
         self.assertIn("needs: [promotion-plan]", promotion)
         writer = promotion.split("  promote-github:\n", 1)[1]

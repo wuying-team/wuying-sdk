@@ -8,6 +8,12 @@ DISPATCH_EVENT = "wuying-sdk-promotion"
 CERTIFICATION_ARTIFACT = "wuying-sdk-certification"
 
 
+def authorized_request(trigger, commit, expected, agent_approved):
+    return (expected == commit and
+            ((trigger == 'MANUAL' and (agent_approved is False or agent_approved == 'false')) or
+             (trigger == 'AGENT' and (agent_approved is True or agent_approved == 'true'))))
+
+
 def verify_certificate(cert, *, root, commit, tree, statuses, now):
     """SDK-specific gates. Other projects must supply their own full verifier."""
     import cicd_v2 as ci

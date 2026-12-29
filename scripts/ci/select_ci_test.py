@@ -132,6 +132,48 @@ class GitSelectionTests(unittest.TestCase):
         self.assertEqual(select_ci.resolve_range({'CI_MODE': 'change', 'CI_TRIGGER_MODE': 'MR', 'CI_MR_BASE': self.base}), (self.base, head))
         self.assertEqual(select_ci.resolve_range({'CI_MODE': 'change', 'CI_TRIGGER_MODE': 'API', 'CI_BASE': self.base}), (self.base, head))
 
+    def test_promotion_is_explicit_full_and_pinned_to_current_master(self):
+        self.write('README.md', 'docs change\n')
+        head = self.commit()
+        self.run_git('remote', 'add', 'origin', str(self.root))
+        self.run_git('update-ref', 'refs/heads/master', head)
+        env = {'CI_MODE': 'certification', 'CI_CERTIFICATION_ISSUER': 'request-github-promotion',
+               'CI_FORCE_FULL': 'true', 'CI_PROMOTION_BRANCH': 'master', 'CI_PROMOTION_REPO': 'ytz/wuying-sdk',
+               'CI_TRIGGER_MODE': 'MANUAL', 'CI_EXPECTED_HEAD': head, 'CI_PROMOTION_EXPECTED_SHA': head,
+               'CI_AGENT_TASK_APPROVED': 'false'}
+        for trigger, approved in [('MANUAL', 'false'), ('AGENT', 'true')]:
+            resolved = select_ci.resolve_range(dict(env, CI_TRIGGER_MODE=trigger, CI_AGENT_TASK_APPROVED=approved))
+            self.assertEqual(resolved, (self.base, head))
+            self.assertTrue(all(select_ci.select(*resolved, full=True, certification=True)['aoneParams'].values()))
+        for invalid in ([{'CI_TRIGGER_MODE': mode} for mode in ('PUSH', 'API', 'USED', 'SCHEDULE', 'AGENT', 'MR')]
+                        + [{'CI_PROMOTION_EXPECTED_SHA': value} for value in ('', head[:12], self.base)]
+                        + [{'CI_AGENT_TASK_APPROVED': 'true'}, {'CI_PROMOTION_BRANCH': 'dev'},
+                           {'CI_PROMOTION_REPO': 'other/repo'}, {'CI_FORCE_FULL': 'false'}]):
+            with self.subTest(invalid=invalid), self.assertRaises(ci.ContractError):
+                select_ci.resolve_range({**env, **invalid})
+        with patch('select_ci.git', side_effect=[head, self.base + '\trefs/heads/master']):
+            with self.assertRaisesRegex(ci.ContractError, 'master 已变化'):
+                select_ci.resolve_range(env)
+
+    def test_native_manual_promotion_uses_fixed_master_without_user_baseline(self):
+        self.write('README.md', 'docs change\n')
+        head = self.commit()
+        self.run_git('remote', 'add', 'origin', str(self.root))
+        self.run_git('update-ref', 'refs/heads/master', head)
+        env = {'CI_MODE': 'certification', 'CI_CERTIFICATION_ISSUER': 'ci-certify', 'CI_MANUAL_PROMOTION': 'true',
+               'CI_TRIGGER_MODE': 'MANUAL', 'CI_EXPECTED_HEAD': head, 'CI_FORCE_FULL': 'true',
+               'CI_PROMOTION_EXPECTED_SHA': head}
+        self.assertEqual(select_ci.resolve_range(env), (self.base, head))
+        for invalid in ({'CI_TRIGGER_MODE': 'PUSH'}, {'CI_TRIGGER_MODE': 'API'}, {'CI_TRIGGER_MODE': 'AGENT'},
+                        {'CI_FORCE_FULL': 'false'}, {'CI_PROMOTION_EXPECTED_SHA': ''},
+                        {'CI_PROMOTION_EXPECTED_SHA': head[:12]}, {'CI_PROMOTION_EXPECTED_SHA': self.base}):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ci.ContractError, '手动晋级需要'):
+                select_ci.resolve_range({**env, **invalid})
+        self.run_git('switch', '--detach', head)
+        self.run_git('update-ref', 'refs/heads/master', self.base)
+        with self.assertRaisesRegex(ci.ContractError, 'master 已变化'):
+            select_ci.resolve_range(env)
+
     def full_certificate(self):
         config = ci.load_tasks()
         now = ci.utc_now()

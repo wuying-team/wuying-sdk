@@ -373,8 +373,10 @@ if (!selectionJob.includes("CI_FORCE_FULL: ${{ github.event_name == 'workflow_di
     || selectionJob.includes("github.event_name == 'push'")) {
   violations.push('GitHub CI: only manual validation may force full selection');
 }
+const certificationJobs = await aone('include/certification-jobs.yaml');
 for (const entry of ['ci-change.yml', 'ci-certify.yml']) {
-  const text = await aone(entry);
+  const text = (await aone(entry)).replace('  <<: !include certification-jobs.yaml',
+    () => certificationJobs.replace(/^./gm, '  $&'));
   if (!job(text, 'impact-selection').includes('<<: !include jobs/impact-selection.yaml')) {
     violations.push(`${entry}: impact selection job is required`);
   }
@@ -451,10 +453,77 @@ for (const entry of ['import-github-pr.yml', 'publish-node-anpm.yml']) {
 }
 const promotion = await aone('promote-github.yml');
 const certification = await aone('ci-certify.yml');
-const promotionCall = job(certification, 'promote-github');
+const request = await aone('request-github-promotion.yml');
+const nonblank = text => text.split('\n').filter(line => line.trim()).join('\n');
+const aoneJobSection = text => text.match(/^jobs:\n([\s\S]*)$/m)?.[1] ?? '';
+const manualOptIn = "pipeline.inst.triggerMode == 'MANUAL' && params.promote_to_github";
+const certificationCaller = job(certification, 'promote-github').split('\n');
+if (!certification.includes('branches: [master]') || !certification.includes('CI_CERTIFICATION_ISSUER: ci-certify')
+    || !/^  promote_to_github:\n    name: [^\n]+\n    type: boolean\n    default: false$/m.test(certification)
+    || !/^  expected_source_sha:\n    name: [^\n]+\n    default: ""$/m.test(certification)
+    || !certification.split('\n').includes(`  CI_MANUAL_PROMOTION: "\${{${manualOptIn}}}"`)
+    || !certification.includes('CI_PROMOTION_EXPECTED_SHA: "${{params.expected_source_sha}}"')
+    || !certification.match(/^  CI_FORCE_FULL: .*$/m)?.[0].endsWith(` || (${manualOptIn})}}"`)
+    || ![
+      '    needs: [certification]',
+      `    when: \${{${manualOptIn} && git.branch == 'master' && params.expected_source_sha == git.commitId}}`,
+      '    uses: use-pipeline', '      path: .aoneci/promote-github.yml',
+      '      commitId: "${{git.commitId}}"', '      waitCompletion: true',
+    ].every(line => certificationCaller.includes(line))
+    || /(?:secrets[.\[]|allow-failure:|continue-on-error:)/.test(certification + certificationJobs)
+    || ((certification + certificationJobs).match(/\buse-pipeline\b/g) ?? []).length !== 1) {
+  violations.push('ci-certify: only explicit MANUAL opt-in for the exact master commit may call promotion after certification');
+}
+if (/^(?:triggers|envs):|!include|CI_CERTIFICATION_ISSUER|secrets[.\[]/m.test(request)
+    || !/^  agent_task_approved:\n    name: [^\n]*\n    type: boolean\n    default: false$/m.test(request)) {
+  violations.push('promotion: legacy request must remain untriggered and unable to issue certification');
+}
+const certificateJob = await aone('include/jobs/certification.yaml');
+const certificateStep = certificateJob.split(/^  - /m).find(step => step.includes('cicd_v2.py cert-create')) ?? '';
+const certificateRun = runs(certificateStep)[0] ?? '';
+const [beforeCreate, createArgs = ''] = certificateRun.split('python3 scripts/ci/cicd_v2.py cert-create', 2);
+if (!certificateStep.includes('CERTIFICATION_TRIGGER: "${{pipeline.inst.triggerMode}}"')
+    || !certificateStep.includes('CERTIFICATION_PIPELINE_ID: "${{pipeline.id}}"')
+    || !beforeCreate.startsWith('set -euo pipefail\n')
+    || !beforeCreate.includes([
+      'if [ "${CI_MANUAL_PROMOTION:-false}" = true ]; then',
+      'test "$CERTIFICATION_TRIGGER" = MANUAL',
+      'test "$CERTIFICATION_PIPELINE_ID" = 367038',
+      'test "$source_sha" = "$CI_PROMOTION_EXPECTED_SHA"',
+      'authorization_args+=(--manual-promotion)',
+      'fi',
+    ].join('\n')) || !createArgs.includes('"${authorization_args[@]}"')
+    || (certificateRun.match(/--manual-promotion\b/g) ?? []).length !== 1) {
+  violations.push('certification: manual marker must come from trusted trigger, pipeline and exact commit');
+}
 const promotionPreflight = await aone('include/jobs/promote-github.yaml');
 const promotionPlan = job(promotion, 'promotion-plan');
 const promotionWriter = job(promotion, 'promote-github');
+const planSteps = promotionPlan.split(/^      - /m);
+const download = planSteps.findIndex(step => /^        uses: download-artifact@0\.1\.7$/m.test(step));
+const verify = planSteps.findIndex(step => runs(step).some(block => block.includes('cicd_v2.py cert-verify')));
+const upload = planSteps.findIndex(step => /^        uses: upload-artifact@1\.1\.4$/m.test(step));
+const verifyStep = planSteps[verify] ?? '';
+const verifyLines = commands(verifyStep);
+const verifyCommand = verifyLines.join('\n').replace(/\\\n/g, '').split('\n');
+if (/^ {4,8}(?:when|if|needs|allow-failure|continue-on-error):|!include|secrets[.\[]/m.test(promotionPlan)
+    || !(download > 0 && download < verify && verify < upload)
+    || !['name: wuying-sdk-certification', 'path: .ci-results/certification', 'run-id: "${{pipeline.inst.parent.id}}"']
+      .every(line => planSteps[download].split('\n').includes(`          ${line}`))
+    || !['set -euo pipefail', 'test "${{pipeline.inst.triggerMode}}" = USED',
+      'test "${{pipeline.inst.parent.type}}" = CI', 'test "${{git.branch}}" = master',
+      'source_sha="$(git rev-parse HEAD)"', 'source_tree="$(git rev-parse \'HEAD^{tree}\')"',
+      'test "$source_sha" = "${{git.commitId}}"'].every(line => verifyLines.includes(line))
+    || !verifyCommand.includes([
+      'python3 -B scripts/ci/cicd_v2.py cert-verify', '--file .ci-results/certification/certification.json',
+      '--manual-promotion-parent-run-id "${{pipeline.inst.parent.id}}"',
+      '--source-commit "$source_sha" --source-tree "$source_tree" --repository "${{git.repo}}"',
+      '--output .ci-results/promotion-v2/certification-verification.json',
+    ].join(' '))
+    || !['name: github-promotion-plan', 'workspace: "$AONE_CI_SOURCE/.ci-results/promotion-v2"',
+      'if-no-files-found: error'].every(line => planSteps[upload].split('\n').includes(`          ${line}`))) {
+  violations.push('promotion-plan: require same-parent certification and a credential-free audit before promotion');
+}
 const [legacyWriter, transportWriter = ''] = promotionWriter.split('      - name: "传输公开候选');
 const actorBinding = "PROMOTION_ACTOR: \"${{vars.WUYING_SDK_PROMOTION_ACTOR ?: ''}}\"";
 const admission = await aone('promotion-admission.yml');
@@ -470,32 +539,25 @@ if (![promotionPreflight, promotionWriter, admission].every(text => text.include
       transportWriter.includes(`GITHUB_APP_${key}: "\${{secrets.WUYING_GITHUB_TRANSPORT_APP_${key}}}"`))) {
   violations.push('promotion: admission, legacy writer and GitHub transport require separate identities');
 }
-if (/^triggers:/m.test(promotion) || !promotionCall.includes('needs: [certification]')
-    || !promotionCall.includes('uses: use-pipeline')
-    || !promotionCall.includes('path: .aoneci/promote-github.yml')
-    || !promotionCall.includes('commitId: "${{git.commitId}}"')
-    || !promotionCall.includes('waitCompletion: true')
-    || promotion.includes('agent_task_approved:') || promotion.includes('execute_promotion:')
-    || promotion.includes('enable_auto_merge:') || promotion.includes('approval-card')
-    || job(promotion, 'node-sdk-check') || job(promotion, 'admission-gate')
-    || !job(promotion, 'promotion-preflight').includes('needs: [promotion-plan]')
-    || !promotionPlan.includes('run-id: "${{pipeline.inst.parent.id}}"')
-    || !promotionPlan.includes('name: wuying-sdk-certification')
-    || !promotionPlan.includes('path: .ci-results/certification')
-    || !promotionPlan.includes('cert=.ci-results/certification/certification.json')
-    || !promotionPlan.includes('test "${{pipeline.inst.triggerMode}}" = USED')
-    || !promotionPlan.includes('--repository "${{git.repo}}"')
-    || promotionPlan.includes('promotion-v2/certification/certification.json')
-    || /secrets\./.test(promotionPlan)
-    || !promotionWriter.includes('needs: [promotion-preflight]')
+const promotionJobNames = [...aoneJobSection(promotion).matchAll(/^  (\S[^:\n]*):/gm)].map(match => match[1]);
+const writerHeader = promotionWriter.split(/^    steps:\n/m)[0];
+if (/^(?:triggers|envs):/m.test(promotion) || promotion.includes('agent_task_approved:')
+    || promotion.includes('execute_promotion:') || promotion.includes('enable_auto_merge:') || promotion.includes('approval-card')
+    || promotionJobNames.join(' ') !== 'promotion-plan promotion-preflight promote-github'
+    || nonblank(job(promotion, 'promotion-preflight')) !== [
+      '  promotion-preflight:', '    needs: [promotion-plan]', '    <<: !include jobs/promote-github.yaml',
+    ].join('\n')
+    || !/^    needs: \[promotion-preflight\]$/m.test(writerHeader)
+    || /^    (?:when|if|allow-failure|continue-on-error):/m.test(writerHeader)
+    || /^(?:when|if|needs|allow-failure|continue-on-error):/m.test(promotionPreflight)
     || !promotionWriter.includes('EXECUTE_PROMOTION: "true"')
     || !promotionWriter.includes('ENABLE_AUTO_MERGE: "true"')
     || !promotionWriter.includes('EXPECTED_SOURCE_SHA: "${{git.commitId}}"')
     || !promotionPreflight.includes('EXECUTE_PROMOTION: "false"')
     || !promotionPreflight.includes('ENABLE_AUTO_MERGE: "false"')
-    || /secrets\./.test(promotionPreflight)
-    || /secrets\./.test(promotionWriter.split('      - name: "创建 Bot PR')[0])) {
-  violations.push('promotion: successful Certification must automatically drive one credential-isolated projection');
+    || /secrets[.\[]/.test(promotionPreflight)
+    || /secrets[.\[]/.test(promotionWriter.split('      - name: "创建 Bot PR')[0])) {
+  violations.push('promotion: explicit request must drive one credential-isolated projection');
 }
 const importing = await aone('import-github-pr.yml');
 const importJob = await aone('include/jobs/import-github-pr.yaml');

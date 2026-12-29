@@ -336,15 +336,54 @@ for (const [file, python, minor, indent] of [
   });
 }
 
+const requestEntry = '.aoneci/request-github-promotion.yml';
+const certifyEntry = '.aoneci/ci-certify.yml';
+const certificateJob = '.aoneci/include/jobs/certification.yaml';
+const promotionEntry = '.aoneci/promote-github.yml';
+const promotionWhen = "when: ${{pipeline.inst.triggerMode == 'MANUAL' && params.promote_to_github";
+for (const [name, file, before, after, expected] of [
+  ['主干 push 误公开', certifyEntry, promotionWhen, promotionWhen.replace("'MANUAL'", "'PUSH'"), /ci-certify:/],
+  ['普通手动补跑可公开', certifyEntry, promotionWhen, promotionWhen.replace(' && params.promote_to_github', ''), /ci-certify:/],
+  ['默认打开公开授权', certifyEntry, '    default: false', '    default: true', /ci-certify:/],
+  ['公开申请未绑定精确 SHA', certifyEntry, 'params.expected_source_sha == git.commitId', 'true', /ci-certify:/],
+  ['公开申请接受非 master', certifyEntry, " && git.branch == 'master'", '', /ci-certify:/],
+  ['未完成认证即调用公开子流程', certifyEntry, 'needs: [certification]', 'needs: [impact-selection]', /ci-certify:/],
+  ['新增绕过门禁的调用', certifyEntry, 'jobs:\n', 'jobs:\n  ungated:\n    uses: use-pipeline\n', /ci-certify:/],
+  ['公开子流程使用浮动提交', certifyEntry, 'commitId: "${{git.commitId}}"', 'commitId: master', /ci-certify:/],
+  ['公开子流程改为异步', certifyEntry, 'waitCompletion: true', 'waitCompletion: false', /ci-certify:/],
+  ['历史入口增加 push 触发', requestEntry, 'params:\n', 'triggers:\n  push:\n    branches: [master]\nparams:\n', /legacy request/],
+  ['签发标记时伪造手动触发', certificateJob, 'CERTIFICATION_TRIGGER: "${{pipeline.inst.triggerMode}}"', 'CERTIFICATION_TRIGGER: "MANUAL"', /certification: manual marker/],
+  ['签发标记时接受非 367038 流水线', certificateJob, 'test "$CERTIFICATION_PIPELINE_ID" = 367038', 'test "$CERTIFICATION_PIPELINE_ID" = 387386', /certification: manual marker/],
+  ['签发标记时不校验批准的 SHA', certificateJob, 'test "$source_sha" = "$CI_PROMOTION_EXPECTED_SHA"', 'true', /certification: manual marker/],
+  ['普通认证无条件签发标记', certificateJob, '"${authorization_args[@]}"', '--manual-promotion "${authorization_args[@]}"', /certification: manual marker/],
+  ['子流程增加独立 push 触发', promotionEntry, 'params:\n', 'triggers:\n  push:\n    branches: [master]\nparams:\n', /credential-isolated/],
+  ['只读计划从用户指定的父运行下载证书', promotionEntry, 'run-id: "${{pipeline.inst.parent.id}}"', 'run-id: "${{params.parent_run_id}}"', /promotion-plan:/],
+  ['只读计划证书核验解绑父运行', promotionEntry, '--manual-promotion-parent-run-id "${{pipeline.inst.parent.id}}"', '--manual-promotion-parent-run-id "${{params.parent_run_id}}"', /promotion-plan:/],
+  ['只读计划跳过 USED 校验', promotionEntry, '          test "${{pipeline.inst.triggerMode}}" = USED\n', '', /promotion-plan:/],
+  ['只读计划不要求 CI 父运行', promotionEntry, 'test "${{pipeline.inst.parent.type}}" = CI', 'true', /promotion-plan:/],
+  ['只读计划忽略证书核验失败', promotionEntry, 'certification-verification.json\n', 'certification-verification.json || true\n', /promotion-plan:/],
+  ['只读计划引入 GitHub 私钥', promotionEntry, '    timeout: 15m\n', '    envs:\n      KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n    timeout: 15m\n', /promotion-plan:/],
+  ['只读计划不上传晋级证据', promotionEntry, 'name: github-promotion-plan', 'name: unrelated', /promotion-plan:/],
+  ['预检绕过证据计划', promotionEntry, 'needs: [promotion-plan]', 'when: ${{always()}}', /credential-isolated/],
+  ['写入绕过证据预检', promotionEntry, 'needs: [promotion-preflight]', 'needs: [promotion-plan]', /credential-isolated/],
+]) {
+  test(`拒绝${name}`, async () => {
+    await fixture(async root => {
+      await editText(root, file, before, after);
+      const result = check(root);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, expected);
+    });
+  });
+}
+
 for (const [name, mutate, expected] of [
   ['导入伪造人工触发', root => editText(root, '.aoneci/include/jobs/import-github-pr.yaml',
     'AONE_TRIGGER_MODE: "${{pipeline.inst.triggerMode}}"', 'AONE_TRIGGER_MODE: "MANUAL"'), /import: preview|real trigger/],
-  ['晋级失去 Certification 主动调用', root => editText(root, '.aoneci/ci-certify.yml',
-    '    uses: use-pipeline\n', ''), /automatically drive/],
   ['晋级预检泄漏私钥', root => editText(root, '.aoneci/include/jobs/promote-github.yaml',
-    'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /automatically drive/],
+    'envs:\n', 'envs:\n  GITHUB_APP_PRIVATE_KEY: "${{secrets.WUYING_GITHUB_APP_PRIVATE_KEY}}"\n'), /credential-isolated/],
   ['晋级写入退回预演', root => editText(root, '.aoneci/promote-github.yml',
-    '      EXECUTE_PROMOTION: "true"\n', '      EXECUTE_PROMOTION: "false"\n'), /automatically drive/],
+    '      EXECUTE_PROMOTION: "true"\n', '      EXECUTE_PROMOTION: "false"\n'), /credential-isolated/],
   ['传输冒用共享晋级身份', root => editText(root, '.aoneci/promote-github.yml',
     'secrets.WUYING_GITHUB_TRANSPORT_APP_PRIVATE_KEY', 'secrets.WUYING_SHARED_GITHUB_APP_PRIVATE_KEY'), /separate identities/],
   ['晋级准入身份来自运行参数', root => editText(root, '.aoneci/promotion-admission.yml',

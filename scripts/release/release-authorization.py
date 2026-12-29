@@ -153,7 +153,14 @@ def validate(value, root=None):
                     for item in parsed["packages"] if item.get("publishRequired") is True]
         require(value.get("releases") == expected and expected, "授权发布单元与计划不一致")
         renewal = value.get('reauthorization')
-        if renewal is not None:
+        if renewal is None:
+            # 草稿评审期间主干可能继续前进。只为以最新第一父提交准备的、原样合入的计划签发授权。
+            preparation = parsed.get('preparation')
+            require(len(parents) == 2 and isinstance(preparation, dict)
+                    and preparation.get('sourceCommit') == parents[0] and approved == parents[1],
+                    'Release CR 来源已过期或审批提交不符，请基于最新 master 刷新原申请并重新评审')
+            require(git('rev-parse', approved + '^{tree}') == tree, '合入内容与已审核 Release CR 不一致')
+        else:
             require(isinstance(renewal, dict) and set(renewal) == {'path', 'sha256'}
                     and RENEWAL.fullmatch(renewal.get('path', ''))
                     and re.fullmatch(r'[0-9a-f]{64}', renewal.get('sha256', '')), '重新授权证据身份非法')

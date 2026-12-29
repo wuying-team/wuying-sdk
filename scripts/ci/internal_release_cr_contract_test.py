@@ -68,11 +68,50 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertNotIn("secrets.", agentic)
         self.assertIn("release-plan.mjs discover", skill)
         self.assertIn("at most one `cr` side effect", skill)
+        self.assertIn('  push:\n    branches:\n      - master', frontmatter)
+        self.assertIn('只有 `create`', body)
+        for name in ('rolling-cr.mjs', '--preview', 'refresh-required', 'refreshed', 'unchanged', 'blocked', 'no-release'):
+            self.assertIn(name, body)
+            self.assertIn(name, skill)
+        self.assertIn('Do not create, push, force-push, close, approve or merge', skill)
+        self.assertIn('rolling-cr.test.mjs', (ROOT / 'Makefile').read_text())
+        self.assertIn('Agentic 禁止设置开关', body)
+        self.assertIn('新 head 必须重新人工评审', body)
+        self.assertIn('不重试、不回滚', body)
+        self.assertEqual(frontmatter.count('- type: cr'), 1)
+        self.assertNotIn('WUYING_RELEASE_CR_REFRESH', agentic)
+        self.assertNotRegex(body, r'git push|a1 repo mr edit')
+        runner = (ROOT / skill_directory / 'rolling-cr.mjs').read_text(encoding='utf-8')
+        for gate in ('WUYING_RELEASE_CR_REFRESH', 'identityConfirmed', 'branchRulesConfirmed',
+                     'reviewResetConfirmed', 'exclusiveWritesConfirmed', 'botStaffId', 'botEmail'):
+            self.assertIn(gate, skill)
+            self.assertIn(gate, runner)
+        self.assertIn('not one transaction', skill)
+        self.assertIn('fresh human review', skill)
+        self.assertEqual(package['version'], skill.split('version: ', 1)[1].splitlines()[0])
         self.assertIn("expected blocker/no-op", skill)
         self.assertIn("不要写入 FAILED 状态", agentic)
         self.assertEqual(package["name"], "wuying-sdk-release")
         self.assertNotIn("platform", package)
         self.assertNotIn("WUYING_ARCHIVE_GH_READ_TOKEN", agentic + skill)
+
+    def test_active_pipelines_do_not_require_optional_release_runners(self):
+        from runpy import run_path
+
+        root = ROOT / '.aoneci'
+        preview = (root / 'agentic/release-prep.md').read_text()
+        expand = run_path(str(ROOT / 'scripts/ci/expand-aone-includes.py'))['expand']
+        certify = expand(root / 'ci-certify.yml')
+        promotion = expand(root / 'request-github-promotion.yml')
+        self.assertIn('rolling-cr.mjs "$S0" --preview', preview)
+        for forbidden in ('wuying-release-refresh', 'wuying-release-archive', 'refresh-release-cr:',
+                          'release-archive:', '--refresh-only', '--open-cr'):
+            self.assertNotIn(forbidden, preview + certify + promotion)
+        self.assertIn('  certification:', certify)
+        self.assertNotIn('uses: use-pipeline', preview)
+        self.assertIn('path: .aoneci/promote-github.yml', certify)
+        self.assertIn('path: .aoneci/promote-github.yml', promotion)
+        self.assertTrue((root / 'scripts/archive-cr.mjs').is_file())
 
     def test_archive_evidence_recheck_only_runs_in_certification(self):
         job = (ROOT / '.aoneci/include/jobs/changelog-check.yaml').read_text(encoding='utf-8')
@@ -112,8 +151,10 @@ class InternalReleaseCrContracts(unittest.TestCase):
         self.assertIn("envs.CI_MODE == 'change'", base_line)
         self.assertIn("envs.CI_MODE == 'certification'", base_line)
         self.assertIn("params.whitespace_base_sha", base_line)
-        for entry in ("ci-change.yml", "ci-certify.yml"):
+        for entry in ("ci-change.yml", "include/certification-jobs.yaml"):
             text = (ROOT / ".aoneci" / entry).read_text(encoding="utf-8")
+            if entry.startswith('include/'):
+                text = '\n'.join('  ' + line for line in text.splitlines())
             self.assertIn("needs: [impact-selection]", text.split("  docs-check:\n", 1)[1].split("  docs-site-check:\n", 1)[0])
 
 

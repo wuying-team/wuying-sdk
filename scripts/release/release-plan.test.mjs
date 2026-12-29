@@ -542,6 +542,51 @@ test('发现任务只选择需要发布的单元并按来源日期生成下一�
   assert.equal(result.fragments.every((item) => /^[a-f0-9]{64}$/.test(item.sha256)), true);
 });
 
+test('普通 MR A、B 跨天复用待审核批次，合并说明并按最高级别联动 CLI', async (t) => {
+  const root = await fixture(t);
+  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env }).trim();
+  git('init', '-q', '-b', 'master');
+  const commit = (day, message) => {
+    env.GIT_COMMITTER_DATE = env.GIT_AUTHOR_DATE = `2026-12-${day}T12:00:00+08:00`;
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message);
+    return git('rev-parse', 'HEAD');
+  };
+  await fragment(root, 'initial', { 'js-sdk': 'minor', cli: 'minor' });
+  const initial = await prepare(opts(root, '20261223.1', ['js-sdk', 'cli']));
+  await apply(root, initial);
+  await apply(root, await archive({ root, source: SOURCE, batch: '20261224.1', evidence: [receipt(initial)], verifyEvidence: async () => {} }));
+  commit(24, '已完成 JS 和 CLI 首发');
+  const merge = async (day, id, bump, summary) => {
+    await put(root, `.changes/${id}.md`, renderFragment({ packages: { 'js-sdk': bump }, category: 'changed', breaking: false, summary }));
+    const source = commit(day, id);
+    const { batchId, selectedUnits } = await discover({ root, source });
+    assert.deepEqual(selectedUnits, ['js-sdk', 'cli']);
+    return opts(root, batchId, selectedUnits, { source, historyRef: source });
+  };
+  const fix = '修复会话查询超时后未释放连接的问题。', feature = '新增按标签筛选会话的能力。';
+  const a = await merge(25, 'mr-a', 'patch', fix);
+  const draft = await prepare(a);
+  assert.equal(draft.plan.preparation.sourceCommit, a.source);
+  assert.deepEqual(draft.plan.packages.map((item) => item.version), ['1.0.1', '0.1.1']);
+  const b = await merge(26, 'mr-b', 'minor', feature);
+  assert.notEqual(b.batch, draft.batchId);
+  const options = { ...b, batch: draft.batchId };
+  const report = await prepare(options);
+  assert.equal(report.plan.batchId, a.batch);
+  assert.equal(report.sourceCommit, b.source);
+  assert.equal(report.plan.preparation.sourceCommit, b.source);
+  assert.deepEqual(report.plan.fragments.map((item) => item.id), ['mr-a', 'mr-b']);
+  assert.deepEqual(report.plan.packages.map(({ unit, previousVersion, bump, version }) => [unit, previousVersion, bump, version]),
+    [['js-sdk', '1.0.0', 'minor', '1.1.0'], ['cli', '0.1.0', 'patch', '0.1.1']]);
+  const [js, cli] = report.plan.packages;
+  assert.equal(cli.linkedFrom, 'js-sdk');
+  const log = Buffer.from(report.files.find((file) => file.path === js.changelog).contentBase64, 'base64').toString();
+  for (const text of [js.releaseNotes, log]) for (const summary of [fix, feature]) assert.ok(text.includes(summary), summary);
+  assert.deepEqual(await prepare(options), report);
+});
+
 test('仅 none 片段发现为 no-op，不创建空批次', async (t) => {
   const root = await fixture(t);
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
