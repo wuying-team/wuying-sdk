@@ -45,7 +45,7 @@ jobs:
       ci_run_id: ${{ steps.resolve.outputs.ci_run_id }}
       batch: ${{ steps.resolve.outputs.batch }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.source_sha }}
           fetch-depth: 3
@@ -105,7 +105,7 @@ jobs:
     outputs:
       has_npm: ${{ steps.plan.outputs.has_npm }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
@@ -117,13 +117,13 @@ jobs:
           [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: 读取本次 main 的发布控制脚本
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
       - name: 读取审核计划和固定成功 CI 的真实包（不重建）
@@ -148,7 +148,7 @@ jobs:
           set -euo pipefail
           test "$BATCH_RELEASE_ENABLED" = true
           if [ "$HAS_NPM" = true ]; then test "$NPM_PUBLISH_ENABLED" = true; fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: batch-release-inputs
           path: |
@@ -177,19 +177,19 @@ jobs:
       BATCH_RELEASE_ENABLED: ${{ vars.WUYING_BATCH_RELEASE_ENABLED }}
       NPM_PUBLISH_ENABLED: ${{ vars.WUYING_NPM_PUBLISH_ENABLED }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: 读取本次 main 的发布控制脚本
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
       - name: 安装固定发布客户端（不注入 npm 写 token）
@@ -202,7 +202,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .release-control/scripts/release/batch-release.py publish-node --release-root "$GITHUB_WORKSPACE" --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: batch-node-publication-audit
@@ -221,19 +221,19 @@ jobs:
       CI_RUN_ID: ${{ needs.resolve.outputs.ci_run_id }}
       BATCH: ${{ needs.resolve.outputs.batch }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: 读取本次 main 的发布控制脚本
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
       - name: 读取固定原包和发布回读结果
@@ -256,7 +256,7 @@ jobs:
           export npm_config_nodedir="$node_prefix"
           npm ci --include=dev --prefix packages/js-sdk
           python3 .release-control/scripts/release/batch-release.py verify-npm --release-root "$GITHUB_WORKSPACE" --node-audit .ci-results/batch-publication/node-audit.json --cli-audit .ci-results/batch-publication/cli-audit.json --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH" --check-public-copy
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: batch-node-consumer-audit
           path: .ci-results/batch-publication/*-audit.json
@@ -284,19 +284,19 @@ jobs:
       actions: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: 读取本次 main 的发布控制脚本
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22.2
       - name: 获取本次固定包
@@ -312,7 +312,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .release-control/scripts/release/batch-release.py finish --release-root "$GITHUB_WORKSPACE" --node-audit .ci-results/batch-consumer/node-audit.json --cli-audit .ci-results/batch-consumer/cli-audit.json --commit "$SOURCE_SHA" --run-id "$CI_RUN_ID" --batch "$BATCH"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: batch-public-acceptance
           path: .ci-results/batch-release/public-acceptance.json
