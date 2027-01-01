@@ -33,11 +33,11 @@
     "install:codex": "node bin/wuying.mjs codex install"
   },
   "dependencies": {
-    "@alicloud/credentials": "2.4.7",
+    "@alicloud/credentials": "2.4.8",
     "@wuying-team/wuying-sdk": "file:../js-sdk",
-    "commander": "15.0.0",
+    "commander": "15.1.0",
     "debug": "4.4.3",
-    "indexeddbshim": "19.0.7"
+    "indexeddbshim": "19.0.10"
   },
   "bundleDependencies": [
     "@wuying-team/wuying-sdk"
