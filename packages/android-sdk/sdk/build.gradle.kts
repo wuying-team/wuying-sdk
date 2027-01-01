@@ -10,7 +10,7 @@ android {
 dependencies {
     compileOnly(files("../Artifacts/wuying-mobile.aar"))
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
 }
 
 tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
